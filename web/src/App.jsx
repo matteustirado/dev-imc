@@ -1,0 +1,812 @@
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { Dashboard } from './pages/Dashboard';
+import { Operational } from './pages/Operational';
+import { Consumption } from './pages/Consumption';
+import { CustomerDisplay } from './pages/CustomerDisplay';
+import { SelfService } from './pages/SelfService';
+import { BarQueue } from './pages/BarQueue';
+import { Login } from './pages/Login';
+import { Moon, Sun, Bell, ChevronDown, Settings, MessageCircle, X } from 'lucide-react';
+import { BugModal } from './components/suporte/BugModal';
+import { ChatModal } from './components/chat/ChatModal';
+import { NotificationPopover } from './components/notificacoes/NotificationPopover';
+import { SettingsModal } from './components/configuracoes/SettingsModal';
+import { HistoryModal } from './components/operacional/HistoryModal';
+import { PrinterModal } from './components/common/PrinterModal';
+import { UserShiftMenu } from './components/caixa/UserShiftMenu';
+import { FooterSystemStatus } from './components/common/FooterSystemStatus';
+import { useOperational } from './components/operacional/useOperational';
+import { useChatSummary } from './components/chat/useChat';
+import { useNotifications } from './components/notificacoes/useNotifications';
+import {
+  useProfile,
+  DEFAULT_DAY_WALLPAPER,
+  DEFAULT_NIGHT_WALLPAPER,
+  playNotificationChime
+} from './components/configuracoes/useProfile';
+import { useSystemHealth } from './hooks/useSystemHealth';
+import { socket, useConnectionStore } from './store/connectionStore';
+import { useChatStore } from './store/chatStore';
+import { useNotificationStore } from './store/notificationStore';
+import { api } from './services/api';
+
+const PERSISTABLE_TERMINAL_VIEWS = ['pdv', 'autoatendimento', 'bar_soft', 'bar_prep'];
+const CUSTOMER_FACING_VIEWS = ['pdv', 'autoatendimento'];
+const TAB_VIEW_STORAGE_KEY = 'vortice_tab_view';
+const CLOSING_SHIFT_FLAG = 'vortice_closing_shift';
+
+function isClosingShiftInThisTab() {
+  try {
+    return sessionStorage.getItem(CLOSING_SHIFT_FLAG) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function readPersistedTabView() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('view');
+    if (fromUrl && PERSISTABLE_TERMINAL_VIEWS.includes(fromUrl)) {
+      sessionStorage.setItem(TAB_VIEW_STORAGE_KEY, fromUrl);
+      return fromUrl;
+    }
+    const fromSession = sessionStorage.getItem(TAB_VIEW_STORAGE_KEY);
+    if (fromSession && PERSISTABLE_TERMINAL_VIEWS.includes(fromSession)) {
+      return fromSession;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedTabView(view) {
+  try {
+    const url = new URL(window.location.href);
+    if (view && PERSISTABLE_TERMINAL_VIEWS.includes(view)) {
+      sessionStorage.setItem(TAB_VIEW_STORAGE_KEY, view);
+      url.searchParams.set('view', view);
+    } else {
+      sessionStorage.removeItem(TAB_VIEW_STORAGE_KEY);
+      url.searchParams.delete('view');
+    }
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    return;
+  }
+}
+
+function getDefaultViewForRole(role) {
+  if (role === 'ATTENDANT') return 'bar_soft';
+  if (role === 'BARMAN') return 'bar_prep';
+  if (role === 'RECEPTION') return 'operacional';
+  if (role === 'DEVELOPER') return 'dev';
+  return 'admin';
+}
+
+function getAllowedViewsForRole(role) {
+  if (role === 'ATTENDANT') return ['bar_soft'];
+  if (role === 'BARMAN') return ['bar_prep'];
+  if (role === 'RECEPTION') return ['operacional', 'pdv'];
+  if (role === 'SUPERVISOR' || role === 'ADMIN') {
+    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
+  }
+  if (role === 'DEVELOPER') {
+    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin', 'dev'];
+  }
+  return [];
+}
+
+function AppContent() {
+  const { user, logout } = useAuth();
+  const queryClient = useQueryClient();
+  const setConnected = useConnectionStore((state) => state.setConnected);
+  const setLastError = useConnectionStore((state) => state.setLastError);
+  const totalUnreadChat = useChatStore((state) => state.totalUnread);
+  const setOnlineUserIds = useChatStore((state) => state.setOnlineUserIds);
+  const resetChatStore = useChatStore((state) => state.resetChatStore);
+
+  const totalUnreadNotif = useNotificationStore((state) => state.totalUnread);
+  const activeToast = useNotificationStore((state) => state.activeToast);
+  const showToast = useNotificationStore((state) => state.showToast);
+  const clearToast = useNotificationStore((state) => state.clearToast);
+  const resetNotificationStore = useNotificationStore((state) => state.resetNotificationStore);
+
+  const hasConnectedOnceRef = useRef(false);
+  const lastUserIdRef = useRef(null);
+  const appliedThemeUserRef = useRef(null);
+  const soundEnabledRef = useRef(true);
+  const activeViewRef = useRef(null);
+
+  const [currentView, setCurrentView] = useState(() => readPersistedTabView());
+  const [theme, setTheme] = useState('night');
+  const [previewWallpapers, setPreviewWallpapers] = useState(null);
+
+  const [isModeOpen, setIsModeOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const dropdownRef = useRef(null);
+  const [globalModal, setGlobalModal] = useState(null);
+  const [devPingBanner, setDevPingBanner] = useState(null);
+
+  const allowedViews = useMemo(() => getAllowedViewsForRole(user?.role), [user?.role]);
+  const fallbackView = useMemo(() => getDefaultViewForRole(user?.role), [user?.role]);
+  const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
+  const canOpenSupport = user?.role !== 'ADMIN';
+  const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
+
+  const handleSelectView = useCallback((nextView) => {
+    setCurrentView(nextView);
+    writePersistedTabView(nextView);
+  }, []);
+
+  const activeView = currentView && allowedViews.includes(currentView) ? currentView : fallbackView;
+  const isCustomerDisplay = activeView === 'pdv';
+
+  useEffect(() => {
+    activeViewRef.current = activeView;
+  }, [activeView]);
+
+  const { data: operationalSummary } = useOperational(
+    user?.unitId,
+    Boolean(user) && canReadOperational && !isCustomerDisplay
+  );
+  const { data: profileData, updatePreferences } = useProfile(Boolean(user));
+  useChatSummary(Boolean(user) && !isCustomerDisplay);
+  useNotifications(Boolean(user) && !isCustomerDisplay);
+  const health = useSystemHealth(socket, Boolean(user) && !isCustomerDisplay);
+
+  useEffect(() => {
+    soundEnabledRef.current = profileData?.preferences?.soundNotifications ?? true;
+  }, [profileData?.preferences?.soundNotifications]);
+
+  useEffect(() => {
+    if (!user) {
+      appliedThemeUserRef.current = null;
+      setPreviewWallpapers(null);
+      return;
+    }
+    if (profileData?.preferences?.preferredTheme && appliedThemeUserRef.current !== user.id) {
+      appliedThemeUserRef.current = user.id;
+      setTheme(profileData.preferences.preferredTheme);
+    }
+  }, [user, profileData?.preferences?.preferredTheme]);
+
+  useEffect(() => {
+    if (!user) {
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    if (lastUserIdRef.current !== user.id) {
+      lastUserIdRef.current = user.id;
+      const persisted = readPersistedTabView();
+      if (persisted && allowedViews.includes(persisted)) {
+        setCurrentView(persisted);
+        writePersistedTabView(persisted);
+      } else {
+        setCurrentView(fallbackView);
+        writePersistedTabView(fallbackView);
+      }
+      return;
+    }
+
+    if (!currentView || !allowedViews.includes(currentView)) {
+      setCurrentView(fallbackView);
+      writePersistedTabView(fallbackView);
+    }
+  }, [user, allowedViews, fallbackView, currentView]);
+
+  useEffect(() => {
+    if (!devPingBanner) return;
+    const timer = setTimeout(() => setDevPingBanner(null), 4000);
+    return () => clearTimeout(timer);
+  }, [devPingBanner]);
+
+  useEffect(() => {
+    if (!activeToast) return;
+    const timer = setTimeout(() => clearToast(), 6000);
+    return () => clearTimeout(timer);
+  }, [activeToast, clearToast]);
+
+  useEffect(() => {
+    if (!user) {
+      hasConnectedOnceRef.current = false;
+      setConnected(false);
+      resetChatStore();
+      resetNotificationStore();
+      setIsNotifOpen(false);
+      setIsModeOpen(false);
+      setGlobalModal(null);
+      if (socket.connected) socket.disconnect();
+      return;
+    }
+
+    const invalidateAllAfterReconnect = () => {
+      queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
+      queryClient.invalidateQueries({ queryKey: ['operational-history'] });
+      queryClient.invalidateQueries({ queryKey: ['eligible-returns', user.unitId] });
+      queryClient.invalidateQueries({ queryKey: ['lockers'] });
+      queryClient.invalidateQueries({ queryKey: ['barQueue'] });
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+      queryClient.invalidateQueries({ queryKey: ['team'] });
+      queryClient.invalidateQueries({ queryKey: ['lostFound'] });
+      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
+      queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['profile-me'] });
+    };
+
+    const handleConnect = () => {
+      setConnected(true);
+      if (hasConnectedOnceRef.current) {
+        invalidateAllAfterReconnect();
+      }
+      hasConnectedOnceRef.current = true;
+    };
+
+    const handleDisconnect = () => {
+      setConnected(false);
+    };
+
+    const handleConnectError = (err) => {
+      setConnected(false);
+      setLastError(err?.message || 'CONNECTION_ERROR');
+      if (err?.message === 'UNAUTHORIZED') {
+        if (isClosingShiftInThisTab()) return;
+        socket.disconnect();
+        if (typeof logout === 'function') logout();
+      }
+    };
+
+    const handleSessionRevoked = (payload) => {
+      if (payload?.reason === 'SHIFT_CLOSED' && isClosingShiftInThisTab()) {
+        return;
+      }
+      socket.disconnect();
+      if (typeof logout === 'function') logout();
+    };
+
+    const invalidateOperational = () => {
+      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
+      queryClient.invalidateQueries({ queryKey: ['operational-history'] });
+      queryClient.invalidateQueries({ queryKey: ['eligible-returns', user.unitId] });
+    };
+
+    const invalidateLockers = () => {
+      queryClient.invalidateQueries({ queryKey: ['lockers'] });
+      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
+    };
+
+    const invalidateShift = () => {
+      queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
+      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
+    };
+
+    const invalidateCatalog = () => {
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+    };
+
+    const invalidateStock = () => {
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+    };
+
+    const invalidateVouchers = () => {
+      queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+      queryClient.invalidateQueries({ queryKey: ['automaticPromotions'] });
+    };
+
+    const invalidateTeam = () => {
+      queryClient.invalidateQueries({ queryKey: ['team'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
+    };
+
+    const invalidateLostFound = () => {
+      queryClient.invalidateQueries({ queryKey: ['lostFound'] });
+    };
+
+    const invalidateClose = () => {
+      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
+    };
+
+    const invalidateSupport = () => {
+      queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
+      queryClient.invalidateQueries({ queryKey: ['dev-overview'] });
+    };
+
+    const handlePresenceUpdated = (payload) => {
+      if (Array.isArray(payload?.onlineUserIds)) {
+        setOnlineUserIds(payload.onlineUserIds);
+      }
+    };
+
+    const handleChatMessage = (payload) => {
+      const { conversationId, message } = payload || {};
+      if (!conversationId || !message) return;
+
+      queryClient.setQueryData(['chat-messages', conversationId], (old) => {
+        if (!old) return old;
+        const exists = (old.messages || []).some((m) => m.id === message.id);
+        if (exists) return old;
+        return { ...old, messages: [...(old.messages || []), message] };
+      });
+
+      const isSilentScreen = CUSTOMER_FACING_VIEWS.includes(activeViewRef.current);
+      const currentOpenConvId = useChatStore.getState().activeConversationId;
+      if (message.senderId !== user.id) {
+        if (currentOpenConvId === conversationId) {
+          api.patch(`/chat/conversations/${conversationId}/read`).catch(() => {});
+        } else if (soundEnabledRef.current && !isSilentScreen) {
+          playNotificationChime('chat');
+        }
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
+    };
+
+    const handleChatRead = () => {
+      queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
+    };
+
+    const handleNotificationNew = (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      if (CUSTOMER_FACING_VIEWS.includes(activeViewRef.current)) return;
+
+      const notif = payload?.notification;
+      if (notif && (notif.severity === 'ACTION_REQUIRED' || notif.severity === 'RELEASE' || notif.severity === 'WARNING')) {
+        showToast(notif);
+        if (soundEnabledRef.current) {
+          playNotificationChime('notification');
+        }
+      }
+    };
+
+    const handleNotificationUpdated = () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    };
+
+    const handleDevPing = (payload) => {
+      if (CUSTOMER_FACING_VIEWS.includes(activeViewRef.current)) return;
+      setDevPingBanner(`Ping Socket.IO recebido (${payload?.by || 'DEV'}) · ${payload?.roomSize || 1} terminal(is)`);
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
+    socket.on('session_revoked', handleSessionRevoked);
+    socket.on('new_checkin', invalidateOperational);
+    socket.on('checkout_completed', invalidateOperational);
+    socket.on('return_reopened', invalidateOperational);
+    socket.on('returns_updated', invalidateOperational);
+    socket.on('consumption_updated', invalidateOperational);
+    socket.on('lockers_updated', invalidateLockers);
+    socket.on('shift_closed', invalidateShift);
+    socket.on('catalog_updated', invalidateCatalog);
+    socket.on('stock_updated', invalidateStock);
+    socket.on('vouchers_updated', invalidateVouchers);
+    socket.on('team_updated', invalidateTeam);
+    socket.on('lost_found_updated', invalidateLostFound);
+    socket.on('cash_movements_updated', invalidateClose);
+    socket.on('support_updated', invalidateSupport);
+    socket.on('presence_updated', handlePresenceUpdated);
+    socket.on('chat_message', handleChatMessage);
+    socket.on('chat_read', handleChatRead);
+    socket.on('notification_new', handleNotificationNew);
+    socket.on('notification_updated', handleNotificationUpdated);
+    socket.on('dev_test_ping', handleDevPing);
+
+    if (!socket.connected) {
+      socket.connect();
+    }
+
+    return () => {
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
+      socket.off('session_revoked', handleSessionRevoked);
+      socket.off('new_checkin', invalidateOperational);
+      socket.off('checkout_completed', invalidateOperational);
+      socket.off('return_reopened', invalidateOperational);
+      socket.off('returns_updated', invalidateOperational);
+      socket.off('consumption_updated', invalidateOperational);
+      socket.off('lockers_updated', invalidateLockers);
+      socket.off('shift_closed', invalidateShift);
+      socket.off('catalog_updated', invalidateCatalog);
+      socket.off('stock_updated', invalidateStock);
+      socket.off('vouchers_updated', invalidateVouchers);
+      socket.off('team_updated', invalidateTeam);
+      socket.off('lost_found_updated', invalidateLostFound);
+      socket.off('cash_movements_updated', invalidateClose);
+      socket.off('support_updated', invalidateSupport);
+      socket.off('presence_updated', handlePresenceUpdated);
+      socket.off('chat_message', handleChatMessage);
+      socket.off('chat_read', handleChatRead);
+      socket.off('notification_new', handleNotificationNew);
+      socket.off('notification_updated', handleNotificationUpdated);
+      socket.off('dev_test_ping', handleDevPing);
+      socket.disconnect();
+      setConnected(false);
+    };
+  }, [
+    user,
+    queryClient,
+    logout,
+    setConnected,
+    setLastError,
+    setOnlineUserIds,
+    resetChatStore,
+    resetNotificationStore,
+    showToast
+  ]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsModeOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!isModeOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setIsModeOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [isModeOpen]);
+
+  if (!user) return <Login />;
+
+  const isLockedTerminal = user.role === 'ATTENDANT' || user.role === 'BARMAN';
+
+  const handleToggleTheme = () => {
+    const nextTheme = theme === 'night' ? 'day' : 'night';
+    setTheme(nextTheme);
+    updatePreferences({ preferredTheme: nextTheme }).catch(() => {});
+  };
+
+  const handleOpenBugReport = (e) => {
+    if (!canOpenSupport) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'bug', rect });
+  };
+
+  const handleOpenChat = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'chat', rect });
+  };
+
+  const handleOpenSettings = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'settings', rect });
+  };
+
+  const handleOpenHistory = (e) => {
+    if (!canReadOperational) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'history', rect });
+  };
+
+  const handleOpenPrinter = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'printer', rect });
+  };
+
+  if (activeView === 'pdv') {
+    return (
+      <CustomerDisplay
+        attendantName={user.name}
+        unitName={profileData?.user?.unitName}
+      />
+    );
+  }
+
+  if (activeView === 'autoatendimento') {
+    return (
+      <SelfService
+        unitId={user.unitId}
+        onExitDisplay={() => handleSelectView(fallbackView)}
+      />
+    );
+  }
+
+  if (activeView === 'bar_soft') {
+    return (
+      <div className="w-full h-screen overflow-hidden relative" data-theme="night">
+        <BarQueue
+          station="SOFT"
+          unitId={user.unitId}
+          socket={socket}
+          onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
+          onOpenChat={handleOpenChat}
+          unreadChatCount={totalUnreadChat}
+        />
+        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
+      </div>
+    );
+  }
+
+  if (activeView === 'bar_prep') {
+    return (
+      <div className="w-full h-screen overflow-hidden relative" data-theme="night">
+        <BarQueue
+          station="PREP"
+          unitId={user.unitId}
+          socket={socket}
+          onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
+          onOpenChat={handleOpenChat}
+          unreadChatCount={totalUnreadChat}
+        />
+        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
+      </div>
+    );
+  }
+
+  const getModeLabel = () => {
+    if (activeView === 'pdv') return 'PDV';
+    if (activeView === 'dev') return 'Desenvolvedor';
+    if (activeView === 'operacional') return 'Operacional';
+    if (activeView === 'consumo') return 'Consumo';
+    if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
+    if (activeView === 'bar_soft') return 'Tablet Atendente (Soft)';
+    if (activeView === 'bar_prep') return 'Tablet Barman (Preparo)';
+    return 'Administração';
+  };
+
+  const MODE_ITEMS = [
+    { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
+    { id: 'bar_soft', label: 'Tablet Atendente (Soft)', group: 'terminals' },
+    { id: 'bar_prep', label: 'Tablet Barman (Preparo)', group: 'terminals' },
+    { id: 'pdv', label: 'PDV', group: 'main' },
+    { id: 'consumo', label: 'Consumo', group: 'main' },
+    { id: 'operacional', label: 'Operacional', group: 'main' },
+    { id: 'admin', label: 'Administração', group: 'main' },
+    { id: 'dev', label: 'Desenvolvedor', group: 'main' }
+  ].filter((item) => allowedViews.includes(item.id));
+
+  const terminalModes = MODE_ITEMS.filter((i) => i.group === 'terminals');
+  const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
+  const liveClientsCount = operationalSummary?.metrics?.activeCheckInsCount ?? 0;
+
+  const activeDayWallpaper =
+    (previewWallpapers ? previewWallpapers.day : profileData?.preferences?.dayWallpaper) ||
+    DEFAULT_DAY_WALLPAPER;
+
+  const activeNightWallpaper =
+    (previewWallpapers ? previewWallpapers.night : profileData?.preferences?.nightWallpaper) ||
+    DEFAULT_NIGHT_WALLPAPER;
+
+  return (
+    <div className="w-full h-screen overflow-hidden relative" data-theme={theme}>
+      <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929]">
+        <div
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out ${theme === 'night' ? 'opacity-0 scale-105' : 'opacity-100 scale-100'}`}
+          style={{ backgroundImage: `linear-gradient(180deg, rgba(11, 40, 74, 0.16) 0%, rgba(11, 40, 74, 0.04) 48%, rgba(12, 29, 14, 0.24) 100%), url("${activeDayWallpaper}")` }}
+        />
+        <div
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out ${theme === 'night' ? 'opacity-100 scale-100' : 'opacity-0 scale-105'}`}
+          style={{ backgroundImage: `linear-gradient(180deg, rgba(5, 9, 20, 0.34) 0%, rgba(6, 12, 28, 0.16) 52%, rgba(4, 7, 16, 0.42) 100%), url("${activeNightWallpaper}")` }}
+        />
+      </div>
+
+      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none p-4 md:p-6 pb-4">
+
+        <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
+              <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
+              <button type="button" role="switch" aria-checked={theme === 'night'} onClick={handleToggleTheme} className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'}`}>
+                <div className={`w-5.5 h-5.5 bg-white rounded-full flex items-center justify-center text-black shadow-md transition-transform ${theme === 'night' ? 'translate-x-5.5' : 'translate-x-0'}`}>
+                  {theme === 'night' ? <Moon size={12} strokeWidth={2.5} /> : <Sun size={12} strokeWidth={2.5} />}
+                </div>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenSettings}
+              className="relative z-30 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+              title="Configurações Pessoais"
+            >
+              <Settings size={18} strokeWidth={2.2} />
+            </button>
+          </div>
+
+          <div className="relative z-30 pointer-events-auto flex items-center justify-center flex-1 min-w-0 px-2">
+            <UserShiftMenu />
+          </div>
+
+          <nav className="flex items-center gap-2 shrink-0">
+            {canSwitchMode && MODE_ITEMS.length > 1 && (
+              <div className="relative z-30 pointer-events-auto hidden md:block" ref={dropdownRef}>
+                <button type="button" onClick={() => setIsModeOpen(!isModeOpen)} className="surface-glass h-11 pl-5 pr-4 rounded-full flex items-center gap-2 font-bold text-sm transition-all cursor-pointer active:scale-95">
+                  <span>{getModeLabel()}</span>
+                  <ChevronDown size={14} className={`transition-transform duration-200 ${isModeOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {isModeOpen && (
+                  <div className="absolute top-14 right-0 w-60 surface-glass rounded-2xl flex flex-col p-2 animate-in fade-in zoom-in-95 duration-200 shadow-2xl origin-top-right">
+                    {terminalModes.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => { handleSelectView(item.id); setIsModeOpen(false); }}
+                        className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${activeView === item.id ? 'bg-accent text-white' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                    {terminalModes.length > 0 && mainModes.length > 0 && (
+                      <div className="h-px bg-white/10 my-1 mx-2" />
+                    )}
+                    {mainModes.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => { handleSelectView(item.id); setIsModeOpen(false); }}
+                        className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${activeView === item.id ? 'bg-accent text-white' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setIsNotifOpen((prev) => !prev)}
+              className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+              title="Notificações"
+            >
+              <Bell size={18} strokeWidth={2.2} />
+              {totalUnreadNotif > 0 && (
+                <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+              )}
+            </button>
+          </nav>
+        </header>
+
+        <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-6 md:py-8 min-h-0 overflow-hidden">
+          {activeView === 'operacional' ? (
+            <Operational unitId={user.unitId} currentView={activeView} />
+          ) : activeView === 'consumo' ? (
+            <Consumption unitId={user.unitId} currentView={activeView} />
+          ) : (
+            <Dashboard unitId={user.unitId} currentView={activeView} />
+          )}
+        </main>
+
+        <footer className={`relative min-h-11 items-center justify-between pointer-events-none shrink-0 px-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
+          <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenChat}
+              className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+              title="Chat Interno"
+            >
+              <MessageCircle size={18} />
+              {totalUnreadChat > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md">
+                  {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
+            <button
+              type="button"
+              onClick={handleOpenHistory}
+              className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
+              title="Clientes Presentes · Clique para ver histórico"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+              <span className="font-bold text-[15px] tabular">{liveClientsCount}</span>
+            </button>
+          </div>
+
+          <div className="relative z-30 pointer-events-auto shrink-0">
+            <FooterSystemStatus
+              health={health}
+              canOpenSupport={canOpenSupport}
+              onOpenBugReport={handleOpenBugReport}
+              onOpenPrinter={handleOpenPrinter}
+            />
+          </div>
+        </footer>
+
+        {activeToast && (
+          <div
+            onClick={() => {
+              clearToast();
+              setIsNotifOpen(true);
+            }}
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-130 max-w-md w-[calc(100vw-32px)] surface-solid border border-accent/40 rounded-2xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3 cursor-pointer pointer-events-auto animate-in fade-in slide-in-from-top-3"
+          >
+            <div className="flex flex-col min-w-0">
+              <strong className="text-xs font-bold text-ink truncate">{activeToast.title}</strong>
+              <span className="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{activeToast.body}</span>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                clearToast();
+              }}
+              className="w-6 h-6 rounded-full bg-solid-panel flex items-center justify-center text-ink-muted hover:text-ink shrink-0 cursor-pointer"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
+        {devPingBanner && (
+          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-130 px-5 py-2.5 rounded-full bg-accent text-white text-xs font-bold shadow-2xl animate-in fade-in slide-in-from-top-3 pointer-events-auto">
+            {devPingBanner}
+          </div>
+        )}
+
+        <NotificationPopover isOpen={isNotifOpen} onClose={() => setIsNotifOpen(false)} />
+
+        {globalModal?.id === 'bug' && canOpenSupport && <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
+        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
+        {globalModal?.id === 'history' && canReadOperational && (
+          <HistoryModal
+            originRect={globalModal.rect}
+            isOverlay={true}
+            onClose={() => setGlobalModal(null)}
+          />
+        )}
+        {globalModal?.id === 'printer' && (
+          <PrinterModal
+            originRect={globalModal.rect}
+            onClose={() => setGlobalModal(null)}
+          />
+        )}
+        {globalModal?.id === 'settings' && (
+          <SettingsModal
+            originRect={globalModal.rect}
+            onClose={() => {
+              setPreviewWallpapers(null);
+              setGlobalModal(null);
+            }}
+            currentTheme={theme}
+            onThemeChange={setTheme}
+            onPreviewWallpapers={setPreviewWallpapers}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  );
+}

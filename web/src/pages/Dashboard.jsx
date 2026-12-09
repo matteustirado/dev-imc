@@ -1,0 +1,220 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowUpRight, Lock, RotateCcw, Archive, Replace } from 'lucide-react';
+import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
+
+import { CheckInModal } from '../components/checkin/CheckInModal';
+import { formatCurrency } from '../components/checkin/useCheckIn';
+import { CheckoutModal } from '../components/checkout/CheckoutModal';
+import { BlockConsumptionModal } from '../components/checkout/BlockConsumptionModal';
+import { ReturnModal } from '../components/retorno/ReturnModal';
+import { BlockReturnsModal } from '../components/retorno/BlockReturnsModal';
+import { CloseModal } from '../components/fechamento/CloseModal';
+import { TeamModal } from '../components/team/TeamModal';
+import { MenuModal } from '../components/cardapio/MenuModal';
+import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
+import { SwapLockerModal } from '../components/armarios/SwapLockerModal';
+import { StockModal } from '../components/estoque/StockModal';
+import { ReportsModal } from '../components/relatorios/ReportsModal';
+import { VoucherModal } from '../components/vouchers/VoucherModal';
+import { LostFoundModal } from '../components/ap/LostFoundModal';
+import { SystemModal } from '../components/sistemas/SystemModal';
+import { SupportModal } from '../components/suporte/SupportModal';
+import { SpatialCarousel } from '../components/dashboard/SpatialCarousel';
+import { QuickNavBar } from '../components/dashboard/QuickNavBar';
+import { OpenShiftModal } from '../components/caixa/OpenShiftModal';
+import { useOperational } from '../components/operacional/useOperational';
+
+export function Dashboard({ unitId, currentView }) {
+  const { user } = useAuth();
+  const userRole = user?.role || 'RECEPTION';
+  const canAccessReports = userRole === 'ADMIN' || userRole === 'DEVELOPER';
+  const canAccessSystems = userRole === 'ADMIN' || userRole === 'DEVELOPER';
+  const canAccessSupportDev = userRole === 'DEVELOPER' && currentView === 'dev';
+
+  const [activeModalConfig, setActiveModalConfig] = useState(null);
+
+  const { data: shiftData, refetch: refetchShift, isLoading } = useQuery({
+    queryKey: ['current-shift'],
+    queryFn: async () => {
+      const response = await api.get('/shifts/current');
+      return response.data.shift;
+    },
+    refetchInterval: 30000
+  });
+
+  const isShiftOpen = Boolean(shiftData);
+  const { data: summary } = useOperational(unitId, isShiftOpen);
+
+  const handleOpenModal = (id, e, tab = null) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (id === 'relatorios' && !canAccessReports) return;
+    if (id === 'sistemas' && !canAccessSystems) return;
+    if (id === 'suporte_dev' && !canAccessSupportDev) return;
+    const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
+    setActiveModalConfig({ id, rect, tab });
+  };
+
+  const handleCloseModal = () => setActiveModalConfig(null);
+
+  const BASE_MODULES = [
+    { id: 'armarios', title: 'Armários', desc: 'Mapeamento e chaves', active: true },
+    { id: 'cardapio', title: 'Cardápio', desc: 'Produtos e preços', active: true },
+    { id: 'cupons', title: 'Vouchers', desc: 'Descontos e regras', active: true },
+    { id: 'ap', title: 'A&P', desc: 'Achados e perdidos', active: true },
+    { id: 'estoque', title: 'Estoque', desc: 'Inventário e compras', active: true },
+    { id: 'team', title: 'Equipe', desc: 'Escala & Operadores', active: true },
+    ...(canAccessReports ? [{ id: 'relatorios', title: 'Relatórios', desc: 'DRE e exportações', active: true }] : []),
+    ...(canAccessSystems ? [{ id: 'sistemas', title: 'Sistemas', desc: 'Configurações globais', active: true }] : []),
+    ...(canAccessSupportDev ? [{ id: 'suporte_dev', title: 'Suporte DEV', desc: 'Console e Ferramentas', active: true }] : [])
+  ];
+
+  const getActiveGroup = () => {
+    if (!activeModalConfig) return null;
+    if (['checkin', 'checkout', 'retorno', 'fechamento', 'swap_locker', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
+    if (['team', 'armarios', 'cardapio', 'estoque', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
+    return null;
+  };
+
+  const handleQuickSwitch = (moduleId) => {
+    if (!moduleId) {
+      handleCloseModal();
+      return;
+    }
+    if (moduleId === 'relatorios' && !canAccessReports) return;
+    if (moduleId === 'sistemas' && !canAccessSystems) return;
+    if (moduleId === 'suporte_dev' && !canAccessSupportDev) return;
+    setActiveModalConfig({ id: moduleId, rect: null, tab: null });
+  };
+
+  if (isLoading) return null;
+
+  if (!isShiftOpen) {
+    return (
+      <div className="w-full h-full flex items-center justify-center pointer-events-auto">
+        <OpenShiftModal onSuccess={() => refetchShift()} />
+      </div>
+    );
+  }
+
+  const entryPrice = summary?.pricing?.entryPrice ?? 0;
+  const shiftCheckoutsCount = summary?.metrics?.shiftCheckoutsCount ?? 0;
+  const eligibleReturnsCount = summary?.metrics?.eligibleReturnsCount ?? 0;
+
+  return (
+    <div className="pointer-events-auto w-[min(1320px,calc(100vw-64px))] flex flex-col items-center gap-4.5 animate-in fade-in duration-300">
+
+      <QuickNavBar activeGroup={getActiveGroup()} activeModule={activeModalConfig?.id} onSwitch={handleQuickSwitch} currentView={currentView} />
+
+      <div className="w-full grid grid-cols-4 gap-6">
+        <div onClick={(e) => handleOpenModal('checkin', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between w-full shrink-0">
+              <div><h2 className="text-xl font-semibold tracking-tight">Check-in</h2><p className="text-[13px] opacity-75 mt-1">Entrada & Abertura</p></div>
+              <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><ArrowUpRight size={14} strokeWidth={2.5} /></span>
+            </div>
+
+            <div className="flex-1 flex items-center justify-between w-full mt-2 gap-2">
+              <span className="text-[13px] font-semibold opacity-70 shrink-0">Preço atual</span>
+              <span className="text-[13px] font-bold tabular tracking-tight text-right truncate">
+                {formatCurrency(entryPrice)}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('swap_locker', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Trocar Armário</span><Replace size={14} className="text-accent" />
+            </button>
+          </div>
+        </div>
+
+        <div onClick={(e) => handleOpenModal('checkout', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between w-full shrink-0">
+              <div><h2 className="text-xl font-semibold tracking-tight">Checkout</h2><p className="text-[13px] opacity-75 mt-1">Fechamento de Conta</p></div>
+              <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><ArrowUpRight size={14} strokeWidth={2.5} /></span>
+            </div>
+
+            <div className="flex-1 flex items-center justify-between w-full mt-2">
+              <span className="text-[13px] font-semibold opacity-70">Checkouts</span>
+              <span className="text-[13px] font-bold tabular tracking-tight text-right">
+                {shiftCheckoutsCount} {shiftCheckoutsCount === 1 ? 'comanda' : 'comandas'}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('block_consumption', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Bloquear Consumo</span><Lock size={14} className="text-danger" />
+            </button>
+          </div>
+        </div>
+
+        <div onClick={(e) => handleOpenModal('retorno', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between w-full shrink-0">
+              <div><h2 className="text-xl font-semibold tracking-tight">Retorno</h2><p className="text-[13px] opacity-75 mt-1">Reabertura de Comanda</p></div>
+              <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><RotateCcw size={14} strokeWidth={2.5} /></span>
+            </div>
+
+            <div className="flex-1 flex items-center justify-between w-full mt-2">
+              <span className="text-[13px] font-semibold opacity-70">Retornos válidos</span>
+              <span className="text-[13px] font-bold tabular tracking-tight text-right">
+                {eligibleReturnsCount} no prazo
+              </span>
+            </div>
+          </div>
+
+          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('block_returns', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Bloquear Retornos</span><Lock size={14} className="text-danger" />
+            </button>
+          </div>
+        </div>
+
+        <div onClick={(e) => handleOpenModal('fechamento', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between w-full shrink-0">
+              <div><h2 className="text-xl font-semibold tracking-tight">Fechar Caixa</h2><p className="text-[13px] opacity-75 mt-1">Encerramento de Turno</p></div>
+              <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><Archive size={14} strokeWidth={2.5} /></span>
+            </div>
+
+            <div className="flex-1 flex items-center justify-between w-full mt-2">
+              <span className="text-[13px] font-semibold opacity-70">Status</span>
+              <span className="text-[13px] font-bold tabular tracking-tight text-right text-emerald-400">
+                Aberto (#{shiftData.id.slice(0, 8).toUpperCase()})
+              </span>
+            </div>
+          </div>
+
+          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'sangria')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer">Sangria</button>
+            <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'nf')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">Lançar NF</button>
+          </div>
+        </div>
+      </div>
+
+      <SpatialCarousel modules={BASE_MODULES} onOpenModal={handleOpenModal} />
+
+      {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'swap_locker' && <SwapLockerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+
+      {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'team' && <TeamModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'estoque' && <StockModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'cupons' && <VoucherModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'ap' && <LostFoundModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'sistemas' && canAccessSystems && <SystemModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'suporte_dev' && canAccessSupportDev && <SupportModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+    </div>
+  );
+}

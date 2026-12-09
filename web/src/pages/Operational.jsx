@@ -1,0 +1,264 @@
+import { useState, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { UserPlus, ShoppingCart, RotateCcw, Archive, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
+import { api } from '../services/api';
+import { CheckInModal } from '../components/checkin/CheckInModal';
+import { CheckoutModal } from '../components/checkout/CheckoutModal';
+import { ReturnModal } from '../components/retorno/ReturnModal';
+import { CloseModal } from '../components/fechamento/CloseModal';
+import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
+import { QuickNavBar } from '../components/dashboard/QuickNavBar';
+import { OpenShiftModal } from '../components/caixa/OpenShiftModal';
+import { formatCurrency } from '../components/checkin/useCheckIn';
+import { AudienceChart } from '../components/operacional/AudienceChart';
+import { HistoryModal } from '../components/operacional/HistoryModal';
+import { useOperational } from '../components/operacional/useOperational';
+
+export function Operational({ unitId, currentView }) {
+  const [activeModalConfig, setActiveModalConfig] = useState(null);
+
+  const { data: shiftData, refetch: refetchShift, isLoading: isLoadingShift } = useQuery({
+    queryKey: ['current-shift'],
+    queryFn: async () => {
+      const response = await api.get('/shifts/current');
+      return response.data.shift;
+    },
+    refetchInterval: 30000
+  });
+
+  const isShiftOpen = Boolean(shiftData);
+  const { data: summary, isLoading: isLoadingSummary } = useOperational(unitId, isShiftOpen);
+
+  const lockersScrollRef = useRef(null);
+  const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
+
+  const handleOpenModal = (id, e, tab = null) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
+    setActiveModalConfig({ id, rect, tab });
+  };
+
+  const handleCloseModal = () => setActiveModalConfig(null);
+
+  const handleQuickSwitch = (moduleId) => {
+    if (!moduleId) {
+      handleCloseModal();
+      return;
+    }
+    setActiveModalConfig({ id: moduleId, rect: null, tab: null });
+  };
+
+  const isHistoryActive = activeModalConfig?.id === 'historico';
+  const activeGroup = activeModalConfig && !isHistoryActive ? 'operation' : null;
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    drag.current.isDown = true;
+    drag.current.startY = e.clientY;
+    drag.current.scrollTop = lockersScrollRef.current.scrollTop;
+    lockersScrollRef.current.style.cursor = 'grabbing';
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const handlePointerUp = (e) => {
+    if (!drag.current.isDown) return;
+    drag.current.isDown = false;
+    if (lockersScrollRef.current) lockersScrollRef.current.style.cursor = 'grab';
+    e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+  const handlePointerMove = (e) => {
+    if (!drag.current.isDown) return;
+    e.preventDefault();
+    const walk = (e.clientY - drag.current.startY) * 1.5;
+    lockersScrollRef.current.scrollTop = drag.current.scrollTop - walk;
+  };
+
+  if (isLoadingShift) return null;
+
+  if (!isShiftOpen) {
+    return (
+      <div className="w-full h-full flex items-center justify-center pointer-events-auto">
+        <OpenShiftModal onSuccess={() => refetchShift()} />
+      </div>
+    );
+  }
+
+  const metrics = summary?.metrics || {};
+  const pricing = summary?.pricing || {};
+  const lockersByTier = summary?.lockersByTier || [];
+  const recentHistory = summary?.recentHistory || [];
+  const shiftShortCode = summary?.shift?.shortCode || shiftData.id.slice(0, 8).toUpperCase();
+
+  return (
+    <div className="pointer-events-auto w-[min(1320px,calc(100vw-64px))] flex flex-col gap-6 animate-in fade-in duration-300">
+
+      <QuickNavBar
+        activeGroup={activeGroup}
+        activeModule={activeModalConfig?.id}
+        onSwitch={handleQuickSwitch}
+        currentView={currentView}
+      />
+
+      <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 h-72.5">
+
+        <AudienceChart
+          chartData={summary?.chartData || []}
+          peak={summary?.peak || null}
+          currentCount={metrics.activeCheckInsCount ?? 0}
+        />
+
+        <div className="surface-glass-card rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex-1 p-6 flex flex-col relative z-10">
+            <div className="flex items-start justify-between w-full shrink-0">
+              <div>
+                <h2 className="text-xl font-semibold tracking-tight">Painel Operacional</h2>
+                <p className="text-[13px] opacity-75 mt-1">Status do turno #{shiftShortCode} e controle de fluxo</p>
+              </div>
+              <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+                <Users size={14} strokeWidth={2.5} />
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between mt-6 px-2">
+              <div className="flex flex-col">
+                <span className="text-[11px] font-bold opacity-60 uppercase tracking-wider">Valor Atual</span>
+                <span className="text-4xl font-black tabular-nums tracking-tighter mt-1">
+                  {formatCurrency(pricing.entryPrice ?? 0)}
+                </span>
+                <span className="text-[11px] font-bold text-success mt-1 truncate max-w-44">
+                  {pricing.priceRuleLabel || 'Tarifa Padrão'}
+                </span>
+              </div>
+              <div className="w-px h-16 bg-current/10 mx-6" />
+              <div className="flex flex-col items-end">
+                <span className="text-[11px] font-bold opacity-60 uppercase tracking-wider">Check-ins Abertos</span>
+                <span className="text-4xl font-black tabular-nums tracking-tighter mt-1">
+                  {metrics.activeCheckInsCount ?? 0}
+                </span>
+                <span className="text-[11px] font-bold opacity-60 mt-1 tabular-nums">
+                  {metrics.totalAvailableLockers ?? 0} armários livres
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 gap-3 px-6 pb-6 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('checkin', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <UserPlus size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Check-in</span>
+            </button>
+            <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Checkout</span>
+            </button>
+            <button type="button" onClick={(e) => handleOpenModal('retorno', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <RotateCcw size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Retorno</span>
+            </button>
+            <button type="button" onClick={(e) => handleOpenModal('fechamento', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <Archive size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Fechar Caixa</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <div className="w-full grid grid-cols-1 lg:grid-cols-4 gap-6 h-70">
+
+        <div className="lg:col-span-3 surface-glass rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex items-start justify-between p-6 pb-4 shrink-0 relative z-10">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight">Histórico de Movimentação</h2>
+              <p className="text-[13px] opacity-75 mt-1">Entradas e saídas recentes registradas no turno #{shiftShortCode}</p>
+            </div>
+
+            <button type="button" onClick={(e) => handleOpenModal('historico', e)} className="btn-primary h-9! px-4! text-[12px]! shadow-sm cursor-pointer">
+              Ver Completo <ArrowRight size={14} />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-hidden px-6 pb-4 flex flex-col gap-2">
+            {isLoadingSummary ? (
+              <div className="flex-1 flex items-center justify-center"><Loader2 size={22} className="animate-spin text-accent" /></div>
+            ) : recentHistory.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center text-xs font-semibold opacity-50">
+                Nenhuma entrada ou saída registrada recentemente.
+              </div>
+            ) : (
+              recentHistory.map((item) => (
+                <div key={item.id} className="flex items-center justify-between py-2 border-b border-white/5 px-2 shrink-0 pointer-events-none select-none">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <span className={`w-20 flex justify-center text-[10px] font-bold px-2 py-1 rounded border ${
+                      item.type === 'out'
+                        ? 'bg-red-500/10 border-red-500/20 text-red-500'
+                        : item.type === 'return'
+                          ? 'bg-sky-500/10 border-sky-500/20 text-sky-400'
+                          : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                    }`}>
+                      {item.label}
+                    </span>
+                    <span className="text-[14px] font-bold truncate">{item.name}</span>
+                  </div>
+                  <div className="flex items-center gap-6 shrink-0">
+                    <span className="text-[13px] font-bold text-white/80 tabular-nums">{item.comanda}</span>
+                    <span className="text-[13px] font-bold text-white/50 tabular-nums">{item.time}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-1 surface-glass rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex items-start justify-between p-6 pb-2 shrink-0 relative z-10">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight">Armários</h2>
+              <p className="text-[13px] opacity-75 mt-1">Ocupação geral</p>
+            </div>
+            <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
+              <Box size={14} strokeWidth={2.5} />
+            </span>
+          </div>
+
+          <div
+            ref={lockersScrollRef}
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            onPointerMove={handlePointerMove}
+            className="flex-1 px-6 pb-6 pt-2 flex flex-col gap-4 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing relative z-10"
+          >
+            {lockersByTier.length === 0 ? (
+              <div className="flex-1 flex items-center justify-center text-xs font-semibold opacity-50 text-center">
+                Nenhum tamanho de armário configurado.
+              </div>
+            ) : (
+              lockersByTier.map((locker) => {
+                const percent = locker.total > 0 ? (locker.occupied / locker.total) * 100 : 0;
+                return (
+                  <div key={locker.id} className="flex flex-col gap-1.5 shrink-0 pointer-events-none">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase text-white/90">{locker.label}</span>
+                      <span className="text-[10px] font-bold opacity-60 tabular-nums">{locker.occupied}/{locker.total}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                      <div className="h-full bg-sky-400 transition-all duration-500 ease-out" style={{ width: `${percent}%` }} />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+      </div>
+
+      {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      {activeModalConfig?.id === 'historico' && <HistoryModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+    </div>
+  );
+}

@@ -1,0 +1,233 @@
+import { useRef } from 'react';
+import { Camera, Coffee, DollarSign, Loader2, Tag, Plus, AlertTriangle, Layers, Tablet, BookOpen } from 'lucide-react';
+import { useStock } from '../estoque/useStock';
+import { FULFILLMENT_STATIONS } from './useMenu';
+import { MenuCustomSelect } from './MenuCustomSelect';
+import { IngredientAutocomplete } from './IngredientAutocomplete';
+import { StockComponentRow } from './StockComponentRow';
+
+const sanitizeDecimal = (value) => {
+  const normalized = String(value).replace(',', '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : normalized;
+};
+
+export function MenuForm({ formData, setFormData, onSave, isPending, error, categoryOptions = [], setGroup, groupOptions = [] }) {
+  const fileInputRef = useRef(null);
+  const { state: stockState } = useStock();
+  const stockItems = stockState.stockItems || [];
+  const formScrollRef = useRef(null);
+  const formDrag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
+
+  const handleFormPointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest('button, input, textarea, select')) return;
+    formDrag.current.isDown = true;
+    formDrag.current.startY = e.pageY - formScrollRef.current.offsetTop;
+    formDrag.current.scrollTop = formScrollRef.current.scrollTop;
+    if (formScrollRef.current) formScrollRef.current.style.cursor = 'grabbing';
+  };
+  const handleFormPointerLeave = () => {
+    formDrag.current.isDown = false;
+    if (formScrollRef.current) formScrollRef.current.style.cursor = 'auto';
+  };
+  const handleFormPointerUp = () => {
+    formDrag.current.isDown = false;
+    if (formScrollRef.current) formScrollRef.current.style.cursor = 'auto';
+  };
+  const handleFormPointerMove = (e) => {
+    if (!formDrag.current.isDown) return;
+    e.preventDefault();
+    const walk = (e.pageY - formScrollRef.current.offsetTop - formDrag.current.startY) * 1.5;
+    if (formScrollRef.current) formScrollRef.current.scrollTop = formDrag.current.scrollTop - walk;
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => setFormData((prev) => ({ ...prev, imageBase64: event.target.result }));
+    reader.readAsDataURL(file);
+  };
+
+  const handleMoneyInput = (field, value) => setFormData((prev) => ({ ...prev, [field]: sanitizeDecimal(value) }));
+
+  const addIngredient = () => setFormData({ ...formData, ingredients: [...formData.ingredients, ''] });
+  const updateIngredient = (index, value) => {
+    const next = [...formData.ingredients];
+    next[index] = value;
+    setFormData({ ...formData, ingredients: next });
+  };
+  const removeIngredient = (index) => setFormData({ ...formData, ingredients: formData.ingredients.filter((_, i) => i !== index) });
+
+  const stockComponents = formData.stockComponents || [];
+  const addStockComponent = () => setFormData({ ...formData, stockComponents: [...stockComponents, { inventoryItemId: '', name: '', unit: 'UN', quantity: '' }] });
+  const updateStockComponent = (index, updated) => {
+    const next = [...stockComponents];
+    next[index] = updated;
+    setFormData({ ...formData, stockComponents: next });
+  };
+  const removeStockComponent = (index) => setFormData({ ...formData, stockComponents: stockComponents.filter((_, i) => i !== index) });
+
+  const isServiceOrAdd = formData.group === 'Adicionais' || formData.group === 'Serviços';
+  const activeStation = isServiceOrAdd ? 'NONE' : (formData.fulfillmentStation || 'SOFT');
+
+  return (
+    <div className="flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
+      <form
+        ref={formScrollRef}
+        onPointerDown={handleFormPointerDown}
+        onPointerLeave={handleFormPointerLeave}
+        onPointerUp={handleFormPointerUp}
+        onPointerMove={handleFormPointerMove}
+        onSubmit={onSave}
+        className="flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar px-2 pb-6"
+      >
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm mt-2">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3">
+            <Coffee size={16} className="text-accent" /> Detalhes do Produto
+          </h3>
+
+          <div className="flex flex-col xl:flex-row items-start gap-8">
+            <div className="flex flex-col gap-2 shrink-0">
+              <label className="text-xs font-semibold text-ink-muted">Imagem de Capa</label>
+              <div onClick={() => fileInputRef.current?.click()} className="w-36 h-36 rounded-2xl border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group">
+                {formData.imageBase64 ? (
+                  <><img src={formData.imageBase64} alt="Preview" className="w-full h-full object-cover" /><div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={20} className="text-white" /></div></>
+                ) : (
+                  <><Camera size={24} className="opacity-40 text-ink" /><span className="text-[10px] text-ink-muted font-bold px-4 text-center">Clique para enviar</span></>
+                )}
+              </div>
+              <input type="file" accept="image/*" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" />
+            </div>
+
+            <div className="flex-1 w-full flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-ink-muted">Nome do Produto</label>
+                <input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Cuba Libre" className="pos-input font-semibold" />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <MenuCustomSelect label="Grupo Principal" value={formData.group} options={groupOptions} onChange={setGroup} />
+                <MenuCustomSelect label="Categoria" value={formData.category} options={categoryOptions} onChange={(v) => setFormData({ ...formData, category: v })} />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-ink-muted">Descrição Breve (Cardápio Digital)</label>
+                <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Ex: Rum carta blanca, cola gelada e toque de limão." className="pos-input h-15! py-3! resize-none" />
+              </div>
+
+              <div className="flex flex-col gap-2 mt-2">
+                <label className="text-xs font-semibold text-ink-muted">Ingredientes Exibidos ao Cliente (Opcional)</label>
+                <div className="flex flex-col gap-2">
+                  {formData.ingredients.map((ing, idx) => (
+                    <IngredientAutocomplete key={idx} value={ing} onChange={(val) => updateIngredient(idx, val)} onRemove={() => removeIngredient(idx)} stockItems={stockItems} />
+                  ))}
+                  <button type="button" onClick={addIngredient} className="btn-secondary w-fit mt-1 bg-solid-card! border border-solid-border hover:border-accent! hover:text-accent shadow-sm"><Plus size={14} /> Adicionar Ingrediente Visual</button>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 mt-4 p-5 bg-warning-soft border border-warning/30 rounded-2xl shadow-sm">
+                <label className="text-xs font-bold text-warning flex items-center gap-1.5"><AlertTriangle size={14} strokeWidth={2.5} /> Alertas para Alérgicos</label>
+                <textarea value={formData.allergyAlert} onChange={(e) => setFormData({ ...formData, allergyAlert: e.target.value })} placeholder="Ex: Contém lactose, amendoim, glúten ou traços de crustáceos." className="pos-input h-17.5! py-3! resize-none bg-solid-card! border-warning/30! focus:border-warning! text-ink" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm">
+          <div className="flex flex-col gap-1 border-b border-solid-border pb-3">
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <Tablet size={16} className="text-accent" /> Estação de Atendimento & Receita do Barman
+            </h3>
+            <p className="text-[11px] text-ink-muted">
+              Defina para qual tablet o pedido será enviado quando o cliente solicitar no autoatendimento.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {FULFILLMENT_STATIONS.map((station) => {
+              const isSelected = activeStation === station.value;
+              const isDisabled = isServiceOrAdd && station.value !== 'NONE';
+              return (
+                <button
+                  key={station.value}
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => setFormData({ ...formData, fulfillmentStation: station.value })}
+                  className={`p-4 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
+                    isDisabled
+                      ? 'bg-solid-panel border-transparent opacity-40 cursor-not-allowed'
+                      : isSelected
+                        ? 'bg-accent-soft/40 border-accent shadow-sm cursor-pointer'
+                        : 'bg-solid-card border-solid-border-strong hover:border-ink/30 cursor-pointer'
+                  }`}
+                >
+                  <span className={`text-xs font-bold ${isSelected ? 'text-accent' : 'text-ink'}`}>{station.title}</span>
+                  <span className="text-[11px] text-ink-muted leading-snug">{station.subtitle}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {activeStation === 'PREP' && (
+            <div className="flex flex-col gap-2 pt-2 animate-in fade-in slide-in-from-top-2 duration-200">
+              <label className="text-xs font-bold text-ink flex items-center gap-1.5">
+                <BookOpen size={14} className="text-accent" /> Modo de Preparo (Passo a Passo para o Barman)
+              </label>
+              <textarea
+                value={formData.preparationMethod || ''}
+                onChange={(e) => setFormData({ ...formData, preparationMethod: e.target.value })}
+                placeholder={'Ex:\n1. Encha um copo longo com gelo em cubo.\n2. Adicione 50ml de rum e esprema meio limão.\n3. Complete com cola gelada e finalize com rodela de limão.'}
+                className="pos-input min-h-28! py-3! resize-y leading-relaxed"
+              />
+              <span className="text-[11px] text-ink-muted">
+                Ao tocar em detalhar no tablet do barman, esta receita será exibida junto com os insumos e quantidades da Ficha Técnica abaixo.
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm">
+          <div className="flex flex-col gap-1 border-b border-solid-border pb-3">
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2"><Layers size={16} className="text-accent" /> Ficha Técnica de Estoque (Baixa Automática)</h3>
+            <p className="text-[11px] text-ink-muted">Defina quanto de cada insumo será descontado do estoque a cada venda.</p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {stockComponents.map((comp, idx) => (
+              <StockComponentRow key={idx} component={comp} onChange={(updated) => updateStockComponent(idx, updated)} onRemove={() => removeStockComponent(idx)} stockItems={stockItems} />
+            ))}
+            <button type="button" onClick={addStockComponent} disabled={stockItems.length === 0} className="btn-secondary w-fit mt-1 bg-solid-card! border border-solid-border hover:border-accent! hover:text-accent shadow-sm disabled:opacity-50">
+              <Plus size={14} /> {stockItems.length === 0 ? 'Cadastre insumos no Estoque primeiro' : 'Vincular Insumo para Baixa'}
+            </button>
+          </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3"><DollarSign size={16} className="text-success" /> Tabela de Preços</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted">Valor Padrão (PDV)</label>
+              <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50 font-bold text-sm">R$</span><input type="text" inputMode="decimal" required value={formData.price} onChange={(e) => handleMoneyInput('price', e.target.value)} placeholder="0.00" className="pos-input pl-10! pr-4! tabular-nums font-bold text-[15px]" /></div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-success flex items-center gap-1.5"><Tag size={12} /> Preço Promocional / VIP (Opcional)</label>
+              <div className="relative"><span className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50 font-bold text-sm">R$</span><input type="text" inputMode="decimal" value={formData.vipPrice} onChange={(e) => handleMoneyInput('vipPrice', e.target.value)} placeholder="0.00" className="pos-input pl-10! pr-4! tabular-nums font-bold border-success/40 bg-success-soft focus:border-success text-[15px]" /></div>
+            </div>
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-xs font-bold">
+            {error}
+          </div>
+        )}
+      </form>
+
+      <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
+        <button type="button" onClick={onSave} disabled={isPending} className="btn-primary flex-1 shadow-lg disabled:opacity-50 h-12! text-[15px]">
+          {isPending ? <Loader2 size={18} className="animate-spin" /> : formData.id ? 'Salvar Alterações' : 'Cadastrar Produto'}
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,256 @@
+import prisma from '../config/db.js';
+
+async function loadBcrypt() {
+  try {
+    const mod = await import('bcryptjs');
+    return mod.default || mod;
+  } catch {
+    const mod = await import('bcrypt');
+    return mod.default || mod;
+  }
+}
+
+function formatProfileResponse(userRecord) {
+  const staff = userRecord.staffProfile || {};
+  const pref = userRecord.preference || {};
+
+  return {
+    user: {
+      id: userRecord.id,
+      name: userRecord.name,
+      username: userRecord.username,
+      email: userRecord.email || '',
+      role: userRecord.role,
+      unitId: userRecord.unitId,
+      unitName: userRecord.unit?.name || '',
+      hasBadgeKey: Boolean(userRecord.badgeKey),
+      sector: staff.sector || '',
+      position: staff.position || '',
+      schedule: staff.schedule || ''
+    },
+    profile: {
+      nickname: staff.nickname || '',
+      whatsapp: staff.whatsapp || '',
+      emergencyName: staff.emergencyName || '',
+      emergencyPhone: staff.emergencyPhone || '',
+      avatarBase64: staff.avatarBase64 || null
+    },
+    preferences: {
+      preferredTheme: pref.preferredTheme === 'day' ? 'day' : 'night',
+      dayWallpaper: pref.dayWallpaper || null,
+      nightWallpaper: pref.nightWallpaper || null,
+      soundNotifications: pref.soundNotifications ?? true
+    }
+  };
+}
+
+export const getMyProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const userRecord = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        unit: { select: { id: true, name: true } },
+        staffProfile: true,
+        preference: true
+      }
+    });
+
+    if (!userRecord) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    return res.json(formatProfileResponse(userRecord));
+  } catch (error) {
+    console.error('Erro ao buscar perfil do usuário:', error);
+    return res.status(500).json({ error: 'Erro interno ao carregar perfil pessoal.' });
+  }
+};
+
+export const updateMyProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const unitId = req.user.unitId;
+    const { nickname, whatsapp, emergencyName, emergencyPhone, avatarBase64 } = req.body || {};
+
+    const cleanNickname = String(nickname || '').trim() || null;
+    const cleanWhatsapp = String(whatsapp || '').trim() || null;
+    const cleanEmergencyName = String(emergencyName || '').trim() || null;
+    const cleanEmergencyPhone = String(emergencyPhone || '').trim() || null;
+    const safeAvatar = avatarBase64 === undefined ? undefined : (avatarBase64 || null);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.staffProfile.upsert({
+        where: { userId },
+        create: {
+          userId,
+          nickname: cleanNickname,
+          whatsapp: cleanWhatsapp,
+          emergencyName: cleanEmergencyName,
+          emergencyPhone: cleanEmergencyPhone,
+          avatarBase64: safeAvatar ?? null
+        },
+        update: {
+          nickname: cleanNickname,
+          whatsapp: cleanWhatsapp,
+          emergencyName: cleanEmergencyName,
+          emergencyPhone: cleanEmergencyPhone,
+          ...(safeAvatar !== undefined ? { avatarBase64: safeAvatar } : {})
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId: userId,
+          action: 'PROFILE_UPDATED',
+          entityType: 'User',
+          entityId: userId,
+          details: { nickname: cleanNickname }
+        }
+      });
+    });
+
+    const updated = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        unit: { select: { id: true, name: true } },
+        staffProfile: true,
+        preference: true
+      }
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('team_updated', { unitId });
+    }
+
+    return res.json({
+      success: true,
+      ...formatProfileResponse(updated)
+    });
+  } catch (error) {
+    console.error('Erro ao atualizar perfil pessoal:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar dados do perfil.' });
+  }
+};
+
+export const updateMyPreferences = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { preferredTheme, dayWallpaper, nightWallpaper, soundNotifications } = req.body || {};
+
+    const updateData = {};
+
+    if (preferredTheme !== undefined) {
+      updateData.preferredTheme = preferredTheme === 'day' ? 'day' : 'night';
+    }
+    if (dayWallpaper !== undefined) {
+      updateData.dayWallpaper = dayWallpaper ? String(dayWallpaper).trim() : null;
+    }
+    if (nightWallpaper !== undefined) {
+      updateData.nightWallpaper = nightWallpaper ? String(nightWallpaper).trim() : null;
+    }
+    if (soundNotifications !== undefined) {
+      updateData.soundNotifications = Boolean(soundNotifications);
+    }
+
+    await prisma.userPreference.upsert({
+      where: { userId },
+      create: {
+        userId,
+        preferredTheme: updateData.preferredTheme || 'night',
+        dayWallpaper: updateData.dayWallpaper ?? null,
+        nightWallpaper: updateData.nightWallpaper ?? null,
+        soundNotifications: updateData.soundNotifications ?? true
+      },
+      update: updateData
+    });
+
+    const updated = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        unit: { select: { id: true, name: true } },
+        staffProfile: true,
+        preference: true
+      }
+    });
+
+    return res.json({
+      success: true,
+      ...formatProfileResponse(updated)
+    });
+  } catch (error) {
+    console.error('Erro ao salvar preferências:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar preferências.' });
+  }
+};
+
+export const changeMyPassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const unitId = req.user.unitId;
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+    const rawCurrent = String(currentPassword || '');
+    const rawNew = String(newPassword || '');
+    const rawConfirm = String(confirmPassword || '');
+
+    if (!rawCurrent || !rawNew || !rawConfirm) {
+      return res.status(400).json({ error: 'Preencha a senha atual, a nova senha e a confirmação.' });
+    }
+
+    if (rawNew.length < 6) {
+      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+
+    if (rawNew !== rawConfirm) {
+      return res.status(400).json({ error: 'A confirmação de senha não confere.' });
+    }
+
+    if (rawCurrent === rawNew) {
+      return res.status(400).json({ error: 'A nova senha deve ser diferente da senha atual.' });
+    }
+
+    const userRecord = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, password: true }
+    });
+
+    if (!userRecord) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    const bcrypt = await loadBcrypt();
+    const validCurrent = await bcrypt.compare(rawCurrent, userRecord.password);
+
+    if (!validCurrent) {
+      return res.status(401).json({ error: 'A senha atual informada está incorreta.' });
+    }
+
+    const newHash = await bcrypt.hash(rawNew, 10);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { password: newHash }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId: userId,
+          action: 'PASSWORD_CHANGED',
+          entityType: 'User',
+          entityId: userId
+        }
+      });
+    });
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao alterar senha:', error);
+    return res.status(500).json({ error: 'Erro interno ao alterar senha.' });
+  }
+};

@@ -1,0 +1,620 @@
+import crypto from 'crypto';
+import prisma from '../config/db.js';
+
+const ROLE_LEVEL = {
+  NONE: 0,
+  ATTENDANT: 1,
+  BARMAN: 1,
+  RECEPTION: 2,
+  SUPERVISOR: 3,
+  ADMIN: 4,
+  DEVELOPER: 5
+};
+
+const VALID_SECTORS = ['Recepção', 'Bar', 'Limpeza', 'Segurança', 'Gerência'];
+
+const SECTOR_POSITIONS = {
+  'Recepção': ['Recepcionista', 'Atendente', 'Supervisor'],
+  'Bar': ['Atendente', 'Barman', 'Chef de Bar', 'Supervisor'],
+  'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
+  'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
+  'Gerência': []
+};
+
+const DEFAULT_SHIFT = 'Turno 1 (09:00 às 19:00)';
+
+const VALID_SHIFTS = [
+  'Turno 1 (09:00 às 19:00)',
+  'Turno 2 (13:00 às 23:00)',
+  'Turno 3 (19:00 às 05:00)',
+  'Turno 4 (23:00 às 09:00)',
+  'Integral'
+];
+
+const LEGACY_SHIFT_MAP = {
+  Diurno: 'Turno 1 (09:00 às 19:00)',
+  Noite: 'Turno 3 (19:00 às 05:00)',
+  Madrugada: 'Turno 4 (23:00 às 09:00)',
+  Integral: 'Integral'
+};
+
+function normalizeShift(rawShift, sector = '') {
+  const clean = String(rawShift || '').trim();
+  if (VALID_SHIFTS.includes(clean)) return clean;
+  if (LEGACY_SHIFT_MAP[clean]) return LEGACY_SHIFT_MAP[clean];
+  if (sector === 'Gerência') return 'Integral';
+  return DEFAULT_SHIFT;
+}
+
+function canActorManageRole(actorRole, targetRole) {
+  if (actorRole === 'DEVELOPER') return true;
+  const actorLvl = ROLE_LEVEL[actorRole] ?? 0;
+  const targetLvl = ROLE_LEVEL[targetRole] ?? 0;
+  return actorLvl > targetLvl;
+}
+
+function isNoSystemAccessPosition(sector, position) {
+  if (sector === 'Limpeza' || sector === 'Segurança') {
+    return position !== 'Supervisor';
+  }
+  return false;
+}
+
+async function hashPassword(plainPassword) {
+  let bcryptLib;
+  try {
+    const mod = await import('bcryptjs');
+    bcryptLib = mod.default || mod;
+  } catch {
+    const mod = await import('bcrypt');
+    bcryptLib = mod.default || mod;
+  }
+  return bcryptLib.hash(plainPassword, 10);
+}
+
+function parseBrDate(rawDate) {
+  if (!rawDate) return null;
+  const str = String(rawDate).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const parsed = new Date(`${str}T00:00:00.000Z`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const match = str.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  const [, dd, mm, yyyy] = match;
+  const parsed = new Date(`${yyyy}-${mm}-${dd}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function formatBrDate(dateValue) {
+  if (!dateValue) return '';
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function formatFixedMember(user) {
+  const profile = user.staffProfile;
+  const isInternalUsername = String(user.username || '').startsWith('noaccess_');
+  const sector = profile?.sector || (user.role === 'ADMIN' ? 'Gerência' : 'Recepção');
+  return {
+    id: user.id,
+    name: user.name,
+    nickname: profile?.nickname || user.name.split(' ')[0] || '',
+    cpf: profile?.cpf || '',
+    birthDate: formatBrDate(profile?.birthDate),
+    whatsapp: profile?.whatsapp || '',
+    email: user.email || '',
+    emergencyName: profile?.emergencyName || '',
+    emergencyPhone: profile?.emergencyPhone || '',
+    username: isInternalUsername ? '' : user.username,
+    role: user.role,
+    sector,
+    position: profile?.position || '',
+    shift: normalizeShift(profile?.schedule, sector),
+    nfcHash: user.badgeKey || '',
+    avatarBase64: profile?.avatarBase64 || null,
+    isActive: user.isActive
+  };
+}
+
+function formatFreelaMember(booking) {
+  return {
+    id: booking.id,
+    name: booking.name,
+    whatsapp: booking.whatsapp || '',
+    sector: booking.sector,
+    date: formatBrDate(booking.workDate),
+    shift: booking.schedule,
+    dailyRate: parseFloat(booking.dailyRate),
+    avatarBase64: booking.avatarBase64 || null,
+    isActive: booking.isActive
+  };
+}
+
+export const getTeam = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+
+    const [users, freelas] = await Promise.all([
+      prisma.user.findMany({
+        where: { unitId },
+        include: { staffProfile: true },
+        orderBy: [{ isActive: 'desc' }, { name: 'asc' }]
+      }),
+      prisma.freelanceBooking.findMany({
+        where: { unitId },
+        orderBy: [{ isActive: 'desc' }, { workDate: 'desc' }]
+      })
+    ]);
+
+    return res.json({
+      fixed: users.map(formatFixedMember),
+      freelas: freelas.map(formatFreelaMember)
+    });
+  } catch (error) {
+    console.error('Erro ao listar equipe:', error);
+    return res.status(500).json({ error: 'Erro interno ao listar equipe.' });
+  }
+};
+
+export const saveFixedMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actor = req.user;
+    const data = req.body;
+
+    const cleanName = String(data.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'O nome completo do colaborador é obrigatório.' });
+    }
+
+    const sector = VALID_SECTORS.includes(data.sector) ? data.sector : 'Recepção';
+    const allowedPositions = SECTOR_POSITIONS[sector] || [];
+    const position = allowedPositions.length > 0
+      ? (allowedPositions.includes(data.position) ? data.position : allowedPositions[0])
+      : '';
+    const schedule = normalizeShift(data.shift, sector);
+
+    const forcedNoAccess = isNoSystemAccessPosition(sector, position);
+    const requestedRole = forcedNoAccess ? 'NONE' : (ROLE_LEVEL[data.role] !== undefined ? data.role : 'RECEPTION');
+
+    if (!canActorManageRole(actor.role, requestedRole)) {
+      return res.status(403).json({
+        error: 'Você não tem permissão para atribuir este nível de acesso.'
+      });
+    }
+
+    if (data.id) {
+      const existing = await prisma.user.findFirst({
+        where: { id: data.id, unitId },
+        include: { staffProfile: true }
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Colaborador não encontrado nesta unidade.' });
+      }
+
+      if (!canActorManageRole(actor.role, existing.role)) {
+        return res.status(403).json({
+          error: 'Você não tem permissão para editar este nível de colaborador.'
+        });
+      }
+
+      let finalUsername = existing.username;
+      if (requestedRole === 'NONE') {
+        if (!finalUsername.startsWith('noaccess_')) {
+          finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
+        }
+      } else {
+        const cleanUsername = String(data.username || '').trim().toLowerCase().replace(/\s/g, '');
+        if (!cleanUsername) {
+          return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
+        }
+        finalUsername = cleanUsername;
+      }
+
+      const cleanEmail = String(data.email || '').trim().toLowerCase() || null;
+      const cleanBadgeKey = String(data.nfcHash || '').trim().toUpperCase() || null;
+
+      let hashedPassword = undefined;
+      if (requestedRole !== 'NONE' && data.password && String(data.password).trim().length > 0) {
+        if (String(data.password).trim().length < 6) {
+          return res.status(400).json({ error: 'A senha deve possuir no mínimo 6 caracteres.' });
+        }
+        hashedPassword = await hashPassword(String(data.password).trim());
+      }
+
+      const updated = await prisma.$transaction(async (tx) => {
+        const userRecord = await tx.user.update({
+          where: { id: existing.id },
+          data: {
+            name: cleanName,
+            username: finalUsername,
+            email: cleanEmail,
+            badgeKey: cleanBadgeKey,
+            role: requestedRole,
+            ...(hashedPassword ? { password: hashedPassword } : {})
+          }
+        });
+
+        await tx.staffProfile.upsert({
+          where: { userId: existing.id },
+          update: {
+            nickname: String(data.nickname || '').trim() || cleanName.split(' ')[0],
+            cpf: String(data.cpf || '').trim() || null,
+            birthDate: parseBrDate(data.birthDate),
+            whatsapp: String(data.whatsapp || '').trim() || null,
+            emergencyName: String(data.emergencyName || '').trim() || null,
+            emergencyPhone: String(data.emergencyPhone || '').trim() || null,
+            sector,
+            position: position || null,
+            schedule,
+            avatarBase64: data.avatarBase64 || null
+          },
+          create: {
+            userId: existing.id,
+            nickname: String(data.nickname || '').trim() || cleanName.split(' ')[0],
+            cpf: String(data.cpf || '').trim() || null,
+            birthDate: parseBrDate(data.birthDate),
+            whatsapp: String(data.whatsapp || '').trim() || null,
+            emergencyName: String(data.emergencyName || '').trim() || null,
+            emergencyPhone: String(data.emergencyPhone || '').trim() || null,
+            sector,
+            position: position || null,
+            schedule,
+            avatarBase64: data.avatarBase64 || null
+          }
+        });
+
+        await tx.auditEvent.create({
+          data: {
+            unitId,
+            actorId: actor.id,
+            action: 'TEAM_MEMBER_UPDATED',
+            entityType: 'User',
+            entityId: userRecord.id,
+            details: { role: requestedRole, sector, position, schedule }
+          }
+        });
+
+        return tx.user.findUnique({
+          where: { id: existing.id },
+          include: { staffProfile: true }
+        });
+      });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('team_updated', { unitId });
+        if (io.disconnectUser && (existing.role !== requestedRole || Boolean(hashedPassword))) {
+          io.disconnectUser(existing.id, 'CREDENTIALS_OR_ROLE_CHANGED');
+        }
+      }
+
+      return res.json({ success: true, member: formatFixedMember(updated) });
+    }
+
+    let finalUsername;
+    let hashedPassword;
+
+    if (requestedRole === 'NONE') {
+      finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
+      hashedPassword = await hashPassword(crypto.randomBytes(24).toString('hex'));
+    } else {
+      finalUsername = String(data.username || '').trim().toLowerCase().replace(/\s/g, '');
+      const rawPass = String(data.password || '').trim();
+      if (!finalUsername) {
+        return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
+      }
+      if (rawPass.length < 6) {
+        return res.status(400).json({ error: 'A senha de acesso deve possuir no mínimo 6 caracteres.' });
+      }
+      hashedPassword = await hashPassword(rawPass);
+    }
+
+    const cleanEmail = String(data.email || '').trim().toLowerCase() || null;
+    const cleanBadgeKey = String(data.nfcHash || '').trim().toUpperCase() || null;
+
+    const created = await prisma.$transaction(async (tx) => {
+      const userRecord = await tx.user.create({
+        data: {
+          unitId,
+          name: cleanName,
+          username: finalUsername,
+          email: cleanEmail,
+          password: hashedPassword,
+          badgeKey: cleanBadgeKey,
+          role: requestedRole,
+          isActive: true,
+          staffProfile: {
+            create: {
+              nickname: String(data.nickname || '').trim() || cleanName.split(' ')[0],
+              cpf: String(data.cpf || '').trim() || null,
+              birthDate: parseBrDate(data.birthDate),
+              whatsapp: String(data.whatsapp || '').trim() || null,
+              emergencyName: String(data.emergencyName || '').trim() || null,
+              emergencyPhone: String(data.emergencyPhone || '').trim() || null,
+              sector,
+              position: position || null,
+              schedule,
+              avatarBase64: data.avatarBase64 || null
+            }
+          }
+        },
+        include: { staffProfile: true }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId: actor.id,
+          action: 'TEAM_MEMBER_CREATED',
+          entityType: 'User',
+          entityId: userRecord.id,
+          details: { role: requestedRole, sector, position, schedule }
+        }
+      });
+
+      return userRecord;
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('team_updated', { unitId });
+
+    return res.status(201).json({ success: true, member: formatFixedMember(created) });
+  } catch (error) {
+    if (error.code === 'P2002') {
+      const target = String(error.meta?.target || '');
+      if (target.includes('username')) {
+        return res.status(409).json({ error: 'Este nome de usuário já está em uso.' });
+      }
+      if (target.includes('email')) {
+        return res.status(409).json({ error: 'Este e-mail já está cadastrado.' });
+      }
+      if (target.includes('badgeKey')) {
+        return res.status(409).json({ error: 'Este crachá NFC já está vinculado a outro colaborador.' });
+      }
+      return res.status(409).json({ error: 'Já existe um colaborador com estes dados únicos.' });
+    }
+    console.error('Erro ao salvar colaborador:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar colaborador.' });
+  }
+};
+
+export const toggleFixedMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actor = req.user;
+    const { id } = req.params;
+
+    if (id === actor.id) {
+      return res.status(400).json({ error: 'Você não pode bloquear o próprio usuário.' });
+    }
+
+    const existing = await prisma.user.findFirst({ where: { id, unitId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Colaborador não encontrado.' });
+    }
+
+    if (!canActorManageRole(actor.role, existing.role)) {
+      return res.status(403).json({
+        error: 'Você não tem permissão para bloquear ou desbloquear este colaborador.'
+      });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { isActive: !existing.isActive }
+    });
+
+    await prisma.auditEvent.create({
+      data: {
+        unitId,
+        actorId: actor.id,
+        action: updated.isActive ? 'TEAM_MEMBER_ACTIVATED' : 'TEAM_MEMBER_BLOCKED',
+        entityType: 'User',
+        entityId: id
+      }
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('team_updated', { unitId });
+      if (!updated.isActive && io.disconnectUser) {
+        io.disconnectUser(id, 'USER_DEACTIVATED');
+      }
+    }
+
+    return res.json({ success: true, isActive: updated.isActive });
+  } catch (error) {
+    console.error('Erro ao alterar status do colaborador:', error);
+    return res.status(500).json({ error: 'Erro interno ao alterar status.' });
+  }
+};
+
+export const deleteFixedMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actor = req.user;
+    const { id } = req.params;
+
+    if (id === actor.id) {
+      return res.status(400).json({ error: 'Você não pode excluir o próprio usuário.' });
+    }
+
+    const existing = await prisma.user.findFirst({
+      where: { id, unitId },
+      include: {
+        _count: {
+          select: {
+            openedShifts: true,
+            closedShifts: true,
+            processedOrders: true,
+            checkoutRecords: true,
+            cashMovementRecords: true,
+            checkInEventRecords: true,
+            deliveredItems: true
+          }
+        }
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Colaborador não encontrado.' });
+    }
+
+    if (!canActorManageRole(actor.role, existing.role)) {
+      return res.status(403).json({
+        error: 'Você não tem permissão para excluir este colaborador.'
+      });
+    }
+
+    const hasHistory = Object.values(existing._count).some((count) => count > 0);
+
+    if (hasHistory) {
+      await prisma.user.update({
+        where: { id },
+        data: { isActive: false, badgeKey: null }
+      });
+
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('team_updated', { unitId });
+        if (io.disconnectUser) {
+          io.disconnectUser(id, 'USER_REMOVED');
+        }
+      }
+
+      return res.json({
+        success: true,
+        archived: true,
+        message: 'Colaborador possui histórico operacional e foi desativado para preservar a auditoria.'
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.staffProfile.deleteMany({ where: { userId: id } });
+      await tx.user.delete({ where: { id } });
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('team_updated', { unitId });
+      if (io.disconnectUser) {
+        io.disconnectUser(id, 'USER_REMOVED');
+      }
+    }
+
+    return res.json({ success: true, archived: false });
+  } catch (error) {
+    console.error('Erro ao excluir colaborador:', error);
+    return res.status(500).json({ error: 'Erro interno ao excluir colaborador.' });
+  }
+};
+
+export const saveFreelaMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const data = req.body;
+
+    const cleanName = String(data.name || '').trim();
+    const parsedRate = parseFloat(String(data.dailyRate || '').replace(',', '.'));
+    const workDate = parseBrDate(data.date) || new Date();
+    const schedule = String(data.shift || '').trim();
+    const sector = VALID_SECTORS.includes(data.sector) ? data.sector : 'Recepção';
+
+    if (!cleanName || Number.isNaN(parsedRate) || parsedRate <= 0) {
+      return res.status(400).json({ error: 'Nome e valor da diária válido são obrigatórios.' });
+    }
+
+    if (!schedule) {
+      return res.status(400).json({ error: 'Informe o horário combinado para o freelancer.' });
+    }
+
+    const payload = {
+      unitId,
+      name: cleanName,
+      whatsapp: String(data.whatsapp || '').trim() || null,
+      sector,
+      workDate,
+      schedule,
+      dailyRate: Number(parsedRate.toFixed(2)),
+      avatarBase64: data.avatarBase64 || null
+    };
+
+    let record;
+    if (data.id) {
+      const existing = await prisma.freelanceBooking.findFirst({ where: { id: data.id, unitId } });
+      if (!existing) {
+        return res.status(404).json({ error: 'Agendamento de freelancer não encontrado.' });
+      }
+      record = await prisma.freelanceBooking.update({
+        where: { id: data.id },
+        data: payload
+      });
+    } else {
+      record = await prisma.freelanceBooking.create({
+        data: { ...payload, isActive: true }
+      });
+    }
+
+    const io = req.app.get('io');
+    if (io) io.emit('team_updated', { unitId });
+
+    return res.status(200).json({ success: true, member: formatFreelaMember(record) });
+  } catch (error) {
+    console.error('Erro ao salvar freelancer:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar freelancer.' });
+  }
+};
+
+export const toggleFreelaMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const { id } = req.params;
+
+    const existing = await prisma.freelanceBooking.findFirst({ where: { id, unitId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Agendamento não encontrado.' });
+    }
+
+    const updated = await prisma.freelanceBooking.update({
+      where: { id },
+      data: { isActive: !existing.isActive }
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('team_updated', { unitId });
+
+    return res.json({ success: true, isActive: updated.isActive });
+  } catch (error) {
+    console.error('Erro ao alterar status do freelancer:', error);
+    return res.status(500).json({ error: 'Erro interno ao alterar status.' });
+  }
+};
+
+export const deleteFreelaMember = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const { id } = req.params;
+
+    const existing = await prisma.freelanceBooking.findFirst({ where: { id, unitId } });
+    if (!existing) {
+      return res.status(404).json({ error: 'Agendamento não encontrado.' });
+    }
+
+    await prisma.freelanceBooking.delete({ where: { id } });
+
+    const io = req.app.get('io');
+    if (io) io.emit('team_updated', { unitId });
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao excluir freelancer:', error);
+    return res.status(500).json({ error: 'Erro interno ao excluir freelancer.' });
+  }
+};

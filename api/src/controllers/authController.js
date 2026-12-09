@@ -1,0 +1,147 @@
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import prisma from '../config/db.js';
+import { getAuthCookieOptions, getPasswordVersion } from '../middlewares/authMiddleware.js';
+
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('vortice_timing_guard_placeholder', 10);
+const GENERIC_AUTH_ERROR = 'Usuário ou senha inválidos.';
+
+function getClientMeta(req) {
+  return {
+    ip: req.ip || req.socket?.remoteAddress || 'unknown',
+    userAgent: String(req.headers['user-agent'] || '').slice(0, 180)
+  };
+}
+
+export const login = async (req, res) => {
+  try {
+    if (!process.env.JWT_SECRET) {
+      console.error('[Auth Config Error] JWT_SECRET não configurado.');
+      return res.status(500).json({ error: 'Erro de configuração de autenticação.' });
+    }
+
+    const rawUsername = String(req.body?.username || '').trim();
+    const rawPassword = String(req.body?.password || '');
+
+    if (!rawUsername || !rawPassword) {
+      return res.status(400).json({ error: 'Usuário e senha são obrigatórios.' });
+    }
+
+    if (rawUsername.length > 100 || rawPassword.length > 200) {
+      return res.status(401).json({ error: GENERIC_AUTH_ERROR });
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { username: rawUsername }
+    });
+
+    const hashToCompare = user?.password || DUMMY_PASSWORD_HASH;
+    const isPasswordValid = await bcrypt.compare(rawPassword, hashToCompare);
+
+    if (!user || !user.isActive || user.role === 'NONE' || !isPasswordValid) {
+      if (user) {
+        prisma.auditEvent
+          .create({
+            data: {
+              unitId: user.unitId,
+              actorId: user.id,
+              action: 'AUTH_LOGIN_FAILED',
+              entityType: 'User',
+              entityId: user.id,
+              details: {
+                reason: !user.isActive
+                  ? 'INACTIVE'
+                  : user.role === 'NONE'
+                    ? 'NO_SYSTEM_ACCESS'
+                    : 'INVALID_PASSWORD',
+                ...getClientMeta(req)
+              }
+            }
+          })
+          .catch(() => {});
+      }
+
+      return res.status(401).json({ error: GENERIC_AUTH_ERROR });
+    }
+
+    const token = jwt.sign(
+      {
+        id: user.id,
+        unitId: user.unitId,
+        role: user.role,
+        pwv: getPasswordVersion(user.password)
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '12h' }
+    );
+
+    res.cookie('token', token, {
+      ...getAuthCookieOptions(),
+      maxAge: 12 * 60 * 60 * 1000
+    });
+
+    prisma.auditEvent
+      .create({
+        data: {
+          unitId: user.unitId,
+          actorId: user.id,
+          action: 'AUTH_LOGIN',
+          entityType: 'User',
+          entityId: user.id,
+          details: getClientMeta(req)
+        }
+      })
+      .catch(() => {});
+
+    return res.json({
+      message: 'Login realizado com sucesso',
+      user: {
+        id: user.id,
+        name: user.name,
+        username: user.username,
+        role: user.role,
+        unitId: user.unitId
+      }
+    });
+  } catch (error) {
+    console.error('[Auth Error]', error);
+    return res.status(500).json({ error: 'Erro interno ao realizar login.' });
+  }
+};
+
+export const me = async (req, res) => {
+  return res.json({ user: req.user });
+};
+
+export const logout = (req, res) => {
+  const token = req.cookies?.token;
+
+  if (token && process.env.JWT_SECRET) {
+    try {
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      const io = req.app.get('io');
+      if (io?.disconnectUser && decoded?.id) {
+        io.disconnectUser(decoded.id, 'LOGOUT');
+      }
+      if (decoded?.id && decoded?.unitId) {
+        prisma.auditEvent
+          .create({
+            data: {
+              unitId: decoded.unitId,
+              actorId: decoded.id,
+              action: 'AUTH_LOGOUT',
+              entityType: 'User',
+              entityId: decoded.id,
+              details: getClientMeta(req)
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // Token expirado ou inválido já será limpo abaixo
+    }
+  }
+
+  res.clearCookie('token', getAuthCookieOptions());
+  return res.json({ message: 'Logout realizado com sucesso.' });
+};

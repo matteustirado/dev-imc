@@ -1,0 +1,117 @@
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
+import prisma from '../config/db.js';
+
+export function getAuthCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/'
+  };
+}
+
+export function getPasswordVersion(passwordHash) {
+  return crypto
+    .createHash('sha256')
+    .update(String(passwordHash || ''))
+    .digest('hex')
+    .slice(0, 16);
+}
+
+export const noStoreCache = (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+};
+
+export const requireAuth = async (req, res, next) => {
+  try {
+    if (!process.env.JWT_SECRET) {
+      console.error('[Auth Config Error] JWT_SECRET não configurado.');
+      return res.status(500).json({ error: 'Erro de configuração de autenticação.' });
+    }
+
+    const token = req.cookies?.token;
+
+    if (!token) {
+      return res.status(401).json({ error: 'Acesso negado. Sessão não autenticada.' });
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: {
+        id: true,
+        username: true,
+        name: true,
+        role: true,
+        unitId: true,
+        isActive: true,
+        password: true
+      }
+    });
+
+    if (!user || !user.isActive || user.role === 'NONE') {
+      res.clearCookie('token', getAuthCookieOptions());
+      return res.status(401).json({ error: 'Usuário inativo ou sem permissão de acesso ao sistema.' });
+    }
+
+    const expectedPwv = getPasswordVersion(user.password);
+    if (
+      decoded.role !== user.role ||
+      decoded.unitId !== user.unitId ||
+      !decoded.pwv ||
+      decoded.pwv !== expectedPwv
+    ) {
+      res.clearCookie('token', getAuthCookieOptions());
+      return res.status(401).json({ error: 'Sessão revogada. Faça login novamente.' });
+    }
+
+    if (decoded.iat) {
+      const latestShiftClose = await prisma.auditEvent.findFirst({
+        where: {
+          actorId: user.id,
+          action: 'SHIFT_CLOSED'
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true }
+      });
+
+      if (latestShiftClose && decoded.iat * 1000 < latestShiftClose.createdAt.getTime()) {
+        res.clearCookie('token', getAuthCookieOptions());
+        return res.status(401).json({ error: 'Sessão encerrada após fechamento do caixa. Faça login novamente.' });
+      }
+    }
+
+    req.user = {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      role: user.role,
+      unitId: user.unitId,
+      isActive: user.isActive
+    };
+
+    next();
+  } catch {
+    res.clearCookie('token', getAuthCookieOptions());
+    return res.status(401).json({ error: 'Sessão inválida ou expirada.' });
+  }
+};
+
+export const requireRole = (allowedRoles) => {
+  const roles = Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles];
+  return (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res.status(403).json({
+        error: 'Permissão negada para esta ação.'
+      });
+    }
+    next();
+  };
+};
+
+export const requireRoles = (...allowedRoles) => requireRole(allowedRoles.flat());

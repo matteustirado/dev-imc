@@ -1,0 +1,683 @@
+import prisma from '../config/db.js';
+import {
+  checkVoucherEligibility,
+  calculateVoucherEffect,
+  createCompanionChildVoucher
+} from '../services/voucherEngine.service.js';
+import { resolveAdmissionPricing } from '../services/pricing.service.js';
+
+function isAdditionalProduct(product) {
+  if (!product) return false;
+  return (
+    product.kind === 'ADDITIONAL' ||
+    product.category?.group === 'Adicionais' ||
+    product.category?.group === 'Serviços'
+  );
+}
+
+async function generateUniqueComandaCode(txClient = prisma) {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  for (let attempt = 0; attempt < 25; attempt++) {
+    const l1 = chars[Math.floor(Math.random() * chars.length)];
+    const l2 = chars[Math.floor(Math.random() * chars.length)];
+    const digits = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
+    const code = `${l1}${l2}${digits}`;
+    const exists = await txClient.checkIn.findUnique({
+      where: { comandaCode: code },
+      select: { id: true }
+    });
+    if (!exists) return code;
+  }
+  throw new Error('Não foi possível gerar um código de comanda único.');
+}
+
+async function generateUniquePlayerIdentity(txClient) {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const monthStr = String(now.getMonth() + 1).padStart(2, '0');
+  const yearStr = String(now.getFullYear()).slice(-2);
+
+  let sequence = (await txClient.player.count({
+    where: { createdAt: { gte: monthStart } }
+  })) + 1;
+
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const seqStr = String(sequence).padStart(3, '0');
+    const dcode = `J${monthStr}${seqStr}${yearStr}`;
+    const exists = await txClient.player.findUnique({
+      where: { dcode },
+      select: { id: true }
+    });
+    if (!exists) {
+      return { dcode, monthSequence: sequence };
+    }
+    sequence += 1;
+  }
+
+  const fallback = `J${Math.floor(1000000 + Math.random() * 9000000)}`;
+  return { dcode: fallback, monthSequence: sequence };
+}
+
+export const prepareCheckIn = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const now = new Date();
+
+    const [pricing, comandaCode] = await Promise.all([
+      resolveAdmissionPricing(unitId, now),
+      generateUniqueComandaCode()
+    ]);
+
+    return res.json({
+      comandaCode,
+      entryPrice: pricing.entryPrice,
+      baseEntryPrice: pricing.baseEntryPrice,
+      priceRuleLabel: pricing.priceRuleLabel,
+      nfcEnabled: pricing.nfcEnabled,
+      wristbandDeposit: pricing.wristbandDeposit
+    });
+  } catch (error) {
+    console.error('Erro ao preparar check-in:', error);
+    return res.status(500).json({ error: 'Erro interno ao preparar sessão de check-in.' });
+  }
+};
+
+export const checkWristbandAvailability = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const rawHash = String(req.params.hash || '').trim();
+
+    if (!rawHash) {
+      return res.status(400).json({ available: false, error: 'Hash ou código da pulseira inválido.' });
+    }
+
+    const wristband = await prisma.wristband.findFirst({
+      where: {
+        OR: [{ nfcUid: rawHash }, { number: rawHash }]
+      },
+      include: {
+        checkIns: {
+          where: { status: 'OPEN' },
+          take: 1,
+          select: {
+            id: true,
+            comandaCode: true,
+            player: { select: { nickname: true, dcode: true } }
+          }
+        }
+      }
+    });
+
+    if (wristband) {
+      if (wristband.unitId && wristband.unitId !== unitId) {
+        return res.status(409).json({
+          available: false,
+          error: 'Esta pulseira pertence a outra unidade.'
+        });
+      }
+
+      if (wristband.status === 'IN_USE' || wristband.checkIns.length > 0) {
+        const active = wristband.checkIns[0];
+        return res.status(409).json({
+          available: false,
+          error: active
+            ? `Pulseira já vinculada à comanda ${active.comandaCode} (${active.player?.nickname || 'Cliente'}).`
+            : 'Esta pulseira já está em uso.',
+          activeCheckIn: active || null
+        });
+      }
+
+      if (wristband.status === 'LOST' || wristband.status === 'MAINTENANCE') {
+        return res.status(409).json({
+          available: false,
+          error: 'Esta pulseira está bloqueada ou marcada como perdida/manutenção.'
+        });
+      }
+    }
+
+    return res.json({
+      available: true,
+      hash: rawHash,
+      wristband: wristband
+        ? { id: wristband.id, number: wristband.number, nfcUid: wristband.nfcUid }
+        : null
+    });
+  } catch (error) {
+    console.error('Erro ao verificar pulseira:', error);
+    return res.status(500).json({ available: false, error: 'Erro interno ao validar pulseira.' });
+  }
+};
+
+export const lookupActiveCheckIn = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const rawQuery = String(req.query.q || '').trim();
+
+    if (!rawQuery) {
+      return res.status(400).json({ error: 'Informe a hash NFC, código da comanda ou número do armário.' });
+    }
+
+    const upperQuery = rawQuery.toUpperCase();
+
+    const checkIn = await prisma.checkIn.findFirst({
+      where: {
+        status: 'OPEN',
+        shift: { unitId },
+        OR: [
+          { comandaCode: upperQuery },
+          { wristband: { nfcUid: rawQuery } },
+          { wristband: { number: rawQuery } },
+          { locker: { number: rawQuery, unitId } },
+          { player: { dcode: upperQuery } }
+        ]
+      },
+      include: {
+        player: true,
+        wristband: true,
+        locker: { include: { tier: true } },
+        orders: {
+          include: {
+            items: {
+              where: { voidedAt: null },
+              include: { product: true }
+            }
+          }
+        }
+      }
+    });
+
+    if (!checkIn) {
+      return res.status(404).json({ error: 'Nenhuma comanda aberta encontrada para este identificador.' });
+    }
+
+    return res.json({ checkIn });
+  } catch (error) {
+    console.error('Erro ao localizar check-in:', error);
+    return res.status(500).json({ error: 'Erro interno ao localizar cliente.' });
+  }
+};
+
+export const getActiveCheckIns = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+
+    const checkIns = await prisma.checkIn.findMany({
+      where: {
+        status: 'OPEN',
+        shift: { unitId }
+      },
+      include: {
+        player: true,
+        wristband: true,
+        locker: { include: { tier: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    return res.json(checkIns);
+  } catch (error) {
+    console.error('Erro ao listar check-ins ativos:', error);
+    return res.status(500).json({ error: 'Erro interno ao listar check-ins ativos.' });
+  }
+};
+
+export const createCheckin = async (req, res) => {
+  const unitId = req.user.unitId;
+  const actorId = req.user.id;
+  const {
+    guestName,
+    comandaCode,
+    nfcHash,
+    lockerId,
+    lockerTierId,
+    shiftId,
+    voucherCode,
+    companionName,
+    items = []
+  } = req.body;
+
+  const cleanGuestName = String(guestName || '').trim();
+  if (!cleanGuestName) {
+    return res.status(400).json({ error: 'O nome do cliente é obrigatório.' });
+  }
+
+  if (!lockerId && !lockerTierId) {
+    return res.status(400).json({ error: 'Selecione um armário ou tamanho de armário obrigatório.' });
+  }
+
+  try {
+    const now = new Date();
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const activeShift = shiftId
+        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+
+      if (!activeShift) {
+        throw { status: 400, message: 'Nenhum turno aberto encontrado para registrar o check-in.' };
+      }
+
+      const pricing = await resolveAdmissionPricing(unitId, now, tx);
+
+      let wristband = null;
+      if (pricing.nfcEnabled) {
+        const cleanHash = String(nfcHash || '').trim();
+        if (!cleanHash) {
+          throw { status: 400, message: 'A leitura e vinculação da pulseira NFC são obrigatórias.' };
+        }
+
+        const existingWristband = await tx.wristband.findFirst({
+          where: { OR: [{ nfcUid: cleanHash }, { number: cleanHash }] },
+          include: {
+            checkIns: { where: { status: 'OPEN' }, take: 1 }
+          }
+        });
+
+        if (existingWristband) {
+          if (existingWristband.unitId && existingWristband.unitId !== unitId) {
+            throw { status: 409, message: 'Esta pulseira pertence a outra unidade.' };
+          }
+          if (existingWristband.status === 'IN_USE' || existingWristband.checkIns.length > 0) {
+            throw { status: 409, message: 'Esta pulseira NFC já está vinculada a uma comanda aberta.' };
+          }
+          if (existingWristband.status === 'LOST' || existingWristband.status === 'MAINTENANCE') {
+            throw { status: 409, message: 'Esta pulseira está indisponível para uso.' };
+          }
+
+          wristband = await tx.wristband.update({
+            where: { id: existingWristband.id },
+            data: {
+              status: 'IN_USE',
+              unitId,
+              nfcUid: existingWristband.nfcUid || cleanHash
+            }
+          });
+        } else {
+          wristband = await tx.wristband.create({
+            data: {
+              number: cleanHash,
+              nfcUid: cleanHash,
+              status: 'IN_USE',
+              unitId
+            }
+          });
+        }
+      }
+
+      let locker = null;
+      if (lockerId) {
+        locker = await tx.locker.findFirst({
+          where: { id: lockerId, unitId },
+          include: { tier: true }
+        });
+        if (!locker) {
+          throw { status: 404, message: 'Armário selecionado não encontrado.' };
+        }
+        if (locker.status !== 'AVAILABLE') {
+          throw { status: 409, message: `O armário #${locker.number} já foi ocupado ou está indisponível.` };
+        }
+      } else {
+        const availableLockers = await tx.locker.findMany({
+          where: { unitId, tierId: lockerTierId, status: 'AVAILABLE' },
+          include: { tier: true },
+          orderBy: [{ positionX: 'asc' }, { number: 'asc' }]
+        });
+
+        if (availableLockers.length === 0) {
+          throw { status: 409, message: 'Não há armários disponíveis neste tamanho no momento.' };
+        }
+
+        availableLockers.sort((a, b) => {
+          const posA = a.positionX ?? Number.MAX_SAFE_INTEGER;
+          const posB = b.positionX ?? Number.MAX_SAFE_INTEGER;
+          if (posA !== posB) return posA - posB;
+          return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
+        });
+
+        locker = availableLockers[0];
+      }
+
+      await tx.locker.update({
+        where: { id: locker.id },
+        data: { status: 'IN_USE' }
+      });
+
+      const lockerPrice = locker.tier ? parseFloat(locker.tier.price) : 0;
+
+      const requestedItems = Array.isArray(items)
+        ? items.filter((i) => i && i.productId && parseInt(i.quantity, 10) > 0)
+        : [];
+
+      const productIds = [...new Set(requestedItems.map((i) => i.productId))];
+      const dbProducts = productIds.length > 0
+        ? await tx.product.findMany({
+            where: { id: { in: productIds }, unitId, isActive: true },
+            include: {
+              category: true,
+              productStockComponentRecords: true
+            }
+          })
+        : [];
+
+      const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+      let appliedVoucher = null;
+      let voucherEffect = null;
+      let entryDiscount = 0;
+      let checkInType = 'STANDARD';
+      const freeAllowanceMap = new Map();
+
+      const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
+      if (cleanVoucherCode) {
+        const voucher = await tx.coupon.findFirst({
+          where: { unitId, code: cleanVoucherCode },
+          include: {
+            weekDays: true,
+            couponBenefitItemRecords: {
+              include: {
+                product: true
+              }
+            },
+            _count: {
+              select: { couponRedemptionRecords: true }
+            }
+          }
+        });
+
+        const eligibility = await checkVoucherEligibility(voucher, now, tx);
+        if (!eligibility.valid) {
+          throw { status: 400, message: eligibility.reason };
+        }
+
+        if (voucher.benefitType === 'free_item') {
+          for (const bi of voucher.couponBenefitItemRecords) {
+            freeAllowanceMap.set(bi.productId, bi.quantity);
+          }
+        }
+
+        appliedVoucher = voucher;
+      }
+
+      const orderLines = [];
+      let additionalsSubtotal = 0;
+
+      for (const reqItem of requestedItems) {
+        const product = productMap.get(reqItem.productId);
+        if (!product || !product.isAvailable || !isAdditionalProduct(product)) continue;
+
+        const qty = parseInt(reqItem.quantity, 10);
+        const unitPrice = product.isFree ? 0 : parseFloat(product.price);
+        const freeQuota = freeAllowanceMap.get(product.id) || 0;
+        const freeUnits = Math.min(qty, freeQuota);
+        const paidUnits = qty - freeUnits;
+
+        if (freeUnits > 0) {
+          freeAllowanceMap.set(product.id, freeQuota - freeUnits);
+          orderLines.push({
+            productId: product.id,
+            product,
+            quantity: freeUnits,
+            unitPrice: 0,
+            totalPrice: 0,
+            labelSnapshot: `${product.name} (Voucher ${appliedVoucher.code})`,
+            note: `Cortesia Voucher ${appliedVoucher.code}`
+          });
+        }
+
+        if (paidUnits > 0) {
+          const lineTotal = Number((unitPrice * paidUnits).toFixed(2));
+          additionalsSubtotal += lineTotal;
+          orderLines.push({
+            productId: product.id,
+            product,
+            quantity: paidUnits,
+            unitPrice,
+            totalPrice: lineTotal,
+            labelSnapshot: product.name,
+            note: null
+          });
+        }
+      }
+
+      if (appliedVoucher) {
+        voucherEffect = calculateVoucherEffect(appliedVoucher, {
+          entryPrice: pricing.entryPrice,
+          lockerPrice,
+          consumptionSubtotal: additionalsSubtotal,
+          items: orderLines.map((l) => ({
+            productId: l.productId,
+            name: l.product.name,
+            category: l.product.category?.name || '',
+            quantity: l.quantity,
+            unitPrice: l.unitPrice
+          }))
+        });
+
+        if (voucherEffect.requiresCompanionName && !String(companionName || '').trim()) {
+          throw { status: 400, message: 'Informe o nome do acompanhante para aplicar este voucher de dupla.' };
+        }
+
+        entryDiscount = voucherEffect.discountAmount;
+        checkInType = appliedVoucher.benefitType === 'vip' ? 'VIP' : 'COUPON';
+      }
+
+      let finalComandaCode = String(comandaCode || '').trim().toUpperCase().slice(0, 8);
+      if (finalComandaCode) {
+        const duplicateCode = await tx.checkIn.findUnique({
+          where: { comandaCode: finalComandaCode },
+          select: { id: true }
+        });
+        if (duplicateCode) {
+          finalComandaCode = await generateUniqueComandaCode(tx);
+        }
+      } else {
+        finalComandaCode = await generateUniqueComandaCode(tx);
+      }
+
+      const { dcode, monthSequence } = await generateUniquePlayerIdentity(tx);
+      const player = await tx.player.create({
+        data: {
+          nickname: cleanGuestName,
+          dcode,
+          monthSequence,
+          isBlocked: false
+        }
+      });
+
+      const totalEntryCharge = Number((pricing.entryPrice + lockerPrice).toFixed(2));
+
+      const checkIn = await tx.checkIn.create({
+        data: {
+          comandaCode: finalComandaCode,
+          playerId: player.id,
+          wristbandId: wristband?.id || null,
+          lockerId: locker.id,
+          shiftId: activeShift.id,
+          couponId: appliedVoucher?.id || null,
+          type: checkInType,
+          status: 'OPEN',
+          entryPrice: totalEntryCharge,
+          entryDiscount: entryDiscount > 0 ? entryDiscount : null
+        },
+        include: {
+          player: true,
+          wristband: true,
+          locker: { include: { tier: true } }
+        }
+      });
+
+      await tx.checkInEvent.create({
+        data: {
+          checkInId: checkIn.id,
+          shiftId: activeShift.id,
+          actorId,
+          wristbandId: wristband?.id || null,
+          lockerId: locker.id,
+          kind: 'OPENED',
+          note: pricing.priceRuleLabel
+        }
+      });
+
+      if (wristband) {
+        await tx.checkInEvent.create({
+          data: {
+            checkInId: checkIn.id,
+            shiftId: activeShift.id,
+            actorId,
+            wristbandId: wristband.id,
+            kind: 'WRISTBAND_LINKED',
+            note: `Hash ${wristband.nfcUid || wristband.number}`
+          }
+        });
+      }
+
+      await tx.checkInEvent.create({
+        data: {
+          checkInId: checkIn.id,
+          shiftId: activeShift.id,
+          actorId,
+          lockerId: locker.id,
+          kind: 'LOCKER_ASSIGNED',
+          note: `Armário #${locker.number} (${locker.tier?.name || '?'})`
+        }
+      });
+
+      let childVoucher = null;
+      if (appliedVoucher) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: appliedVoucher.id,
+            checkInId: checkIn.id,
+            discount: entryDiscount
+          }
+        });
+
+        if (appliedVoucher.validityType === 'individual') {
+          await tx.coupon.update({
+            where: { id: appliedVoucher.id },
+            data: { isUsed: true }
+          });
+        }
+
+        if (appliedVoucher.benefitType === 'companion_entry') {
+          const generatedChild = await createCompanionChildVoucher(tx, {
+            parentVoucher: appliedVoucher,
+            checkInId: checkIn.id,
+            companionName: String(companionName).trim(),
+            unitId
+          });
+
+          childVoucher = {
+            id: generatedChild.id,
+            code: generatedChild.code,
+            name: generatedChild.name,
+            reservedForName: generatedChild.reservedForName,
+            validUntil: generatedChild.validUntil
+          };
+        }
+      }
+
+      if (orderLines.length > 0) {
+        const orderTotal = Number(
+          orderLines.reduce((sum, line) => sum + line.totalPrice, 0).toFixed(2)
+        );
+
+        const order = await tx.order.create({
+          data: {
+            checkInId: checkIn.id,
+            shiftId: activeShift.id,
+            userId: actorId,
+            totalAmount: orderTotal,
+            status: 'UNPAID'
+          }
+        });
+
+        for (const line of orderLines) {
+          const createdItem = await tx.orderItem.create({
+            data: {
+              orderId: order.id,
+              productId: line.productId,
+              quantity: line.quantity,
+              unitPrice: line.unitPrice,
+              totalPrice: line.totalPrice,
+              labelSnapshot: line.labelSnapshot,
+              note: line.note
+            }
+          });
+
+          const components = line.product?.productStockComponentRecords || [];
+          for (const comp of components) {
+            const deductQty = parseFloat(comp.quantity) * line.quantity;
+            if (deductQty <= 0) continue;
+
+            await tx.inventoryItem.update({
+              where: { id: comp.inventoryItemId },
+              data: {
+                currentStock: {
+                  decrement: deductQty
+                }
+              }
+            });
+
+            await tx.stockMovement.create({
+              data: {
+                inventoryItemId: comp.inventoryItemId,
+                actorId,
+                orderItemId: createdItem.id,
+                kind: 'CONSUMPTION',
+                quantity: deductQty,
+                reason: `Check-in ${checkIn.comandaCode} · ${line.labelSnapshot}`
+              }
+            });
+          }
+        }
+      }
+
+      const grandTotal = Number(
+        Math.max(
+          0,
+          pricing.entryPrice + lockerPrice + pricing.wristbandDeposit + additionalsSubtotal - entryDiscount
+        ).toFixed(2)
+      );
+
+      return {
+        checkIn,
+        childVoucher,
+        hasOrderLines: orderLines.length > 0,
+        summary: {
+          guestName: cleanGuestName,
+          comandaCode: checkIn.comandaCode,
+          lockerNumber: locker.number,
+          lockerLabel: locker.tier ? `Tamanho ${locker.tier.name}` : 'Armário',
+          totalAmount: grandTotal,
+          nfcLinked: Boolean(wristband),
+          wristbandHash: wristband?.nfcUid || wristband?.number || null
+        }
+      };
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('new_checkin', { unitId, checkInId: outcome.checkIn.id });
+      io.emit('lockers_updated', { unitId });
+      if (outcome.childVoucher || voucherCode) io.emit('vouchers_updated', { unitId });
+      if (outcome.hasOrderLines) io.emit('stock_updated', { unitId });
+    }
+
+    return res.status(201).json({
+      success: true,
+      checkIn: outcome.checkIn,
+      childVoucher: outcome.childVoucher,
+      summary: outcome.summary
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'Recurso já está em uso (Pulseira, Armário ou Comanda).' });
+    }
+    console.error('Erro no Check-in:', error);
+    return res.status(500).json({ error: 'Erro interno ao processar o check-in.' });
+  }
+};

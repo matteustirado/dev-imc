@@ -1,0 +1,29 @@
+# Dependências
+node_modules/
+
+# Variáveis de Ambiente (CRÍTICO: NUNCA VERSIONAR)
+.env
+.env.local
+.env.*.local
+
+# Build de Produção
+dist/
+dist-ssr/
+build/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# AI Agents & IDEs
+.cursor/
+.claude/
+.devin/
+.agents/
+.vscode/
+
+# SO
+.DS_Store
+Thumbs.db

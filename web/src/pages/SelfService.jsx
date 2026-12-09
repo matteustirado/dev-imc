@@ -1,0 +1,363 @@
+import { Search, AlertTriangle, Loader2, ChevronDown, Receipt, CheckCircle2, Gift, Ban, LogOut } from 'lucide-react';
+import { formatCurrency } from '../components/checkin/useCheckIn';
+import { MenuProductDetails } from '../components/cardapio/MenuProductDetails';
+import { useSelfService, SELF_SERVICE_GROUPS } from '../components/autoatendimento/useSelfService';
+import { SelfServiceAuth } from '../components/autoatendimento/SelfServiceAuth';
+import { SelfServiceCart } from '../components/autoatendimento/SelfServiceCart';
+import { SelfServiceHistoryModal } from '../components/autoatendimento/SelfServiceHistoryModal';
+
+function getInitials(name) {
+  const parts = String(name || 'CL').trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function SelfService({ unitId, onExitDisplay }) {
+  const { state, actions, mutations } = useSelfService(unitId);
+  const {
+    isAwake,
+    selfServiceEnabled,
+    nfcEnabled,
+    nfcReader,
+    customerTab,
+    isLookingUp,
+    authError,
+    isLoadingMenu,
+    activeGroup,
+    activeCategory,
+    searchQuery,
+    isGroupOpen,
+    detailItem,
+    isHistoryOpen,
+    filteredItems,
+    freeAllowanceMap,
+    localCart,
+    cartLines,
+    totalItems,
+    totalPrice,
+    limitExceeded,
+    isCommandOpen,
+    orderError,
+    orderConfirmation
+  } = state;
+
+  const currentCategories = SELF_SERVICE_GROUPS[activeGroup] || [];
+
+  return (
+    <div className="w-full h-screen overflow-hidden relative flex flex-col bg-[#050a07] text-white" data-theme="night">
+
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
+        <div
+          className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-1000 ease-out ${isAwake ? 'opacity-30 scale-105 blur-md' : 'opacity-100 scale-100'}`}
+          style={{ backgroundImage: 'url("/assets/bg-full-logo.jpg")' }}
+        />
+        <div className="absolute inset-0 bg-linear-to-t from-[#030604] via-transparent to-[#030604] opacity-80" />
+      </div>
+
+      {!isAwake ? (
+        <div
+          className="absolute inset-0 z-10 w-full h-full flex flex-col items-center justify-end pb-16 md:pb-24 cursor-pointer animate-in fade-in duration-700"
+          onClick={() => actions.setIsAwake(true)}
+        >
+          {onExitDisplay && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onExitDisplay();
+              }}
+              className="absolute top-6 right-6 w-11 h-11 rounded-full bg-black/40 hover:bg-white/15 border border-white/10 text-white/40 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              title="Sair do Modo Totem"
+            >
+              <LogOut size={18} />
+            </button>
+          )}
+          <div className="flex flex-col items-center gap-3 animate-pulse">
+            <span className="text-white text-2xl md:text-3xl font-black tracking-widest uppercase drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]">
+              Toque na tela para pedir
+            </span>
+            <span className="w-24 h-1.5 bg-white/80 rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
+          </div>
+        </div>
+      ) : orderConfirmation ? (
+        <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-6 animate-in fade-in duration-300">
+          <div className="surface-glass rounded-4xl p-10 md:p-12 max-w-lg w-full flex flex-col items-center gap-6 shadow-2xl border border-emerald-500/30 text-center">
+            <div className="w-24 h-24 rounded-full bg-emerald-500/20 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 size={48} />
+            </div>
+            <div>
+              <h2 className="text-3xl font-black text-white tracking-tight">Pedido Enviado!</h2>
+              <p className="text-white/70 mt-2 text-base">
+                {orderConfirmation.itemsCount} {orderConfirmation.itemsCount === 1 ? 'item encaminhado' : 'itens encaminhados'} para preparo e retirada no balcão.
+              </p>
+            </div>
+            <div className="w-full rounded-2xl bg-white/5 border border-white/10 p-4 flex items-center justify-between">
+              <span className="text-xs uppercase font-bold text-white/50">Comanda {orderConfirmation.comandaCode}</span>
+              <span className="text-xl font-black text-emerald-400 tabular-nums">{formatCurrency(orderConfirmation.totalAmount)}</span>
+            </div>
+            <button
+              type="button"
+              onClick={actions.handleFinish}
+              className="btn-primary w-full h-14! rounded-2xl! text-base! font-black cursor-pointer"
+            >
+              Concluir e Sair
+            </button>
+          </div>
+        </div>
+      ) : !customerTab ? (
+        <SelfServiceAuth
+          selfServiceEnabled={selfServiceEnabled}
+          nfcEnabled={nfcEnabled}
+          nfcReader={nfcReader}
+          isLookingUp={isLookingUp}
+          authError={authError}
+          onSubmitCode={actions.lookupCustomer}
+          onCancel={actions.handleFinish}
+        />
+      ) : (
+        <div className="relative z-10 w-full h-full flex flex-col p-6 animate-in fade-in duration-500 gap-4 max-w-7xl mx-auto">
+
+          <header className="flex items-center justify-between surface-glass rounded-3xl px-6 py-4 shadow-xl shrink-0 h-20">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center font-black text-lg shrink-0">
+                {getInitials(customerTab.guestName)}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-xl font-bold truncate">Olá, {customerTab.guestName}</span>
+                <div className="flex items-center gap-3 text-[13px] font-semibold">
+                  <span className="text-sky-400 tabular">Cód: {customerTab.comandaCode}</span>
+                  {customerTab.isVip && (
+                    <span className="text-emerald-400 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> VIP
+                    </span>
+                  )}
+                  {customerTab.freeAllowances?.length > 0 && (
+                    <span className="text-emerald-400 flex items-center gap-1">
+                      <Gift size={13} /> Cortesia disponível
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => actions.setIsHistoryOpen(true)}
+                className="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition-colors cursor-pointer flex items-center gap-2"
+              >
+                <Receipt size={16} />
+                <span className="hidden md:inline">Minha Comanda</span>
+                <span className="text-sky-400 tabular-nums">{formatCurrency(customerTab.tabTotal)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={actions.handleFinish}
+                className="px-6 py-3 rounded-full bg-current/10 hover:bg-danger/20 hover:text-danger text-white font-bold text-sm transition-colors cursor-pointer"
+              >
+                Sair
+              </button>
+            </div>
+          </header>
+
+          {customerTab.consumptionBlocked ? (
+            <div className="flex-1 surface-glass rounded-4xl flex flex-col items-center justify-center p-10 text-center gap-4 border border-danger/30">
+              <div className="w-20 h-20 rounded-3xl bg-danger/20 text-danger flex items-center justify-center">
+                <Ban size={40} />
+              </div>
+              <h2 className="text-2xl font-black text-white">Consumo Bloqueado</h2>
+              <p className="text-white/60 max-w-md text-base">
+                Sua comanda está temporariamente bloqueada para novos pedidos. Procure a recepção para liberação.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 surface-glass rounded-4xl flex flex-col overflow-hidden shadow-2xl relative">
+
+                <div className="bg-black/40 p-5 flex flex-wrap items-center gap-4 shrink-0 border-b border-white/10">
+                  <div className="relative" onClick={() => actions.setIsGroupOpen(!isGroupOpen)}>
+                    <button type="button" className="h-12 px-6 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center gap-3 border border-white/20 transition-all cursor-pointer">
+                      <span className="text-lg">{activeGroup}</span>
+                      <ChevronDown size={18} className={`transition-transform opacity-70 ${isGroupOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isGroupOpen && (
+                      <div className="absolute top-14 left-0 w-48 bg-[#1a1f24] rounded-2xl shadow-2xl border border-white/10 flex flex-col p-2 z-50">
+                        {Object.keys(SELF_SERVICE_GROUPS).map((group) => (
+                          <button
+                            key={group}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              actions.setActiveGroup(group);
+                              actions.setActiveCategory('Todos');
+                              actions.setIsGroupOpen(false);
+                            }}
+                            className={`px-4 py-3 text-left rounded-xl font-semibold transition-colors cursor-pointer ${activeGroup === group ? 'bg-accent text-white' : 'text-white/70 hover:bg-white/5'}`}
+                          >
+                            {group}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 border-l border-white/10 pl-4">
+                    <button
+                      type="button"
+                      onClick={() => { actions.setActiveCategory('Todos'); actions.setSearchQuery(''); }}
+                      className={`h-11 px-5 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${activeCategory === 'Todos' && !searchQuery ? 'bg-white text-black' : 'bg-white/5 text-white/60 hover:bg-white/10 border border-white/10'}`}
+                    >
+                      Todos
+                    </button>
+                    {currentCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => { actions.setActiveCategory(cat); actions.setSearchQuery(''); }}
+                        className={`h-11 px-5 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${activeCategory === cat && !searchQuery ? 'bg-white text-black' : 'bg-white/5 text-white/60 hover:bg-white/10 border border-white/10'}`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-64 shrink-0">
+                    <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => actions.setSearchQuery(e.target.value)}
+                      placeholder="Buscar..."
+                      className="w-full h-12 pl-11 pr-4 rounded-2xl bg-black/40 border border-white/10 text-white placeholder-white/40 outline-none focus:border-white/30 transition-all font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto no-scrollbar p-6">
+                  {isLoadingMenu ? (
+                    <div className="w-full h-full flex items-center justify-center text-accent flex-col gap-4">
+                      <Loader2 size={40} className="animate-spin" />
+                      <span className="font-bold">Carregando cardápio...</span>
+                    </div>
+                  ) : filteredItems.length === 0 ? (
+                    <div className="w-full h-full flex items-center justify-center text-white/40 font-bold text-lg">
+                      Nenhum produto encontrado nesta categoria.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-6">
+                      {filteredItems.map((item) => {
+                        const qty = localCart[item.id] || 0;
+                        const isSelected = qty > 0;
+                        const freeRemaining = freeAllowanceMap.get(item.id) || 0;
+                        const autoPromo = actions.getProductAutoPromo(item);
+                        const effectivePrice = actions.getEffectivePrice(item);
+
+                        return (
+                          <div key={item.id} className="flex flex-col gap-2">
+                            <div
+                              className={`group relative rounded-3xl overflow-hidden flex flex-col aspect-video transition-all duration-300 bg-white/5 border ${
+                                !item.isAvailable
+                                  ? 'opacity-50 cursor-not-allowed border-white/10'
+                                  : isSelected
+                                    ? 'border-accent ring-2 ring-accent shadow-lg shadow-accent/20 cursor-pointer'
+                                    : 'border-white/10 hover:scale-[1.02] shadow-lg cursor-pointer'
+                              }`}
+                              onClick={() => { if (item.isAvailable && !isSelected) actions.updateQty(item.id, 1); }}
+                            >
+                              <div className="w-full h-full relative">
+                                {item.imageBase64 ? (
+                                  <img src={item.imageBase64} alt={item.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center opacity-30 font-bold text-xl text-white">IMG</div>
+                                )}
+                                <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/20 to-transparent pointer-events-none" />
+
+                                {!item.isAvailable && (
+                                  <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center z-20">
+                                    <span className="px-3 py-1 rounded-full bg-danger text-white text-[11px] font-bold uppercase tracking-wider">Esgotado</span>
+                                  </div>
+                                )}
+
+                                <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
+                                  {freeRemaining > 0 && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1">
+                                      <Gift size={11} /> {freeRemaining}x Cortesia
+                                    </span>
+                                  )}
+                                  {autoPromo && (
+                                    <span className="px-2.5 py-1 rounded-lg bg-warning text-white text-[10px] font-black uppercase tracking-wider shadow-lg">
+                                      {autoPromo.badgeLabel || 'DOUBLE'}
+                                    </span>
+                                  )}
+                                  {item.allergyAlert && (
+                                    <span className="bg-warning/95 text-white px-2 py-1 rounded-lg shadow-lg" title="Alerta de Alergia">
+                                      <AlertTriangle size={13} strokeWidth={3} />
+                                    </span>
+                                  )}
+                                </div>
+
+                                <div className="absolute bottom-4 right-4 flex flex-col items-end text-right pointer-events-none max-w-[85%]">
+                                  <h3 className="text-[16px] font-bold text-white leading-tight drop-shadow-md truncate w-full">{item.name}</h3>
+                                  <span className={`text-[19px] font-black tabular-nums drop-shadow-md mt-0.5 ${freeRemaining > 0 ? 'text-emerald-400' : 'text-sky-400'}`}>
+                                    {freeRemaining > 0 ? 'R$ 0,00' : formatCurrency(effectivePrice)}
+                                  </span>
+                                </div>
+
+                                {isSelected && (
+                                  <div className="absolute top-3 right-3 flex items-center gap-2 bg-black/65 backdrop-blur-md shadow-2xl rounded-full p-1.5 z-10 border border-white/20" onClick={(e) => e.stopPropagation()}>
+                                    <button type="button" onClick={() => actions.updateQty(item.id, -1)} className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center font-bold text-xl transition-colors cursor-pointer">-</button>
+                                    <span className="w-6 text-center text-base font-black text-white">{qty}</span>
+                                    <button type="button" onClick={() => actions.updateQty(item.id, 1)} className="w-9 h-9 rounded-full bg-accent hover:bg-accent-hover text-white flex items-center justify-center font-bold text-xl transition-colors cursor-pointer shadow-md">+</button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="px-2">
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); actions.setDetailItem(item); }}
+                                className="text-[12px] font-bold text-white/50 hover:text-white transition-colors uppercase tracking-wider cursor-pointer"
+                              >
+                                Ver detalhes
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="h-24 shrink-0 w-full" />
+              </div>
+
+              <SelfServiceCart
+                cartLines={cartLines}
+                totalItems={totalItems}
+                totalPrice={totalPrice}
+                limitExceeded={limitExceeded}
+                consumptionBlocked={customerTab.consumptionBlocked}
+                orderError={orderError}
+                isCommandOpen={isCommandOpen}
+                setIsCommandOpen={actions.setIsCommandOpen}
+                updateQty={actions.updateQty}
+                onConfirm={actions.handleConfirmOrder}
+                isSubmitting={mutations.submitOrderMutation.isPending}
+              />
+            </>
+          )}
+
+          {isHistoryOpen && (
+            <SelfServiceHistoryModal
+              customerTab={customerTab}
+              onClose={() => actions.setIsHistoryOpen(false)}
+            />
+          )}
+
+          {detailItem && <MenuProductDetails item={detailItem} onClose={() => actions.setDetailItem(null)} />}
+        </div>
+      )}
+    </div>
+  );
+}

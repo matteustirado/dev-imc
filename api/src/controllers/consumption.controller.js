@@ -1,0 +1,688 @@
+import prisma from '../config/db.js';
+import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
+
+const MAX_DISTINCT_ITEMS_PER_ORDER = 50;
+const MAX_QTY_PER_ITEM = 50;
+const MAX_TOTAL_UNITS_PER_ORDER = 200;
+const DIRECT_DELIVERY_ROLES = ['ATTENDANT', 'BARMAN', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'];
+
+function toCents(value) {
+  return Math.round((Number(value) || 0) * 100);
+}
+
+function fromCents(cents) {
+  return Number((cents / 100).toFixed(2));
+}
+
+function canDeliverStation(role, station) {
+  if (['SUPERVISOR', 'ADMIN', 'DEVELOPER', 'RECEPTION'].includes(role)) return true;
+  if (role === 'ATTENDANT' && station === 'SOFT') return true;
+  if (role === 'BARMAN' && station === 'PREP') return true;
+  return false;
+}
+
+function computeUsedFreeQuotas(orders = []) {
+  const usedMap = new Map();
+  for (const order of orders) {
+    if (order.status === 'CANCELLED') continue;
+    for (const item of order.items || []) {
+      if (item.voidedAt) continue;
+      if (parseFloat(item.unitPrice) === 0 && String(item.note || '').startsWith('Cortesia Voucher')) {
+        usedMap.set(item.productId, (usedMap.get(item.productId) || 0) + item.quantity);
+      }
+    }
+  }
+  return usedMap;
+}
+
+function buildFreeAllowances(checkIn) {
+  const coupon = checkIn.coupon;
+  if (!coupon || coupon.benefitType !== 'free_item') return [];
+
+  const usedMap = computeUsedFreeQuotas(checkIn.orders || []);
+  return (coupon.couponBenefitItemRecords || [])
+    .map((bi) => {
+      const usedQuota = usedMap.get(bi.productId) || 0;
+      const remainingQuota = Math.max(0, bi.quantity - usedQuota);
+      return {
+        productId: bi.productId,
+        productName: bi.product?.name || '',
+        totalQuota: bi.quantity,
+        usedQuota,
+        remainingQuota,
+        voucherCode: coupon.code || ''
+      };
+    })
+    .filter((a) => a.remainingQuota > 0);
+}
+
+export const getCustomerTab = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const rawIdentifier = String(req.params.identifier || '').trim();
+
+    if (!rawIdentifier || rawIdentifier.length > 64) {
+      return res.status(400).json({ error: 'Informe a pulseira NFC, código da comanda ou número do armário.' });
+    }
+
+    const upperIdentifier = rawIdentifier.toUpperCase();
+
+    const checkIn = await prisma.checkIn.findFirst({
+      where: {
+        status: 'OPEN',
+        shift: { unitId },
+        OR: [
+          { comandaCode: upperIdentifier },
+          { wristband: { nfcUid: rawIdentifier } },
+          { wristband: { nfcUid: upperIdentifier } },
+          { wristband: { number: rawIdentifier } },
+          { wristband: { number: upperIdentifier } },
+          { locker: { number: rawIdentifier, unitId } },
+          { player: { dcode: upperIdentifier } }
+        ]
+      },
+      include: {
+        player: true,
+        wristband: true,
+        locker: { include: { tier: true } },
+        coupon: {
+          include: {
+            couponBenefitItemRecords: {
+              include: {
+                product: { select: { id: true, name: true, price: true } }
+              }
+            }
+          }
+        },
+        orders: {
+          where: { status: { not: 'CANCELLED' } },
+          orderBy: { createdAt: 'desc' },
+          include: {
+            items: {
+              where: { voidedAt: null },
+              include: {
+                product: {
+                  include: { category: true }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    if (!checkIn) {
+      return res.status(404).json({ error: 'Nenhuma comanda ativa encontrada para este identificador.' });
+    }
+
+    const settings = await prisma.unitSettings.findUnique({
+      where: { unitId }
+    });
+
+    let consumptionCents = 0;
+    const history = [];
+
+    for (const order of checkIn.orders) {
+      for (const item of order.items) {
+        const lineCents = toCents(parseFloat(item.totalPrice));
+        consumptionCents += lineCents;
+        history.push({
+          id: item.id,
+          orderId: order.id,
+          productId: item.productId,
+          name: item.labelSnapshot || item.product?.name || 'Item',
+          category: item.product?.category?.name || '',
+          quantity: item.quantity,
+          unitPrice: parseFloat(item.unitPrice),
+          totalPrice: fromCents(lineCents),
+          note: item.note || '',
+          fulfillmentStation: item.fulfillmentStation,
+          fulfillmentStatus: item.fulfillmentStatus,
+          createdAt: order.createdAt,
+          deliveredAt: item.deliveredAt
+        });
+      }
+    }
+
+    const entryNetCents = Math.max(
+      0,
+      toCents(parseFloat(checkIn.entryPrice)) - toCents(parseFloat(checkIn.entryDiscount || 0))
+    );
+    const entryNet = fromCents(entryNetCents);
+    const roundedConsumption = fromCents(consumptionCents);
+    const tabTotal = fromCents(entryNetCents + consumptionCents);
+
+    const limitActive = Boolean(settings?.consumptionLimitActive && settings?.consumptionLimitValue);
+    const limitValue = limitActive ? parseFloat(settings.consumptionLimitValue) : null;
+    const remainingLimit = limitActive
+      ? fromCents(Math.max(0, toCents(limitValue) - consumptionCents))
+      : null;
+
+    const freeAllowances = buildFreeAllowances(checkIn);
+
+    return res.json({
+      checkInId: checkIn.id,
+      comandaCode: checkIn.comandaCode,
+      playerId: checkIn.playerId,
+      playerDcode: checkIn.player?.dcode || '',
+      guestName: checkIn.player?.nickname || 'Cliente',
+      isVip: checkIn.type === 'VIP',
+      checkInType: checkIn.type,
+      consumptionBlocked: Boolean(checkIn.consumptionBlocked),
+      wristbandNumber: checkIn.wristband?.number || null,
+      lockerNumber: checkIn.locker?.number || null,
+      lockerTier: checkIn.locker?.tier?.name || null,
+      entryNet,
+      consumptionTotal: roundedConsumption,
+      tabTotal,
+      consumptionLimit: {
+        active: limitActive,
+        limit: limitValue,
+        remaining: remainingLimit
+      },
+      freeAllowances,
+      history
+    });
+  } catch (error) {
+    console.error('Erro ao buscar comanda de consumo:', error);
+    return res.status(500).json({ error: 'Erro interno ao consultar comanda do cliente.' });
+  }
+};
+
+export const createConsumptionOrder = async (req, res) => {
+  const unitId = req.user.unitId;
+  const actorId = req.user.id;
+  const actorRole = req.user.role;
+  const { checkInId, shiftId, items = [], markDelivered = false } = req.body || {};
+
+  if (!checkInId || typeof checkInId !== 'string') {
+    return res.status(400).json({ error: 'Comanda do cliente não informada.' });
+  }
+
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_DISTINCT_ITEMS_PER_ORDER) {
+    return res.status(400).json({
+      error: `Informe entre 1 e ${MAX_DISTINCT_ITEMS_PER_ORDER} itens por pedido.`
+    });
+  }
+
+  const requestedItems = [];
+  let totalRequestedUnits = 0;
+
+  for (const rawItem of items) {
+    const productId = String(rawItem?.productId || '').trim();
+    const numericQty = Number(rawItem?.quantity);
+    if (!productId || !Number.isInteger(numericQty) || numericQty < 1 || numericQty > MAX_QTY_PER_ITEM) {
+      return res.status(400).json({
+        error: `Quantidade inválida. Cada item deve ter número inteiro entre 1 e ${MAX_QTY_PER_ITEM}.`
+      });
+    }
+    totalRequestedUnits += numericQty;
+    requestedItems.push({
+      productId,
+      quantity: numericQty,
+      note: rawItem?.note ? String(rawItem.note).trim().slice(0, 200) : null
+    });
+  }
+
+  if (totalRequestedUnits > MAX_TOTAL_UNITS_PER_ORDER) {
+    return res.status(400).json({
+      error: `O pedido excede o limite de ${MAX_TOTAL_UNITS_PER_ORDER} unidades por lançamento.`
+    });
+  }
+
+  const shouldMarkDelivered = Boolean(markDelivered);
+  if (shouldMarkDelivered && !DIRECT_DELIVERY_ROLES.includes(actorRole)) {
+    return res.status(403).json({
+      error: 'Seu perfil não possui permissão para marcar entrega imediata.'
+    });
+  }
+
+  try {
+    const now = new Date();
+    const activeAutoPromos = await getActiveAutomaticPromotions(unitId, now);
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const activeShift = shiftId
+        ? await tx.shift.findFirst({ where: { id: String(shiftId), unitId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+
+      if (!activeShift) {
+        throw { status: 400, message: 'Nenhum turno aberto encontrado para registrar pedidos.' };
+      }
+
+      const checkIn = await tx.checkIn.findFirst({
+        where: { id: checkInId, status: 'OPEN', shift: { unitId } },
+        include: {
+          player: true,
+          coupon: {
+            include: {
+              couponBenefitItemRecords: true
+            }
+          },
+          orders: {
+            where: { status: { not: 'CANCELLED' } },
+            include: {
+              items: {
+                where: { voidedAt: null }
+              }
+            }
+          }
+        }
+      });
+
+      if (!checkIn) {
+        throw { status: 404, message: 'Comanda ativa não encontrada.' };
+      }
+
+      if (checkIn.consumptionBlocked) {
+        throw { status: 403, message: 'O consumo está bloqueado nesta comanda. Procure a recepção.' };
+      }
+
+      const settings = await tx.unitSettings.findUnique({ where: { unitId } });
+
+      const productIds = [...new Set(requestedItems.map((i) => i.productId))];
+      const dbProducts = await tx.product.findMany({
+        where: { id: { in: productIds }, unitId, isActive: true },
+        include: {
+          category: true,
+          productStockComponentRecords: true
+        }
+      });
+
+      const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+      const usedFreeMap = computeUsedFreeQuotas(checkIn.orders || []);
+      const freeAllowanceMap = new Map();
+      if (checkIn.coupon && checkIn.coupon.benefitType === 'free_item') {
+        for (const bi of checkIn.coupon.couponBenefitItemRecords || []) {
+          const remaining = Math.max(0, bi.quantity - (usedFreeMap.get(bi.productId) || 0));
+          if (remaining > 0) {
+            freeAllowanceMap.set(bi.productId, remaining);
+          }
+        }
+      }
+
+      const isVip = checkIn.type === 'VIP';
+      const orderLines = [];
+      const paidByProduct = [];
+      let newOrderCents = 0;
+
+      for (const reqItem of requestedItems) {
+        const product = productMap.get(reqItem.productId);
+        if (!product || !product.isAvailable) {
+          throw { status: 409, message: `O produto "${product?.name || 'selecionado'}" não está disponível no momento.` };
+        }
+
+        const qty = reqItem.quantity;
+        const unitPriceCents = product.isFree
+          ? 0
+          : toCents(isVip && product.vipPrice !== null ? parseFloat(product.vipPrice) : parseFloat(product.price));
+
+        const station = product.kind === 'ADDITIONAL' ? 'NONE' : (product.fulfillmentStation || 'NONE');
+        const canImmediateDeliver = shouldMarkDelivered && (station === 'NONE' || canDeliverStation(actorRole, station));
+        const initialStatus = station === 'NONE'
+          ? 'NONE'
+          : (canImmediateDeliver ? 'DELIVERED' : 'PENDING');
+
+        const freeQuota = freeAllowanceMap.get(product.id) || 0;
+        const freeUnits = Math.min(qty, freeQuota);
+        const paidUnits = qty - freeUnits;
+
+        if (freeUnits > 0) {
+          freeAllowanceMap.set(product.id, freeQuota - freeUnits);
+          orderLines.push({
+            productId: product.id,
+            product,
+            quantity: freeUnits,
+            unitPrice: 0,
+            totalPrice: 0,
+            labelSnapshot: `${product.name} (Voucher ${checkIn.coupon.code})`,
+            note: `Cortesia Voucher ${checkIn.coupon.code}`,
+            fulfillmentStation: station,
+            fulfillmentStatus: initialStatus
+          });
+        }
+
+        if (paidUnits > 0) {
+          const lineCents = unitPriceCents * paidUnits;
+          newOrderCents += lineCents;
+          paidByProduct.push({ product, paidUnits, station, initialStatus });
+
+          orderLines.push({
+            productId: product.id,
+            product,
+            quantity: paidUnits,
+            unitPrice: fromCents(unitPriceCents),
+            totalPrice: fromCents(lineCents),
+            labelSnapshot: product.name,
+            note: reqItem.note,
+            fulfillmentStation: station,
+            fulfillmentStatus: initialStatus
+          });
+        }
+      }
+
+      for (const promo of activeAutoPromos) {
+        if (promo.benefitType !== 'buy_x_get_y') continue;
+        const buyQty = Math.max(1, parseInt(promo.rules?.buyQty, 10) || 1);
+        const getQty = Math.max(1, parseInt(promo.rules?.getQty, 10) || 1);
+        const scope = promo.targetScope || 'PRODUCTS';
+        const allowedProductIds = new Set(promo.productIds || []);
+        const allowedCategories = new Set((promo.targetCategories || []).map((c) => c.toLowerCase()));
+
+        for (const entry of paidByProduct) {
+          if (entry.paidUnits < buyQty) continue;
+
+          let eligible = false;
+          if (scope === 'ALL') eligible = true;
+          else if (scope === 'CATEGORIES') {
+            eligible = allowedCategories.has(String(entry.product.category?.name || '').toLowerCase());
+          } else {
+            eligible = allowedProductIds.has(entry.product.id);
+          }
+
+          if (eligible) {
+            const bonusUnits = Math.floor(entry.paidUnits / buyQty) * getQty;
+            if (bonusUnits > 0) {
+              orderLines.push({
+                productId: entry.product.id,
+                product: entry.product,
+                quantity: bonusUnits,
+                unitPrice: 0,
+                totalPrice: 0,
+                labelSnapshot: `${entry.product.name} (${promo.name || 'Rodada Dupla'})`,
+                note: `Promoção automática: ${promo.name}`,
+                fulfillmentStation: entry.station,
+                fulfillmentStatus: entry.initialStatus
+              });
+            }
+          }
+        }
+      }
+
+      if (orderLines.length === 0) {
+        throw { status: 400, message: 'Nenhum item válido encontrado para o pedido.' };
+      }
+
+      const newOrderTotal = fromCents(newOrderCents);
+
+      if (settings?.consumptionLimitActive && settings?.consumptionLimitValue) {
+        let existingCents = 0;
+        for (const order of checkIn.orders || []) {
+          for (const item of order.items || []) {
+            existingCents += toCents(parseFloat(item.totalPrice));
+          }
+        }
+        const limitCents = toCents(parseFloat(settings.consumptionLimitValue));
+        if (existingCents + newOrderCents > limitCents) {
+          throw {
+            status: 403,
+            message: `Limite de consumo excedido (limite de R$ ${fromCents(limitCents).toFixed(2).replace('.', ',')}). Procure a recepção.`
+          };
+        }
+      }
+
+      const order = await tx.order.create({
+        data: {
+          checkInId: checkIn.id,
+          shiftId: activeShift.id,
+          userId: actorId,
+          totalAmount: newOrderTotal,
+          status: 'UNPAID'
+        }
+      });
+
+      const createdItems = [];
+      const touchedStations = new Set();
+
+      for (const line of orderLines) {
+        if (line.fulfillmentStation === 'SOFT' || line.fulfillmentStation === 'PREP') {
+          touchedStations.add(line.fulfillmentStation);
+        }
+
+        const isDoneNow = line.fulfillmentStatus === 'DELIVERED' || line.fulfillmentStatus === 'NONE';
+
+        const createdItem = await tx.orderItem.create({
+          data: {
+            orderId: order.id,
+            productId: line.productId,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            totalPrice: line.totalPrice,
+            labelSnapshot: line.labelSnapshot,
+            note: line.note,
+            fulfillmentStation: line.fulfillmentStation,
+            fulfillmentStatus: line.fulfillmentStatus,
+            consumedAt: isDoneNow ? now : null,
+            deliveredAt: line.fulfillmentStatus === 'DELIVERED' ? now : null,
+            deliveredById: line.fulfillmentStatus === 'DELIVERED' ? actorId : null
+          }
+        });
+
+        createdItems.push(createdItem);
+
+        const components = line.product?.productStockComponentRecords || [];
+        for (const comp of components) {
+          const deductQty = parseFloat(comp.quantity) * line.quantity;
+          if (deductQty <= 0) continue;
+
+          await tx.inventoryItem.updateMany({
+            where: { id: comp.inventoryItemId, unitId },
+            data: {
+              currentStock: {
+                decrement: deductQty
+              }
+            }
+          });
+
+          await tx.stockMovement.create({
+            data: {
+              inventoryItemId: comp.inventoryItemId,
+              actorId,
+              orderItemId: createdItem.id,
+              kind: 'CONSUMPTION',
+              quantity: deductQty,
+              reason: `Consumo ${checkIn.comandaCode} · ${line.labelSnapshot}`
+            }
+          });
+        }
+      }
+
+      return {
+        order,
+        createdItems,
+        touchedStations: Array.from(touchedStations),
+        guestName: checkIn.player?.nickname || 'Cliente',
+        comandaCode: checkIn.comandaCode
+      };
+    });
+
+    const io = req.app.get('io');
+    if (io) {
+      if (outcome.touchedStations.length > 0) {
+        io.emit('bar_queue_updated', {
+          unitId,
+          stations: outcome.touchedStations
+        });
+      }
+      io.emit('consumption_updated', { unitId, checkInId });
+      io.emit('stock_updated', { unitId });
+    }
+
+    return res.status(201).json({
+      success: true,
+      orderId: outcome.order.id,
+      totalAmount: parseFloat(outcome.order.totalAmount),
+      itemsCount: outcome.createdItems.reduce((sum, i) => sum + i.quantity, 0),
+      stationsNotified: outcome.touchedStations,
+      comandaCode: outcome.comandaCode,
+      guestName: outcome.guestName
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Erro ao registrar pedido de consumo:', error);
+    return res.status(500).json({ error: 'Erro interno ao lançar pedido na comanda.' });
+  }
+};
+
+export const getBarQueue = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const rawStation = String(req.query.station || '').trim().toUpperCase();
+
+    const stationFilter = rawStation === 'SOFT' || rawStation === 'PREP'
+      ? rawStation
+      : { in: ['SOFT', 'PREP'] };
+
+    const pendingItems = await prisma.orderItem.findMany({
+      where: {
+        voidedAt: null,
+        fulfillmentStatus: 'PENDING',
+        fulfillmentStation: stationFilter,
+        order: {
+          status: { not: 'CANCELLED' },
+          shift: { unitId }
+        }
+      },
+      include: {
+        order: {
+          include: {
+            checkIn: {
+              include: {
+                player: true,
+                locker: true
+              }
+            }
+          }
+        },
+        product: {
+          include: {
+            category: true,
+            ingredients: {
+              orderBy: { position: 'asc' }
+            },
+            productStockComponentRecords: {
+              include: { inventoryItem: true }
+            }
+          }
+        }
+      },
+      orderBy: [
+        { order: { createdAt: 'asc' } },
+        { id: 'asc' }
+      ]
+    });
+
+    const formatted = pendingItems.map((item) => ({
+      id: item.id,
+      orderId: item.orderId,
+      productId: item.productId,
+      productName: item.labelSnapshot || item.product.name,
+      baseProductName: item.product.name,
+      category: item.product.category?.name || '',
+      quantity: item.quantity,
+      note: item.note || '',
+      station: item.fulfillmentStation,
+      status: item.fulfillmentStatus,
+      requestedAt: item.order.createdAt,
+      guestName: item.order.checkIn.player?.nickname || 'Cliente',
+      comandaCode: item.order.checkIn.comandaCode,
+      playerUuid: item.order.checkIn.playerId,
+      playerDcode: item.order.checkIn.player?.dcode || '',
+      lockerNumber: item.order.checkIn.locker?.number || null,
+      imageBase64: item.product.imageBase64 || null,
+      allergyAlert: item.product.allergyAlert || '',
+      recipe: {
+        preparationMethod: item.product.preparationMethod || '',
+        ingredients: (item.product.ingredients || []).map((ing) => ing.name),
+        stockComponents: (item.product.productStockComponentRecords || []).map((comp) => ({
+          id: comp.id,
+          name: comp.inventoryItem?.name || '',
+          quantity: parseFloat(comp.quantity),
+          unit: comp.inventoryItem?.measureUnit || 'UN'
+        }))
+      }
+    }));
+
+    return res.json(formatted);
+  } catch (error) {
+    console.error('Erro ao buscar fila do bar:', error);
+    return res.status(500).json({ error: 'Erro interno ao carregar fila de pedidos.' });
+  }
+};
+
+export const deliverQueueItem = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const actorRole = req.user.role;
+    const { orderItemId } = req.params;
+
+    const existing = await prisma.orderItem.findFirst({
+      where: {
+        id: orderItemId,
+        voidedAt: null,
+        order: {
+          shift: { unitId }
+        }
+      },
+      include: {
+        order: {
+          select: { checkInId: true }
+        }
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Pedido não encontrado nesta unidade.' });
+    }
+
+    if (!canDeliverStation(actorRole, existing.fulfillmentStation)) {
+      return res.status(403).json({ error: 'Seu perfil não possui permissão para baixar pedidos desta estação.' });
+    }
+
+    const now = new Date();
+
+    const updated = await prisma.orderItem.updateMany({
+      where: {
+        id: orderItemId,
+        voidedAt: null,
+        fulfillmentStatus: 'PENDING'
+      },
+      data: {
+        fulfillmentStatus: 'DELIVERED',
+        consumedAt: now,
+        deliveredAt: now,
+        deliveredById: actorId
+      }
+    });
+
+    if (updated.count !== 1) {
+      return res.status(409).json({ error: 'Este item já foi marcado como entregue ou cancelado.' });
+    }
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('bar_queue_updated', {
+        unitId,
+        stations: [existing.fulfillmentStation]
+      });
+      io.emit('consumption_updated', {
+        unitId,
+        checkInId: existing.order.checkInId
+      });
+    }
+
+    return res.json({
+      success: true,
+      orderItemId,
+      station: existing.fulfillmentStation,
+      deliveredAt: now
+    });
+  } catch (error) {
+    console.error('Erro ao confirmar entrega do pedido:', error);
+    return res.status(500).json({ error: 'Erro interno ao marcar pedido como entregue.' });
+  }
+};

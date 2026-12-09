@@ -1,0 +1,21 @@
+import { Router } from 'express';
+import {
+  getCatalog,
+  saveProduct,
+  toggleProductAvailability,
+  deactivateProduct
+} from '../controllers/catalog.controller.js';
+import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
+
+const router = Router();
+
+const MANAGE_CATALOG_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
+
+router.use(requireAuth);
+
+router.get('/', getCatalog);
+router.post('/', requireRole(MANAGE_CATALOG_ROLES), saveProduct);
+router.patch('/:id/availability', requireRole(MANAGE_CATALOG_ROLES), toggleProductAvailability);
+router.delete('/:id', requireRole(MANAGE_CATALOG_ROLES), deactivateProduct);
+
+export default router;

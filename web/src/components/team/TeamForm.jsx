@@ -1,0 +1,446 @@
+import { useRef, useState, useEffect } from 'react';
+import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw } from 'lucide-react';
+import { useNfcReader } from '../../hooks/useNfcReader';
+import {
+  DEFAULT_SHIFT,
+  validateCPF,
+  isNoSystemAccessPosition,
+  getDefaultRoleForPosition,
+  generateHash
+} from './useTeam';
+
+function CustomSelect({ label, value, options, onChange, icon, disabled }) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const ref = useRef(null);
+  const listRef = useRef(null);
+  const drag = useRef({ isDown: false, startY: 0, scrollTop: 0, dragged: false });
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setIsOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 || disabled) return;
+    drag.current.isDown = true;
+    drag.current.dragged = false;
+    drag.current.startY = e.pageY - listRef.current.offsetTop;
+    drag.current.scrollTop = listRef.current.scrollTop;
+    if (listRef.current) listRef.current.style.cursor = 'grabbing';
+  };
+  const handlePointerLeave = () => {
+    drag.current.isDown = false;
+    if (listRef.current) listRef.current.style.cursor = 'auto';
+  };
+  const handlePointerUp = () => {
+    drag.current.isDown = false;
+    if (listRef.current) listRef.current.style.cursor = 'auto';
+  };
+  const handlePointerMove = (e) => {
+    if (!drag.current.isDown || disabled) return;
+    e.preventDefault();
+    const y = e.pageY - listRef.current.offsetTop;
+    const walk = (y - drag.current.startY) * 1.5;
+    if (Math.abs(walk) > 5) drag.current.dragged = true;
+    if (listRef.current) listRef.current.scrollTop = drag.current.scrollTop - walk;
+  };
+  const handleOptionClick = (val, e) => {
+    if (drag.current.dragged || disabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    onChange(val);
+    setIsOpen(false);
+  };
+
+  return (
+    <div className={`flex flex-col gap-1.5 relative ${disabled ? 'opacity-50' : ''}`} ref={ref}>
+      <label className="text-xs font-semibold text-ink-muted flex items-center gap-1.5 pointer-events-none">
+        {icon} {label}
+      </label>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setIsOpen(!isOpen)}
+        className={`w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between ${disabled ? 'bg-solid border-transparent text-ink-muted cursor-not-allowed' : 'bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer'} ${isOpen && !disabled ? 'border-accent bg-solid-panel' : ''}`}
+      >
+        <span className="truncate pr-2">
+          {options.find((o) => (o.value || o) === value)?.label || value || 'Selecione'}
+        </span>
+        <ChevronDown size={16} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
+      </button>
+
+      {isOpen && !disabled && (
+        <div
+          ref={listRef}
+          onPointerDown={handlePointerDown}
+          onPointerLeave={handlePointerLeave}
+          onPointerUp={handlePointerUp}
+          onPointerMove={handlePointerMove}
+          className="dropdown-content no-scrollbar z-50"
+        >
+          {options.map((opt) => {
+            const val = opt.value || opt;
+            const lbl = opt.label || opt;
+            return (
+              <button
+                key={val}
+                type="button"
+                onClick={(e) => handleOptionClick(val, e)}
+                className={`dropdown-item ${value === val ? 'active' : ''}`}
+              >
+                {lbl}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TeamForm({
+  formData,
+  setFormData,
+  error,
+  actorRole,
+  roleOptions,
+  sectorOptions,
+  shiftOptions,
+  sectorPositions
+}) {
+  const fileInputRef = useRef(null);
+  const formScrollRef = useRef(null);
+  const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
+
+  const nfcReader = useNfcReader({
+    enabled: true,
+    onRead: (hash) => {
+      setFormData((prev) => ({ ...prev, nfcHash: hash }));
+    }
+  });
+
+  const safeCpf = formData.cpf || '';
+  const isCpfValid = safeCpf.length < 14 || validateCPF(safeCpf);
+
+  const availablePositions = sectorPositions[formData.sector] || [];
+  const isPositionDisabled = availablePositions.length === 0;
+  const forcedNoAccess = isNoSystemAccessPosition(formData.sector, formData.position);
+  const hasSystemAccess = !forcedNoAccess && formData.role !== 'NONE';
+
+  const handleSectorChange = (newSector) => {
+    const newPositions = sectorPositions[newSector] || [];
+    const nextPosition = newPositions.length > 0 ? newPositions[0] : '';
+    const nextRole = getDefaultRoleForPosition(newSector, nextPosition, actorRole);
+    setFormData((prev) => ({
+      ...prev,
+      sector: newSector,
+      position: nextPosition,
+      role: nextRole,
+      shift: newSector === 'Gerência' ? 'Integral' : (prev.shift === 'Integral' ? DEFAULT_SHIFT : prev.shift)
+    }));
+  };
+
+  const handlePositionChange = (newPosition) => {
+    const nextRole = getDefaultRoleForPosition(formData.sector, newPosition, actorRole);
+    setFormData((prev) => ({
+      ...prev,
+      position: newPosition,
+      role: nextRole
+    }));
+  };
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setFormData((prev) => ({ ...prev, avatarBase64: event.target.result }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const applyMask = (value, maskType) => {
+    if (maskType === 'cpf') {
+      return value.replace(/\D/g, '')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d)/, '$1.$2')
+        .replace(/(\d{3})(\d{1,2})/, '$1-$2')
+        .replace(/(-\d{2})\d+?$/, '$1');
+    }
+    if (maskType === 'date') {
+      return value.replace(/\D/g, '')
+        .replace(/(\d{2})(\d)/, '$1/$2')
+        .replace(/(\d{2})(\d)/, '$1/$2')
+        .replace(/(\/\d{4})\d+?$/, '$1');
+    }
+    if (maskType === 'phone') {
+      return value.replace(/\D/g, '')
+        .replace(/(\d{2})(\d)/, '($1) $2')
+        .replace(/(\d{4,5})(\d{4})$/, '$1-$2');
+    }
+    return value;
+  };
+
+  const handleToggleNfcBind = () => {
+    if (nfcReader.isScanning) {
+      nfcReader.stopScanning();
+    } else {
+      nfcReader.startScanning();
+    }
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    if (e.target.closest('input, button, select, textarea, .dropdown-content')) return;
+    drag.current.isDown = true;
+    drag.current.startY = e.pageY - formScrollRef.current.offsetTop;
+    drag.current.scrollTop = formScrollRef.current.scrollTop;
+    formScrollRef.current.style.cursor = 'grabbing';
+  };
+
+  const handlePointerMove = (e) => {
+    if (!drag.current.isDown) return;
+    e.preventDefault();
+    const y = e.pageY - formScrollRef.current.offsetTop;
+    const walk = (y - drag.current.startY) * 1.5;
+    const maxScroll = formScrollRef.current.scrollHeight - formScrollRef.current.clientHeight;
+    let newScroll = drag.current.scrollTop - walk;
+    newScroll = Math.max(0, Math.min(newScroll, maxScroll));
+    formScrollRef.current.scrollTop = newScroll;
+  };
+
+  return (
+    <div className="flex flex-col h-full min-h-0 relative">
+      <form
+        ref={formScrollRef}
+        onPointerDown={handlePointerDown}
+        onPointerLeave={() => { drag.current.isDown = false; formScrollRef.current.style.cursor = 'grab'; }}
+        onPointerUp={() => { drag.current.isDown = false; formScrollRef.current.style.cursor = 'grab'; }}
+        onPointerMove={handlePointerMove}
+        className="flex flex-col gap-6 overflow-y-auto no-scrollbar pr-2 pb-10 cursor-grab active:cursor-grabbing"
+      >
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm mt-2">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <IdCard size={16} className="text-accent" /> Dados Pessoais
+          </h3>
+
+          <div className="flex flex-col xl:flex-row items-start gap-6">
+            <div className="flex flex-col gap-2 shrink-0">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Foto (Opcional)</label>
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="w-24 h-24 rounded-2xl border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group"
+              >
+                {formData.avatarBase64 ? (
+                  <>
+                    <img src={formData.avatarBase64} alt="Preview" className="w-full h-full object-cover" />
+                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Camera size={20} className="text-white" />
+                    </div>
+                  </>
+                ) : (
+                  <Camera size={24} className="opacity-40 text-ink" />
+                )}
+              </div>
+              <input type="file" accept="image/*" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" />
+            </div>
+
+            <div className="flex-1 w-full flex flex-col gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Apelido</label>
+                  <input type="text" required value={formData.nickname || ''} onChange={(e) => setFormData({ ...formData, nickname: e.target.value })} placeholder="Ex: João" className="pos-input font-semibold" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Nome Completo</label>
+                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: João da Silva" className="pos-input font-semibold" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex flex-col gap-1.5 relative">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">CPF</label>
+                  <input
+                    type="text"
+                    value={safeCpf}
+                    onChange={(e) => setFormData({ ...formData, cpf: applyMask(e.target.value, 'cpf') })}
+                    placeholder="000.000.000-00"
+                    maxLength={14}
+                    className={`pos-input tabular-nums font-semibold ${isCpfValid ? '' : 'border-danger/80 focus:border-danger bg-danger-soft text-danger'}`}
+                  />
+                  {!isCpfValid && safeCpf.length === 14 && <span className="absolute -bottom-5 left-1 text-[10px] font-bold text-danger">CPF Inválido</span>}
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Data de Nascimento / Admissão</label>
+                  <input type="text" value={formData.birthDate || ''} onChange={(e) => setFormData({ ...formData, birthDate: applyMask(e.target.value, 'date') })} placeholder="DD/MM/AAAA" maxLength={10} className="pos-input tabular-nums font-semibold" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <Contact size={16} className="text-accent" /> Informações de Contato
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">WhatsApp</label>
+              <input type="text" value={formData.whatsapp || ''} onChange={(e) => setFormData({ ...formData, whatsapp: applyMask(e.target.value, 'phone') })} placeholder="(00) 00000-0000" maxLength={15} className="pos-input tabular-nums font-semibold" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">E-mail</label>
+              <input type="email" value={formData.email || ''} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="email@exemplo.com" className="pos-input font-semibold" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Nome (Contato de Emergência)</label>
+              <input type="text" value={formData.emergencyName || ''} onChange={(e) => setFormData({ ...formData, emergencyName: e.target.value })} placeholder="Ex: Maria" className="pos-input font-semibold" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Telefone de Emergência</label>
+              <input type="text" value={formData.emergencyPhone || ''} onChange={(e) => setFormData({ ...formData, emergencyPhone: applyMask(e.target.value, 'phone') })} placeholder="(00) 00000-0000" maxLength={15} className="pos-input tabular-nums font-semibold" />
+            </div>
+          </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm relative z-20">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <UserCog size={16} className="text-accent" /> Atuação Operacional
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <CustomSelect
+              label="Setor / Área"
+              value={formData.sector}
+              options={sectorOptions}
+              onChange={handleSectorChange}
+            />
+            <CustomSelect
+              label="Cargo / Função"
+              value={formData.position}
+              options={availablePositions}
+              onChange={handlePositionChange}
+              disabled={isPositionDisabled}
+            />
+            <CustomSelect
+              label="Turno Padrão"
+              value={formData.shift}
+              options={shiftOptions}
+              onChange={(v) => setFormData({ ...formData, shift: v })}
+            />
+          </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm relative z-10">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <Shield size={16} className="text-accent" /> Segurança & Sistema
+          </h3>
+
+          {forcedNoAccess ? (
+            <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border-strong flex items-center gap-3 text-xs font-semibold text-ink-muted">
+              <Lock size={16} className="text-warning shrink-0" />
+              <span>
+                No setor de <strong>{formData.sector}</strong>, apenas o cargo <strong>Supervisor</strong> possui acesso ao sistema. Este colaborador será cadastrado apenas com identificação e crachá.
+              </span>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <CustomSelect
+                  label="Nível de Acesso (Sistema)"
+                  value={formData.role}
+                  options={roleOptions}
+                  onChange={(v) => setFormData({ ...formData, role: v })}
+                />
+                {hasSystemAccess && (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold text-ink-muted pointer-events-none">Usuário do Sistema</label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.username || ''}
+                      onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/\s/g, '') })}
+                      placeholder="Ex: joaosilva"
+                      className="pos-input font-semibold"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {hasSystemAccess && (
+                <div className="flex flex-col gap-1.5 md:w-1/2">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                    {formData.id ? 'Nova Senha (Opcional)' : 'Senha de Acesso'}
+                  </label>
+                  <input
+                    type="password"
+                    required={!formData.id}
+                    minLength={6}
+                    value={formData.password || ''}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="Mínimo 6 caracteres"
+                    className="pos-input font-semibold"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-ink-muted flex items-center gap-1.5 pointer-events-none">
+              Hash / UUID do Crachá (NFC) <Fingerprint size={12} className="text-success" />
+            </label>
+            <div className="flex items-center gap-2.5">
+              <input
+                type="text"
+                value={formData.nfcHash || ''}
+                onChange={(e) => setFormData({ ...formData, nfcHash: e.target.value.toUpperCase().replace(/\s/g, '') })}
+                placeholder="Aproxime o crachá ou gere um código..."
+                className="flex-1 min-w-0 pos-input tabular-nums font-mono font-bold uppercase text-success border-success/30 bg-success-soft focus:border-success"
+              />
+              <button
+                type="button"
+                onClick={() => setFormData((prev) => ({ ...prev, nfcHash: generateHash() }))}
+                className="shrink-0 w-11 h-11 rounded-xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
+                title="Gerar novo código"
+              >
+                <RefreshCw size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleNfcBind}
+                className={`shrink-0 h-11 px-4 rounded-xl border font-bold text-[13px] transition-colors flex items-center gap-2 cursor-pointer shadow-sm ${
+                  nfcReader.isScanning
+                    ? 'bg-accent text-white border-accent animate-pulse'
+                    : 'bg-success-soft hover:bg-success/25 border-success/40 text-success'
+                }`}
+              >
+                <Wifi size={16} strokeWidth={2.5} />
+                {nfcReader.isScanning ? 'Aproxime NFC...' : 'Ler NFC'}
+              </button>
+            </div>
+            {nfcReader.readerError && (
+              <span className="text-[11px] font-bold text-danger">{nfcReader.readerError}</span>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-sm font-semibold flex items-center gap-2 mt-2">
+            {error}
+          </div>
+        )}
+      </form>
+    </div>
+  );
+}
