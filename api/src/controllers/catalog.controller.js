@@ -19,48 +19,91 @@ export const getCatalog = async (req, res) => {
   try {
     const unitId = req.user.unitId;
 
-    const products = await prisma.product.findMany({
-      where: { unitId, isActive: true },
-      include: {
-        category: true,
-        ingredients: {
-          orderBy: { position: 'asc' }
+    const [products, inventoryWithImages] = await Promise.all([
+      prisma.product.findMany({
+        where: { unitId, isActive: true },
+        include: {
+          category: true,
+          ingredients: {
+            orderBy: { position: 'asc' }
+          },
+          productStockComponentRecords: {
+            include: { inventoryItem: true }
+          }
         },
-        productStockComponentRecords: {
-          include: { inventoryItem: true }
+        orderBy: { name: 'asc' }
+      }),
+      prisma.inventoryItem.findMany({
+        where: {
+          unitId,
+          isActive: true,
+          imageBase64: { not: null }
+        },
+        select: {
+          name: true,
+          imageBase64: true
         }
-      },
-      orderBy: { name: 'asc' }
-    });
+      })
+    ]);
 
-    const formattedProducts = products.map((p) => ({
-      id: p.id,
-      name: p.name,
-      description: p.description,
-      allergyAlert: p.allergyAlert,
-      group: p.category?.group || 'Outros',
-      category: p.category?.name || 'Geral',
-      price: parseFloat(p.price),
-      vipPrice: p.vipPrice ? parseFloat(p.vipPrice) : null,
-      costPrice: p.costPrice ? parseFloat(p.costPrice) : null,
-      isAvailable: p.isAvailable,
-      isActive: p.isActive,
-      imageBase64: p.imageBase64,
-      kind: p.kind,
-      fulfillmentStation: p.fulfillmentStation || 'NONE',
-      preparationMethod: p.preparationMethod || '',
-      ingredients: p.ingredients.map((ing) => ing.name),
-      stockComponents: p.productStockComponentRecords.map((comp) => ({
+    const stockImageByName = new Map();
+    for (const inv of inventoryWithImages) {
+      const normalized = String(inv.name || '').trim().toLowerCase();
+      if (normalized && inv.imageBase64 && !stockImageByName.has(normalized)) {
+        stockImageByName.set(normalized, inv.imageBase64);
+      }
+    }
+
+    const formattedProducts = products.map((p) => {
+      const stockComponents = p.productStockComponentRecords.map((comp) => ({
         id: comp.id,
         inventoryItemId: comp.inventoryItemId,
         name: comp.inventoryItem?.name || '',
         unit: comp.inventoryItem?.measureUnit || 'UN',
         packName: comp.inventoryItem?.packName || '',
         unitsPerPack: comp.inventoryItem ? parseFloat(comp.inventoryItem.unitsPerPack) : 1,
-        quantity: parseFloat(comp.quantity)
-      })),
-      promotions: []
-    }));
+        quantity: parseFloat(comp.quantity),
+        imageBase64: comp.inventoryItem?.imageBase64 || null
+      }));
+
+      const ingredientNames = p.ingredients.map((ing) => ing.name);
+      const ingredientImages = {};
+
+      for (const ingName of ingredientNames) {
+        const normalized = String(ingName || '').trim().toLowerCase();
+        if (!normalized) continue;
+
+        const linkedComp = stockComponents.find(
+          (c) => c.imageBase64 && String(c.name || '').trim().toLowerCase() === normalized
+        );
+        const matchedImage = linkedComp?.imageBase64 || stockImageByName.get(normalized) || null;
+        if (matchedImage) {
+          ingredientImages[ingName] = matchedImage;
+        }
+      }
+
+      return {
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        allergyAlert: p.allergyAlert,
+        group: p.category?.group || 'Outros',
+        category: p.category?.name || 'Geral',
+        price: parseFloat(p.price),
+        vipPrice: p.vipPrice ? parseFloat(p.vipPrice) : null,
+        costPrice: p.costPrice ? parseFloat(p.costPrice) : null,
+        isAvailable: p.isAvailable,
+        isActive: p.isActive,
+        imageBase64: p.imageBase64,
+        kind: p.kind,
+        fulfillmentStation: p.fulfillmentStation || 'NONE',
+        preparationMethod: p.preparationMethod || '',
+        ingredients: ingredientNames,
+        ingredientImages,
+        stockComponents,
+        promotions: []
+      };
+    });
 
     return res.json(formattedProducts);
   } catch (error) {

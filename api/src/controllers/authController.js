@@ -32,7 +32,15 @@ export const login = async (req, res) => {
     }
 
     const user = await prisma.user.findUnique({
-      where: { username: rawUsername }
+      where: { username: rawUsername },
+      include: {
+        staffProfile: {
+          select: {
+            nickname: true,
+            avatarBase64: true
+          }
+        }
+      }
     });
 
     const hashToCompare = user?.password || DUMMY_PASSWORD_HASH;
@@ -98,9 +106,11 @@ export const login = async (req, res) => {
       user: {
         id: user.id,
         name: user.name,
+        nickname: user.staffProfile?.nickname || null,
         username: user.username,
         role: user.role,
-        unitId: user.unitId
+        unitId: user.unitId,
+        avatarBase64: user.staffProfile?.avatarBase64 || null
       }
     });
   } catch (error) {
@@ -110,7 +120,26 @@ export const login = async (req, res) => {
 };
 
 export const me = async (req, res) => {
-  return res.json({ user: req.user });
+  try {
+    const staffProfile = await prisma.staffProfile.findUnique({
+      where: { userId: req.user.id },
+      select: {
+        nickname: true,
+        avatarBase64: true
+      }
+    });
+
+    return res.json({
+      user: {
+        ...req.user,
+        nickname: staffProfile?.nickname || null,
+        avatarBase64: staffProfile?.avatarBase64 || null
+      }
+    });
+  } catch (error) {
+    console.error('[Auth Me Error]', error);
+    return res.json({ user: req.user });
+  }
 };
 
 export const logout = (req, res) => {

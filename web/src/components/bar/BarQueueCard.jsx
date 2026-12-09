@@ -88,6 +88,11 @@ export function BarQueueCard({
       </div>
 
       <div className="flex items-start gap-3">
+        {item.imageBase64 && (
+          <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 border border-solid-border-strong bg-solid-panel shadow-sm">
+            <img src={item.imageBase64} alt={item.productName} className="w-full h-full object-cover" />
+          </div>
+        )}
         <div className="px-3 py-1.5 rounded-2xl bg-accent text-white font-black text-xl tabular-nums shrink-0 leading-none">
           {item.quantity}x
         </div>

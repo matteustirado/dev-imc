@@ -293,10 +293,12 @@ function AppContent() {
 
     const invalidateCatalog = () => {
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['barQueue'] });
     };
 
     const invalidateStock = () => {
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
     };
 
     const invalidateVouchers = () => {
@@ -307,6 +309,8 @@ function AppContent() {
     const invalidateTeam = () => {
       queryClient.invalidateQueries({ queryKey: ['team'] });
       queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
+      queryClient.invalidateQueries({ queryKey: ['profile-me'] });
     };
 
     const invalidateLostFound = () => {

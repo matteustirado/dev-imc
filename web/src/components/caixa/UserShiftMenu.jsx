@@ -3,12 +3,21 @@ import { useQuery } from '@tanstack/react-query';
 import { User, LogOut, Clock, Activity, Hash } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { useProfile } from '../configuracoes/useProfile';
 
 export function UserShiftMenu() {
   const { user, logout } = useAuth();
+  const { data: profileData } = useProfile(Boolean(user));
   const [isOpen, setIsOpen] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const dropdownRef = useRef(null);
   const [elapsedTime, setElapsedTime] = useState('--:--:--');
+
+  const avatarSrc = profileData?.profile?.avatarBase64 ?? user?.avatarBase64 ?? null;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarSrc]);
 
   const { data } = useQuery({
     queryKey: ['current-shift'],
@@ -16,11 +25,10 @@ export function UserShiftMenu() {
       const response = await api.get('/shifts/current');
       return response.data.shift;
     },
-    refetchInterval: 30000,
+    refetchInterval: 30000
   });
 
   const shift = data || null;
-  // Agora o backend gera o ID curto oficial (ex: T82914), não precisamos mais usar substring
   const shiftIdShort = shift ? shift.id : '----';
   const checkinsCount = shift?._count?.checkInEventRecords || 0;
 
@@ -56,7 +64,7 @@ export function UserShiftMenu() {
 
     document.addEventListener('mousedown', handleClickOutside);
     document.addEventListener('keydown', handleEscKey);
-    
+
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscKey);
@@ -73,24 +81,36 @@ export function UserShiftMenu() {
     DEVELOPER: 'Desenvolvedor',
     ADMIN: 'Administrador',
     SUPERVISOR: 'Supervisor',
+    BARMAN: 'Barman',
     ATTENDANT: 'Atendimento',
     RECEPTION: 'Recepção'
   };
 
+  const showAvatar = Boolean(avatarSrc) && !avatarFailed;
+
   return (
     <div className="relative" ref={dropdownRef}>
-      <div 
+      <div
         onClick={() => setIsOpen(!isOpen)}
         className="surface-glass h-10 md:h-11 rounded-full flex items-center pl-1.5 pr-2 md:pl-2 md:pr-2 gap-2 md:gap-3 max-w-full cursor-pointer hover:bg-white/10 transition-colors active:scale-95 select-none"
       >
-        <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-accent shrink-0">
-          <User size={14} strokeWidth={2.5} />
+        <div className="w-7 h-7 md:w-8 md:h-8 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-accent shrink-0 overflow-hidden">
+          {showAvatar ? (
+            <img
+              src={avatarSrc}
+              alt={user.name}
+              onError={() => setAvatarFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <User size={14} strokeWidth={2.5} />
+          )}
         </div>
-        
+
         <span className="font-bold text-[12px] md:text-sm tracking-tight truncate max-w-25 md:max-w-none">
           {user.name.split(' ')[0]}
         </span>
-        
+
         <div className="w-px h-4 bg-white/20 hidden md:block"></div>
 
         <div className="hidden md:flex items-center gap-2">
@@ -104,9 +124,9 @@ export function UserShiftMenu() {
 
         <div className="w-px h-4 bg-white/20"></div>
 
-        <button 
-          type="button" 
-          onClick={handleLogout} 
+        <button
+          type="button"
+          onClick={handleLogout}
           className="w-7 h-7 flex items-center justify-center rounded-full opacity-60 hover:text-red-400 hover:bg-red-400/10 hover:opacity-100 transition-colors"
           title="Sair do Sistema"
         >
@@ -116,15 +136,24 @@ export function UserShiftMenu() {
 
       {isOpen && (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 w-115 surface-glass rounded-3xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 shadow-2xl origin-top z-50 border border-white/10">
-          
+
           <div className="p-5 border-b border-white/10 bg-white/5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-accent shrink-0 shadow-[0_0_15px_rgba(var(--color-accent),0.3)]">
-                <User size={20} strokeWidth={2} />
+              <div className="w-12 h-12 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-accent shrink-0 overflow-hidden shadow-[0_0_15px_rgba(var(--color-accent),0.3)]">
+                {showAvatar ? (
+                  <img
+                    src={avatarSrc}
+                    alt={user.name}
+                    onError={() => setAvatarFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <User size={20} strokeWidth={2} />
+                )}
               </div>
               <div>
                 <h3 className="font-bold text-[15px] leading-tight tracking-tight text-white">{user.name}</h3>
-                <p className="text-[12px] font-semibold opacity-60 mt-0.5">{roleLabels[user.role]}</p>
+                <p className="text-[12px] font-semibold opacity-60 mt-0.5">{roleLabels[user.role] || user.role}</p>
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <div className={`w-2 h-2 rounded-full ${shift ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]' : 'bg-red-500'}`}></div>
                   <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
@@ -134,8 +163,8 @@ export function UserShiftMenu() {
               </div>
             </div>
 
-            <button 
-              type="button" 
+            <button
+              type="button"
               onClick={handleLogout}
               className="h-9 px-4 rounded-full bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 hover:text-red-300 transition-colors font-bold text-[12px] flex items-center gap-2 cursor-pointer active:scale-95"
             >

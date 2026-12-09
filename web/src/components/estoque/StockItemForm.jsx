@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { PackageSearch, DollarSign, Loader2, ChevronDown, Scale, Target, Camera, Barcode, Box } from 'lucide-react';
+import { PackageSearch, DollarSign, Loader2, ChevronDown, Scale, Target, Camera, Barcode, Box, X } from 'lucide-react';
 import { PACK_NAMES } from './useStock';
 
 const sanitizeDecimal = (value) => {
@@ -14,6 +14,39 @@ const pluralizePack = (packName, count) => {
   if (packName.endsWith('s')) return packName;
   return `${packName}s`;
 };
+
+function compressImageToDataUrl(file, maxDimension = 900, quality = 0.84) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Falha ao ler imagem.'));
+    reader.onload = (ev) => {
+      const dataUrl = ev.target.result;
+      if (file.type === 'image/gif') {
+        resolve(dataUrl);
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const webp = canvas.toDataURL('image/webp', quality);
+        resolve(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 function CustomSelect({ label, value, options, onChange, icon }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -73,12 +106,21 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
 
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (event) => setFormData(prev => ({ ...prev, imageBase64: event.target.result }));
-    reader.readAsDataURL(file);
+    try {
+      const optimized = await compressImageToDataUrl(file);
+      setFormData(prev => ({ ...prev, imageBase64: optimized }));
+    } catch {
+      return;
+    }
+  };
+
+  const handleRemovePhoto = (e) => {
+    e.stopPropagation();
+    setFormData(prev => ({ ...prev, imageBase64: null }));
   };
 
   const handleDecimalInput = (field, value) => {
@@ -127,10 +169,18 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
                   <>
                     <img src={formData.imageBase64} alt="Preview" className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><Camera size={20} className="text-white" /></div>
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      title="Remover imagem"
+                      className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 hover:bg-danger text-white flex items-center justify-center z-10 transition-colors cursor-pointer"
+                    >
+                      <X size={12} strokeWidth={2.5} />
+                    </button>
                   </>
                 ) : (<Camera size={24} className="opacity-40 text-ink" />)}
               </div>
-              <input type="file" accept="image/*" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" />
             </div>
 
             <div className="flex-1 w-full flex flex-col gap-4">

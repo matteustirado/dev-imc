@@ -9,6 +9,7 @@
     "seed": "node --env-file=.env prisma/seed.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1187.0",
     "@prisma/adapter-mariadb": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "bcrypt": "^6.0.0",
