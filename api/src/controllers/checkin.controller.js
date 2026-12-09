@@ -6,6 +6,10 @@ import {
 } from '../services/voucherEngine.service.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
 
+const MONTH_LETTERS = ['J', 'F', 'R', 'B', 'M', 'U', 'L', 'A', 'S', 'O', 'N', 'D'];
+const MASK_PRIME = 67349;
+const PERMUTATION_MODULO = 100000;
+
 function isAdditionalProduct(product) {
   if (!product) return false;
   return (
@@ -15,47 +19,77 @@ function isAdditionalProduct(product) {
   );
 }
 
-async function generateUniqueComandaCode(txClient = prisma) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-  for (let attempt = 0; attempt < 25; attempt++) {
-    const l1 = chars[Math.floor(Math.random() * chars.length)];
-    const l2 = chars[Math.floor(Math.random() * chars.length)];
-    const digits = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
-    const code = `${l1}${l2}${digits}`;
-    const exists = await txClient.checkIn.findUnique({
-      where: { comandaCode: code },
-      select: { id: true }
+function getZonedMonthYear(date = new Date(), timeZone = 'America/Sao_Paulo') {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timeZone || 'America/Sao_Paulo',
+      year: 'numeric',
+      month: 'numeric'
     });
-    if (!exists) return code;
+    const parts = Object.fromEntries(formatter.formatToParts(date).map((p) => [p.type, p.value]));
+    return {
+      year: Number(parts.year),
+      month: Number(parts.month)
+    };
+  } catch {
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1
+    };
   }
-  throw new Error('Não foi possível gerar um código de comanda único.');
 }
 
-async function generateUniquePlayerIdentity(txClient) {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const monthStr = String(now.getMonth() + 1).padStart(2, '0');
-  const yearStr = String(now.getFullYear()).slice(-2);
+function buildClientCode(sequence, monthLetter, yearStr) {
+  const permuted = ((sequence * MASK_PRIME) % PERMUTATION_MODULO)
+    .toString()
+    .padStart(5, '0');
+  return `${monthLetter}${permuted}${yearStr}`;
+}
 
-  let sequence = (await txClient.player.count({
-    where: { createdAt: { gte: monthStart } }
-  })) + 1;
+async function resolveNextClientCode(unitId, now = new Date(), txClient = prisma) {
+  const unit = await txClient.unit.findUnique({
+    where: { id: unitId },
+    select: { timezone: true }
+  });
 
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const seqStr = String(sequence).padStart(3, '0');
-    const dcode = `J${monthStr}${seqStr}${yearStr}`;
-    const exists = await txClient.player.findUnique({
-      where: { dcode },
-      select: { id: true }
-    });
-    if (!exists) {
-      return { dcode, monthSequence: sequence };
+  const { year, month } = getZonedMonthYear(now, unit?.timezone || 'America/Sao_Paulo');
+  const monthLetter = MONTH_LETTERS[month - 1] || 'J';
+  const yearStr = String(year).slice(-2).padStart(2, '0');
+
+  const agg = await txClient.player.aggregate({
+    where: {
+      dcode: {
+        startsWith: monthLetter,
+        endsWith: yearStr
+      }
+    },
+    _max: { monthSequence: true }
+  });
+
+  let sequence = (agg._max.monthSequence || 0) + 1;
+
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const code = buildClientCode(sequence, monthLetter, yearStr);
+    const [existingCheckIn, existingPlayer] = await Promise.all([
+      txClient.checkIn.findUnique({ where: { comandaCode: code }, select: { id: true } }),
+      txClient.player.findUnique({ where: { dcode: code }, select: { id: true } })
+    ]);
+
+    if (!existingCheckIn && !existingPlayer) {
+      return { code, monthSequence: sequence };
     }
     sequence += 1;
   }
 
-  const fallback = `J${Math.floor(1000000 + Math.random() * 9000000)}`;
-  return { dcode: fallback, monthSequence: sequence };
+  throw new Error('Não foi possível gerar um código de cliente único.');
+}
+
+function isClientCodeCollision(error) {
+  if (error?.code !== 'P2002') return false;
+  const target = Array.isArray(error.meta?.target)
+    ? error.meta.target.join(',')
+    : String(error.meta?.target || '');
+  return target.includes('comandaCode') || target.includes('dcode');
 }
 
 export const prepareCheckIn = async (req, res) => {
@@ -63,13 +97,13 @@ export const prepareCheckIn = async (req, res) => {
     const unitId = req.user.unitId;
     const now = new Date();
 
-    const [pricing, comandaCode] = await Promise.all([
+    const [pricing, nextClient] = await Promise.all([
       resolveAdmissionPricing(unitId, now),
-      generateUniqueComandaCode()
+      resolveNextClientCode(unitId, now)
     ]);
 
     return res.json({
-      comandaCode,
+      comandaCode: nextClient.code,
       entryPrice: pricing.entryPrice,
       baseEntryPrice: pricing.baseEntryPrice,
       priceRuleLabel: pricing.priceRuleLabel,
@@ -226,7 +260,6 @@ export const createCheckin = async (req, res) => {
   const actorId = req.user.id;
   const {
     guestName,
-    comandaCode,
     nfcHash,
     lockerId,
     lockerTierId,
@@ -245,10 +278,10 @@ export const createCheckin = async (req, res) => {
     return res.status(400).json({ error: 'Selecione um armário ou tamanho de armário obrigatório.' });
   }
 
-  try {
+  const executeTransaction = () => {
     const now = new Date();
 
-    const outcome = await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
       const activeShift = shiftId
         ? await tx.shift.findFirst({ where: { id: shiftId, unitId, status: 'OPEN' } })
         : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
@@ -461,24 +494,12 @@ export const createCheckin = async (req, res) => {
         checkInType = appliedVoucher.benefitType === 'vip' ? 'VIP' : 'COUPON';
       }
 
-      let finalComandaCode = String(comandaCode || '').trim().toUpperCase().slice(0, 8);
-      if (finalComandaCode) {
-        const duplicateCode = await tx.checkIn.findUnique({
-          where: { comandaCode: finalComandaCode },
-          select: { id: true }
-        });
-        if (duplicateCode) {
-          finalComandaCode = await generateUniqueComandaCode(tx);
-        }
-      } else {
-        finalComandaCode = await generateUniqueComandaCode(tx);
-      }
+      const { code: clientCode, monthSequence } = await resolveNextClientCode(unitId, now, tx);
 
-      const { dcode, monthSequence } = await generateUniquePlayerIdentity(tx);
       const player = await tx.player.create({
         data: {
           nickname: cleanGuestName,
-          dcode,
+          dcode: clientCode,
           monthSequence,
           isBlocked: false
         }
@@ -488,7 +509,7 @@ export const createCheckin = async (req, res) => {
 
       const checkIn = await tx.checkIn.create({
         data: {
-          comandaCode: finalComandaCode,
+          comandaCode: clientCode,
           playerId: player.id,
           wristbandId: wristband?.id || null,
           lockerId: locker.id,
@@ -655,6 +676,21 @@ export const createCheckin = async (req, res) => {
         }
       };
     });
+  };
+
+  try {
+    let outcome;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        outcome = await executeTransaction();
+        break;
+      } catch (err) {
+        if (isClientCodeCollision(err) && attempt < 2) {
+          continue;
+        }
+        throw err;
+      }
+    }
 
     const io = req.app.get('io');
     if (io) {
