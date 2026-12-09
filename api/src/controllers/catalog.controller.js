@@ -1,19 +1,5 @@
 import prisma from '../config/db.js';
-
-const MAX_IMAGE_BASE64_LEN = 7 * 1024 * 1024;
-
-function sanitizeImageBase64(raw) {
-  if (!raw) return null;
-  const value = String(raw).trim();
-  if (!value) return null;
-  if (!value.startsWith('data:image/')) {
-    throw { status: 400, message: 'Formato de imagem inválido. Envie apenas arquivos de imagem.' };
-  }
-  if (value.length > MAX_IMAGE_BASE64_LEN) {
-    throw { status: 413, message: 'A imagem excede o tamanho máximo permitido.' };
-  }
-  return value;
-}
+import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
 function parseMoney(raw, { required = false } = {}) {
   if (raw === null || raw === undefined || raw === '') {
@@ -84,6 +70,8 @@ export const getCatalog = async (req, res) => {
 };
 
 export const saveProduct = async (req, res) => {
+  let imageSync = null;
+
   try {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
@@ -96,12 +84,12 @@ export const saveProduct = async (req, res) => {
 
     const price = parseMoney(data.price, { required: true });
     const vipPrice = parseMoney(data.vipPrice, { required: false });
-    const imageBase64 = sanitizeImageBase64(data.imageBase64);
 
+    let existingProduct = null;
     if (data.id) {
-      const existingProduct = await prisma.product.findFirst({
+      existingProduct = await prisma.product.findFirst({
         where: { id: String(data.id), unitId },
-        select: { id: true }
+        select: { id: true, imageBase64: true }
       });
       if (!existingProduct) {
         return res.status(404).json({ error: 'Produto não encontrado nesta unidade.' });
@@ -163,6 +151,13 @@ export const saveProduct = async (req, res) => {
       calculatedCostPrice = Number(totalCost.toFixed(2));
     }
 
+    imageSync = await syncImageField({
+      incoming: data.imageBase64,
+      existing: existingProduct?.imageBase64 || null,
+      unitId,
+      folder: 'catalog'
+    });
+
     const isAdditionalOrService = cleanGroup === 'Adicionais' || cleanGroup === 'Serviços';
     const allowedStations = ['NONE', 'SOFT', 'PREP'];
     const fulfillmentStation = isAdditionalOrService
@@ -183,7 +178,7 @@ export const saveProduct = async (req, res) => {
       costPrice: calculatedCostPrice,
       allergyAlert: data.allergyAlert ? String(data.allergyAlert).trim().slice(0, 300) : null,
       categoryId: categoryRecord?.id || null,
-      imageBase64,
+      imageBase64: imageSync.value,
       kind: isAdditionalOrService ? 'ADDITIONAL' : 'MENU',
       fulfillmentStation,
       preparationMethod
@@ -248,11 +243,16 @@ export const saveProduct = async (req, res) => {
       });
     });
 
+    await deleteMediaKey(imageSync.oldKeyToDelete);
+
     const io = req.app.get('io');
     if (io) io.emit('catalog_updated', { unitId });
 
     return res.status(200).json({ success: true, product });
   } catch (error) {
+    if (imageSync?.uploadedKey) {
+      await deleteMediaKey(imageSync.uploadedKey);
+    }
     if (error.status) {
       return res.status(error.status).json({ error: error.message });
     }

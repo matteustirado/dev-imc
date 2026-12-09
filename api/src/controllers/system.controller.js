@@ -1,5 +1,6 @@
 import prisma from '../config/db.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 import {
   parseTimeToMinutes,
   formatMinutesToTime,
@@ -124,10 +125,12 @@ export const getSystemSettings = async (req, res) => {
 };
 
 export const updateSystemSettings = async (req, res) => {
+  let logoSync = null;
+
   try {
     const unitId = req.user.unitId;
     const actor = req.user;
-    const data = req.body;
+    const data = req.body || {};
 
     const [previousSettings, previousRules] = await Promise.all([
       prisma.unitSettings.findUnique({ where: { unitId } }),
@@ -135,6 +138,15 @@ export const updateSystemSettings = async (req, res) => {
     ]);
 
     const prevSnapshot = formatRulesSnapshot(previousSettings, previousRules);
+
+    if (data.companyLogoBase64 !== undefined) {
+      logoSync = await syncImageField({
+        incoming: data.companyLogoBase64,
+        existing: previousSettings?.companyLogoBase64 || null,
+        unitId,
+        folder: 'branding'
+      });
+    }
 
     const newBasePrice = parseDecimalInput(data.basePrice, 0);
     const immediateDiscountVal =
@@ -147,7 +159,7 @@ export const updateSystemSettings = async (req, res) => {
       cnpj: data.cnpj,
       address: data.address,
       contactPhone: data.contactPhone,
-      companyLogoBase64: data.companyLogoBase64,
+      companyLogoBase64: logoSync ? logoSync.value : (previousSettings?.companyLogoBase64 || null),
       basePrice: newBasePrice,
       immediateDiscountActive: Boolean(data.immediateDiscountActive),
       immediateDiscountValue: immediateDiscountVal,
@@ -238,6 +250,10 @@ export const updateSystemSettings = async (req, res) => {
       }
     });
 
+    if (logoSync?.oldKeyToDelete) {
+      await deleteMediaKey(logoSync.oldKeyToDelete);
+    }
+
     const nextSnapshot = formatRulesSnapshot(settingsPayload, rulesToCreate);
     const pricingChanged = prevSnapshot !== nextSnapshot;
 
@@ -269,6 +285,12 @@ export const updateSystemSettings = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
+    if (logoSync?.uploadedKey) {
+      await deleteMediaKey(logoSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao salvar configurações:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar configurações.' });
   }

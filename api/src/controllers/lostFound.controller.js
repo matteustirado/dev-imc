@@ -1,4 +1,9 @@
 import prisma from '../config/db.js';
+import {
+  syncImageField,
+  extractMediaKey,
+  deleteMediaKey
+} from '../services/storage.service.js';
 
 function formatDateOnly(dateValue) {
   if (!dateValue) return '';
@@ -61,10 +66,12 @@ export const getLostFoundItems = async (req, res) => {
 };
 
 export const saveLostFoundItem = async (req, res) => {
+  let imageSync = null;
+
   try {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
-    const data = req.body;
+    const data = req.body || {};
 
     const isDoc = data.type === 'document' || data.type === 'DOCUMENT';
     const itemType = isDoc ? 'DOCUMENT' : 'OBJECT';
@@ -79,6 +86,24 @@ export const saveLostFoundItem = async (req, res) => {
       }
     }
 
+    let existing = null;
+    if (data.id) {
+      existing = await prisma.lostFoundItem.findFirst({
+        where: { id: data.id, unitId }
+      });
+
+      if (!existing) {
+        return res.status(404).json({ error: 'Registro não encontrado nesta unidade.' });
+      }
+    }
+
+    imageSync = await syncImageField({
+      incoming: data.imageBase64,
+      existing: existing?.imageBase64 || null,
+      unitId,
+      folder: 'lost-found'
+    });
+
     const payload = {
       unitId,
       type: itemType,
@@ -89,22 +114,14 @@ export const saveLostFoundItem = async (req, res) => {
       objectColor: !isDoc ? String(data.objColor).trim() : null,
       foundOn: parseDateOnly(data.dateFound),
       foundBy: String(data.foundBy || '').trim() || null,
-      imageBase64: data.imageBase64 || null
+      imageBase64: imageSync.value
     };
 
     let saved;
 
-    if (data.id) {
-      const existing = await prisma.lostFoundItem.findFirst({
-        where: { id: data.id, unitId }
-      });
-
-      if (!existing) {
-        return res.status(404).json({ error: 'Registro não encontrado nesta unidade.' });
-      }
-
+    if (existing) {
       saved = await prisma.lostFoundItem.update({
-        where: { id: data.id },
+        where: { id: existing.id },
         data: payload,
         include: {
           registeredBy: { select: { id: true, name: true } }
@@ -145,14 +162,22 @@ export const saveLostFoundItem = async (req, res) => {
       });
     }
 
+    await deleteMediaKey(imageSync.oldKeyToDelete);
+
     const io = req.app.get('io');
     if (io) io.emit('lost_found_updated', { unitId });
 
-    return res.status(data.id ? 200 : 201).json({
+    return res.status(existing ? 200 : 201).json({
       success: true,
       item: formatLostFoundItem(saved)
     });
   } catch (error) {
+    if (imageSync?.uploadedKey) {
+      await deleteMediaKey(imageSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao salvar item em achados e perdidos:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar item.' });
   }
@@ -226,7 +251,10 @@ export const deleteLostFoundItem = async (req, res) => {
       return res.status(404).json({ error: 'Item não encontrado nesta unidade.' });
     }
 
+    const imageKeyToDelete = extractMediaKey(existing.imageBase64, unitId);
+
     await prisma.lostFoundItem.delete({ where: { id } });
+    await deleteMediaKey(imageKeyToDelete);
 
     await prisma.auditEvent.create({
       data: {

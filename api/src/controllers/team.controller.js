@@ -1,5 +1,10 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
+import {
+  syncImageField,
+  extractMediaKey,
+  deleteMediaKey
+} from '../services/storage.service.js';
 
 const ROLE_LEVEL = {
   NONE: 0,
@@ -162,6 +167,8 @@ export const getTeam = async (req, res) => {
 };
 
 export const saveFixedMember = async (req, res) => {
+  let avatarSync = null;
+
   try {
     const unitId = req.user.unitId;
     const actor = req.user;
@@ -228,6 +235,13 @@ export const saveFixedMember = async (req, res) => {
         hashedPassword = await hashPassword(String(data.password).trim());
       }
 
+      avatarSync = await syncImageField({
+        incoming: data.avatarBase64,
+        existing: existing.staffProfile?.avatarBase64 || null,
+        unitId,
+        folder: 'team'
+      });
+
       const updated = await prisma.$transaction(async (tx) => {
         const userRecord = await tx.user.update({
           where: { id: existing.id },
@@ -253,7 +267,7 @@ export const saveFixedMember = async (req, res) => {
             sector,
             position: position || null,
             schedule,
-            avatarBase64: data.avatarBase64 || null
+            avatarBase64: avatarSync.value
           },
           create: {
             userId: existing.id,
@@ -266,7 +280,7 @@ export const saveFixedMember = async (req, res) => {
             sector,
             position: position || null,
             schedule,
-            avatarBase64: data.avatarBase64 || null
+            avatarBase64: avatarSync.value
           }
         });
 
@@ -286,6 +300,8 @@ export const saveFixedMember = async (req, res) => {
           include: { staffProfile: true }
         });
       });
+
+      await deleteMediaKey(avatarSync.oldKeyToDelete);
 
       const io = req.app.get('io');
       if (io) {
@@ -319,6 +335,13 @@ export const saveFixedMember = async (req, res) => {
     const cleanEmail = String(data.email || '').trim().toLowerCase() || null;
     const cleanBadgeKey = String(data.nfcHash || '').trim().toUpperCase() || null;
 
+    avatarSync = await syncImageField({
+      incoming: data.avatarBase64,
+      existing: null,
+      unitId,
+      folder: 'team'
+    });
+
     const created = await prisma.$transaction(async (tx) => {
       const userRecord = await tx.user.create({
         data: {
@@ -341,7 +364,7 @@ export const saveFixedMember = async (req, res) => {
               sector,
               position: position || null,
               schedule,
-              avatarBase64: data.avatarBase64 || null
+              avatarBase64: avatarSync.value
             }
           }
         },
@@ -367,6 +390,12 @@ export const saveFixedMember = async (req, res) => {
 
     return res.status(201).json({ success: true, member: formatFixedMember(created) });
   } catch (error) {
+    if (avatarSync?.uploadedKey) {
+      await deleteMediaKey(avatarSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     if (error.code === 'P2002') {
       const target = String(error.meta?.target || '');
       if (target.includes('username')) {
@@ -449,6 +478,7 @@ export const deleteFixedMember = async (req, res) => {
     const existing = await prisma.user.findFirst({
       where: { id, unitId },
       include: {
+        staffProfile: { select: { avatarBase64: true } },
         _count: {
           select: {
             openedShifts: true,
@@ -496,10 +526,14 @@ export const deleteFixedMember = async (req, res) => {
       });
     }
 
+    const avatarKeyToDelete = extractMediaKey(existing.staffProfile?.avatarBase64, unitId);
+
     await prisma.$transaction(async (tx) => {
       await tx.staffProfile.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });
+
+    await deleteMediaKey(avatarKeyToDelete);
 
     const io = req.app.get('io');
     if (io) {
@@ -517,6 +551,8 @@ export const deleteFixedMember = async (req, res) => {
 };
 
 export const saveFreelaMember = async (req, res) => {
+  let avatarSync = null;
+
   try {
     const unitId = req.user.unitId;
     const data = req.body;
@@ -535,6 +571,21 @@ export const saveFreelaMember = async (req, res) => {
       return res.status(400).json({ error: 'Informe o horário combinado para o freelancer.' });
     }
 
+    let existing = null;
+    if (data.id) {
+      existing = await prisma.freelanceBooking.findFirst({ where: { id: data.id, unitId } });
+      if (!existing) {
+        return res.status(404).json({ error: 'Agendamento de freelancer não encontrado.' });
+      }
+    }
+
+    avatarSync = await syncImageField({
+      incoming: data.avatarBase64,
+      existing: existing?.avatarBase64 || null,
+      unitId,
+      folder: 'team'
+    });
+
     const payload = {
       unitId,
       name: cleanName,
@@ -543,30 +594,31 @@ export const saveFreelaMember = async (req, res) => {
       workDate,
       schedule,
       dailyRate: Number(parsedRate.toFixed(2)),
-      avatarBase64: data.avatarBase64 || null
+      avatarBase64: avatarSync.value
     };
 
-    let record;
-    if (data.id) {
-      const existing = await prisma.freelanceBooking.findFirst({ where: { id: data.id, unitId } });
-      if (!existing) {
-        return res.status(404).json({ error: 'Agendamento de freelancer não encontrado.' });
-      }
-      record = await prisma.freelanceBooking.update({
-        where: { id: data.id },
-        data: payload
-      });
-    } else {
-      record = await prisma.freelanceBooking.create({
-        data: { ...payload, isActive: true }
-      });
-    }
+    const record = existing
+      ? await prisma.freelanceBooking.update({
+          where: { id: existing.id },
+          data: payload
+        })
+      : await prisma.freelanceBooking.create({
+          data: { ...payload, isActive: true }
+        });
+
+    await deleteMediaKey(avatarSync.oldKeyToDelete);
 
     const io = req.app.get('io');
     if (io) io.emit('team_updated', { unitId });
 
     return res.status(200).json({ success: true, member: formatFreelaMember(record) });
   } catch (error) {
+    if (avatarSync?.uploadedKey) {
+      await deleteMediaKey(avatarSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao salvar freelancer:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar freelancer.' });
   }
@@ -607,7 +659,10 @@ export const deleteFreelaMember = async (req, res) => {
       return res.status(404).json({ error: 'Agendamento não encontrado.' });
     }
 
+    const avatarKeyToDelete = extractMediaKey(existing.avatarBase64, unitId);
+
     await prisma.freelanceBooking.delete({ where: { id } });
+    await deleteMediaKey(avatarKeyToDelete);
 
     const io = req.app.get('io');
     if (io) io.emit('team_updated', { unitId });

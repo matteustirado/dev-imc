@@ -1,4 +1,9 @@
 import prisma from '../config/db.js';
+import {
+  syncImageField,
+  extractMediaKey,
+  deleteMediaKey
+} from '../services/storage.service.js';
 
 async function loadBcrypt() {
   try {
@@ -69,6 +74,8 @@ export const getMyProfile = async (req, res) => {
 };
 
 export const updateMyProfile = async (req, res) => {
+  let avatarSync = null;
+
   try {
     const userId = req.user.id;
     const unitId = req.user.unitId;
@@ -78,7 +85,20 @@ export const updateMyProfile = async (req, res) => {
     const cleanWhatsapp = String(whatsapp || '').trim() || null;
     const cleanEmergencyName = String(emergencyName || '').trim() || null;
     const cleanEmergencyPhone = String(emergencyPhone || '').trim() || null;
-    const safeAvatar = avatarBase64 === undefined ? undefined : (avatarBase64 || null);
+
+    if (avatarBase64 !== undefined) {
+      const existingProfile = await prisma.staffProfile.findUnique({
+        where: { userId },
+        select: { avatarBase64: true }
+      });
+
+      avatarSync = await syncImageField({
+        incoming: avatarBase64,
+        existing: existingProfile?.avatarBase64 || null,
+        unitId,
+        folder: 'team'
+      });
+    }
 
     await prisma.$transaction(async (tx) => {
       await tx.staffProfile.upsert({
@@ -89,14 +109,14 @@ export const updateMyProfile = async (req, res) => {
           whatsapp: cleanWhatsapp,
           emergencyName: cleanEmergencyName,
           emergencyPhone: cleanEmergencyPhone,
-          avatarBase64: safeAvatar ?? null
+          avatarBase64: avatarSync ? avatarSync.value : null
         },
         update: {
           nickname: cleanNickname,
           whatsapp: cleanWhatsapp,
           emergencyName: cleanEmergencyName,
           emergencyPhone: cleanEmergencyPhone,
-          ...(safeAvatar !== undefined ? { avatarBase64: safeAvatar } : {})
+          ...(avatarSync ? { avatarBase64: avatarSync.value } : {})
         }
       });
 
@@ -111,6 +131,10 @@ export const updateMyProfile = async (req, res) => {
         }
       });
     });
+
+    if (avatarSync?.oldKeyToDelete) {
+      await deleteMediaKey(avatarSync.oldKeyToDelete);
+    }
 
     const updated = await prisma.user.findUnique({
       where: { id: userId },
@@ -131,15 +155,29 @@ export const updateMyProfile = async (req, res) => {
       ...formatProfileResponse(updated)
     });
   } catch (error) {
+    if (avatarSync?.uploadedKey) {
+      await deleteMediaKey(avatarSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao atualizar perfil pessoal:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar dados do perfil.' });
   }
 };
 
 export const updateMyPreferences = async (req, res) => {
+  let daySync = null;
+  let nightSync = null;
+
   try {
     const userId = req.user.id;
+    const unitId = req.user.unitId;
     const { preferredTheme, dayWallpaper, nightWallpaper, soundNotifications } = req.body || {};
+
+    const existingPref = await prisma.userPreference.findUnique({
+      where: { userId }
+    });
 
     const updateData = {};
 
@@ -147,10 +185,22 @@ export const updateMyPreferences = async (req, res) => {
       updateData.preferredTheme = preferredTheme === 'day' ? 'day' : 'night';
     }
     if (dayWallpaper !== undefined) {
-      updateData.dayWallpaper = dayWallpaper ? String(dayWallpaper).trim() : null;
+      daySync = await syncImageField({
+        incoming: dayWallpaper,
+        existing: existingPref?.dayWallpaper || null,
+        unitId,
+        folder: 'wallpapers'
+      });
+      updateData.dayWallpaper = daySync.value;
     }
     if (nightWallpaper !== undefined) {
-      updateData.nightWallpaper = nightWallpaper ? String(nightWallpaper).trim() : null;
+      nightSync = await syncImageField({
+        incoming: nightWallpaper,
+        existing: existingPref?.nightWallpaper || null,
+        unitId,
+        folder: 'wallpapers'
+      });
+      updateData.nightWallpaper = nightSync.value;
     }
     if (soundNotifications !== undefined) {
       updateData.soundNotifications = Boolean(soundNotifications);
@@ -168,6 +218,20 @@ export const updateMyPreferences = async (req, res) => {
       update: updateData
     });
 
+    const finalDayValue = daySync ? daySync.value : existingPref?.dayWallpaper;
+    const finalNightValue = nightSync ? nightSync.value : existingPref?.nightWallpaper;
+    const activeKeys = new Set(
+      [extractMediaKey(finalDayValue, unitId), extractMediaKey(finalNightValue, unitId)].filter(Boolean)
+    );
+
+    const keysToDelete = new Set(
+      [daySync?.oldKeyToDelete, nightSync?.oldKeyToDelete].filter((k) => k && !activeKeys.has(k))
+    );
+
+    for (const oldKey of keysToDelete) {
+      await deleteMediaKey(oldKey);
+    }
+
     const updated = await prisma.user.findUnique({
       where: { id: userId },
       include: {
@@ -182,6 +246,11 @@ export const updateMyPreferences = async (req, res) => {
       ...formatProfileResponse(updated)
     });
   } catch (error) {
+    if (daySync?.uploadedKey) await deleteMediaKey(daySync.uploadedKey);
+    if (nightSync?.uploadedKey) await deleteMediaKey(nightSync.uploadedKey);
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao salvar preferências:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar preferências.' });
   }

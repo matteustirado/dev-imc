@@ -1,5 +1,6 @@
 import prisma from '../config/db.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
 const VALID_SUBJECTS = ['erro', 'ferramenta', 'acesso', 'presencial', 'outros'];
 
@@ -61,10 +62,12 @@ export const getTickets = async (req, res) => {
 };
 
 export const createTicket = async (req, res) => {
+  let imageSync = null;
+
   try {
     const unitId = req.user.unitId;
     const authorId = req.user.id;
-    const { subject = 'erro', title, description, imageBase64 = null } = req.body;
+    const { subject = 'erro', title, description, imageBase64 = null } = req.body || {};
 
     const cleanTitle = String(title || '').trim();
     const cleanDescription = String(description || '').trim();
@@ -74,6 +77,13 @@ export const createTicket = async (req, res) => {
       return res.status(400).json({ error: 'Título e descrição são obrigatórios.' });
     }
 
+    imageSync = await syncImageField({
+      incoming: imageBase64,
+      existing: null,
+      unitId,
+      folder: 'support'
+    });
+
     const created = await prisma.supportTicket.create({
       data: {
         unitId,
@@ -81,7 +91,7 @@ export const createTicket = async (req, res) => {
         subject: safeSubject,
         title: cleanTitle,
         description: cleanDescription,
-        imageBase64: imageBase64 || null,
+        imageBase64: imageSync.value,
         status: 'PENDING'
       },
       include: {
@@ -131,6 +141,12 @@ export const createTicket = async (req, res) => {
       ticket: formatTicket(created)
     });
   } catch (error) {
+    if (imageSync?.uploadedKey) {
+      await deleteMediaKey(imageSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao criar chamado:', error);
     return res.status(500).json({ error: 'Erro interno ao abrir chamado.' });
   }

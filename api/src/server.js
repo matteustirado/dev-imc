@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 
 import { initializeSocketServer } from './sockets/socketManager.js';
 import { noStoreCache } from './middlewares/authMiddleware.js';
+import mediaRoutes from './routes/media.routes.js';
 import authRoutes from './routes/authRoutes.js';
 import checkinRoutes from './routes/checkin.routes.js';
 import shiftRoutes from './routes/shift.routes.js';
@@ -65,6 +66,8 @@ app.use(
 );
 app.use(cors(corsOptions));
 app.use(cookieParser());
+
+app.use('/api/media', mediaRoutes);
 app.use('/api', noStoreCache);
 
 const defaultJson = express.json({ limit: '512kb' });

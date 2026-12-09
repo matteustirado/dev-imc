@@ -1,8 +1,6 @@
 import prisma from '../config/db.js';
+import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
-// ==========================================
-// FORNECEDORES (Supplier)
-// ==========================================
 export const getSuppliers = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -22,10 +20,15 @@ export const createSupplier = async (req, res) => {
     const unitId = req.user.unitId;
     const { name, taxId } = req.body;
 
-    if (!name) return res.status(400).json({ error: 'O nome do fornecedor é obrigatório.' });
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return res.status(400).json({ error: 'O nome do fornecedor é obrigatório.' });
 
     const supplier = await prisma.supplier.create({
-      data: { unitId, name, taxId }
+      data: {
+        unitId,
+        name: cleanName,
+        taxId: taxId ? String(taxId).trim() : null
+      }
     });
     return res.status(201).json(supplier);
   } catch (error) {
@@ -34,15 +37,12 @@ export const createSupplier = async (req, res) => {
   }
 };
 
-// ==========================================
-// INVENTÁRIO (InventoryItem)
-// ==========================================
 export const getInventoryItems = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const items = await prisma.inventoryItem.findMany({
       where: { unitId, isActive: true },
-      include: { supplier: true }, // Traz os dados do fornecedor atrelado
+      include: { supplier: true },
       orderBy: { name: 'asc' }
     });
     return res.json(items);
@@ -53,29 +53,53 @@ export const getInventoryItems = async (req, res) => {
 };
 
 export const saveInventoryItem = async (req, res) => {
+  let imageSync = null;
+
   try {
     const unitId = req.user.unitId;
-    const data = req.body;
+    const data = req.body || {};
 
-    // Se fornecedor foi digitado mas não tiver ID, ou se a string veio do frontend
-    // Vamos buscar ou criar o fornecedor silenciosamente para garantir a amarração relacional.
-    let supplierId = null;
-    if (data.supplier && data.supplier.trim() !== '') {
-      let existingSupplier = await prisma.supplier.findFirst({
-        where: { unitId, name: data.supplier.trim() }
+    const cleanName = String(data.name || '').trim();
+    if (!cleanName) {
+      return res.status(400).json({ error: 'O nome do item de estoque é obrigatório.' });
+    }
+
+    let existingItem = null;
+    if (data.id) {
+      existingItem = await prisma.inventoryItem.findFirst({
+        where: { id: String(data.id), unitId },
+        select: { id: true, imageBase64: true }
       });
-      
+      if (!existingItem) {
+        return res.status(404).json({ error: 'Item de estoque não encontrado nesta unidade.' });
+      }
+    }
+
+    let supplierId = null;
+    if (data.supplier && String(data.supplier).trim() !== '') {
+      const cleanSupplier = String(data.supplier).trim();
+      let existingSupplier = await prisma.supplier.findFirst({
+        where: { unitId, name: cleanSupplier }
+      });
+
       if (!existingSupplier) {
         existingSupplier = await prisma.supplier.create({
-          data: { unitId, name: data.supplier.trim() }
+          data: { unitId, name: cleanSupplier }
         });
       }
       supplierId = existingSupplier.id;
     }
 
+    imageSync = await syncImageField({
+      incoming: data.imageBase64,
+      existing: existingItem?.imageBase64 || null,
+      unitId,
+      folder: 'stock'
+    });
+
     const payload = {
       unitId,
-      name: data.name,
+      name: cleanName,
       category: data.category,
       measureUnit: data.unit,
       packName: data.packName,
@@ -83,16 +107,15 @@ export const saveInventoryItem = async (req, res) => {
       currentStock: parseFloat(data.currentStock) || 0,
       minStock: parseFloat(data.minStock) || 0,
       averageCost: parseFloat(data.avgCost) || 0,
-      barcode: data.barcode || null,
-      imageBase64: data.imageBase64 || null,
-      supplierId: supplierId
+      barcode: data.barcode ? String(data.barcode).trim() : null,
+      imageBase64: imageSync.value,
+      supplierId
     };
 
     let item;
-    // Se o frontend mandar ID, é uma edição. Se não, é criação.
-    if (data.id) {
+    if (existingItem) {
       item = await prisma.inventoryItem.update({
-        where: { id: data.id },
+        where: { id: existingItem.id },
         data: payload
       });
     } else {
@@ -100,7 +123,6 @@ export const saveInventoryItem = async (req, res) => {
         data: payload
       });
 
-      // Registro de Movimento Inicial de Estoque caso comece maior que zero
       if (payload.currentStock > 0) {
         await prisma.stockMovement.create({
           data: {
@@ -115,8 +137,19 @@ export const saveInventoryItem = async (req, res) => {
       }
     }
 
+    await deleteMediaKey(imageSync.oldKeyToDelete);
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
     return res.status(200).json({ success: true, item });
   } catch (error) {
+    if (imageSync?.uploadedKey) {
+      await deleteMediaKey(imageSync.uploadedKey);
+    }
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao salvar item no estoque:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar item no estoque.' });
   }
@@ -124,13 +157,25 @@ export const saveInventoryItem = async (req, res) => {
 
 export const deactivateInventoryItem = async (req, res) => {
   try {
+    const unitId = req.user.unitId;
     const { id } = req.params;
-    
-    // Soft delete para não quebrar notas fiscais e relatórios passados
-    await prisma.inventoryItem.update({
-      where: { id },
+
+    const existing = await prisma.inventoryItem.findFirst({
+      where: { id, unitId, isActive: true },
+      select: { id: true }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Item de estoque não encontrado nesta unidade.' });
+    }
+
+    await prisma.inventoryItem.updateMany({
+      where: { id, unitId },
       data: { isActive: false }
     });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
 
     return res.json({ success: true });
   } catch (error) {
@@ -139,35 +184,38 @@ export const deactivateInventoryItem = async (req, res) => {
   }
 };
 
-// ==========================================
-// CONTAGEM E AJUSTE FÍSICO (Balanço cego)
-// ==========================================
 export const adjustStockCounts = async (req, res) => {
   try {
+    const unitId = req.user.unitId;
     const actorId = req.user.id;
-    const { counts } = req.body; // Vem no formato { 'uuid-do-item': { packs: 2, units: 1 }, ... }
+    const { counts } = req.body || {};
 
-    // Transação para não corromper balanços pela metade
+    if (!counts || typeof counts !== 'object') {
+      return res.status(400).json({ error: 'Informe os dados de contagem.' });
+    }
+
     await prisma.$transaction(async (tx) => {
       for (const [itemId, countData] of Object.entries(counts)) {
-        const item = await tx.inventoryItem.findUnique({ where: { id: itemId } });
+        const item = await tx.inventoryItem.findFirst({
+          where: { id: itemId, unitId, isActive: true }
+        });
         if (!item) continue;
 
-        const totalCounted = (parseFloat(countData.packs) * parseFloat(item.unitsPerPack)) + parseFloat(countData.units);
+        const packs = parseFloat(countData?.packs) || 0;
+        const units = parseFloat(countData?.units) || 0;
+        const totalCounted = (packs * parseFloat(item.unitsPerPack)) + units;
         const difference = totalCounted - parseFloat(item.currentStock);
 
         if (difference !== 0) {
-          // Atualiza saldo final
           await tx.inventoryItem.update({
-            where: { id: itemId },
+            where: { id: item.id },
             data: { currentStock: totalCounted }
           });
 
-          // Gera rastro de auditoria
           await tx.stockMovement.create({
             data: {
-              inventoryItemId: itemId,
-              actorId: actorId,
+              inventoryItemId: item.id,
+              actorId,
               kind: difference > 0 ? 'RECEIPT' : 'LOSS',
               quantity: Math.abs(difference),
               reason: 'Ajuste de Balanço / Contagem Física'
@@ -176,6 +224,9 @@ export const adjustStockCounts = async (req, res) => {
         }
       }
     });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
 
     return res.json({ success: true });
   } catch (error) {
