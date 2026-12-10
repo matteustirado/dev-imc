@@ -124,7 +124,7 @@ export function ReturnCommand({ retorno }) {
             <div className="flex justify-between items-center text-success shrink-0">
               <div className="flex flex-col">
                 <span className="font-bold">Isenção de Entrada</span>
-                <span className="text-[10px] opacity-70">Benefício de Retorno ({state.returnTimeLimit}h)</span>
+                <span className="text-[10px] opacity-70">Benefício de Retorno ({state.returnTimeLabel})</span>
               </div>
               <span className="tabular font-bold">R$ 0,00</span>
             </div>

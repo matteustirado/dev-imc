@@ -7,13 +7,11 @@ export function CloseConfirmation({ closeLogic }) {
   if (!state.showCloseConfirm && !state.confirmationData) return null;
 
   if (state.confirmationData) {
+    const secondsLeft = Math.max(1, Math.ceil(state.remainingMs / 1000));
+
     return (
       <div className="fixed inset-0 z-60 bg-black/60 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-200 p-6">
-        <div
-          onMouseEnter={() => actions.setIsCardHovered(true)}
-          onMouseLeave={() => actions.setIsCardHovered(false)}
-          className="surface-solid border border-solid-border-strong p-8 rounded-4xl flex flex-col gap-4 shadow-2xl w-full max-w-sm text-center animate-in zoom-in-95 duration-200"
-        >
+        <div className="surface-solid border border-solid-border-strong p-8 rounded-4xl flex flex-col gap-4 shadow-2xl w-full max-w-sm text-center animate-in zoom-in-95 duration-200">
           <div className="w-16 h-16 rounded-full bg-success/20 text-success flex items-center justify-center mx-auto mb-2">
             <Check size={32} strokeWidth={3} />
           </div>
@@ -27,14 +25,24 @@ export function CloseConfirmation({ closeLogic }) {
             <button
               type="button"
               onClick={actions.finishAndReloadShift}
-              className="btn-primary w-full h-12! rounded-2xl! text-sm! font-bold cursor-pointer flex items-center justify-center gap-2"
+              disabled={state.isLoggingOut}
+              className="btn-primary w-full h-12! rounded-2xl! text-sm! font-bold cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              <LogOut size={16} /> Sair Agora ({Math.max(1, Math.ceil(state.remainingMs / 1000))}s)
+              {state.isLoggingOut ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Saindo...
+                </>
+              ) : (
+                <>
+                  <LogOut size={16} /> Sair Agora ({secondsLeft}s)
+                </>
+              )}
             </button>
             <button
               type="button"
               onClick={actions.reprintCloseReceipt}
-              className="btn-secondary w-full h-11 rounded-2xl text-xs font-bold cursor-pointer flex items-center justify-center gap-2 border border-solid-border-strong"
+              disabled={state.isLoggingOut}
+              className="btn-secondary w-full h-11 rounded-2xl text-xs font-bold cursor-pointer flex items-center justify-center gap-2 border border-solid-border-strong disabled:opacity-50"
             >
               <Printer size={15} /> Reimprimir Fechamento
             </button>

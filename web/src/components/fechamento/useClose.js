@@ -37,6 +37,7 @@ export function useClose(unitId, onShiftClosed) {
   const queryClient = useQueryClient();
   const { state: systemState } = useSystem();
   const isLoggingOutRef = useRef(false);
+  const closeDeadlineRef = useRef(0);
 
   const { data: closeData, isLoading } = useQuery({
     queryKey: ['close-shift-data', unitId],
@@ -53,7 +54,7 @@ export function useClose(unitId, onShiftClosed) {
 
   const [confirmationData, setConfirmationData] = useState(null);
   const [remainingMs, setRemainingMs] = useState(0);
-  const [isCardHovered, setIsCardHovered] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
   const canvasScrollDrag = useDragScroll('y');
@@ -62,7 +63,7 @@ export function useClose(unitId, onShiftClosed) {
   const shift = closeData?.shift || null;
   const company = closeData?.company || null;
   const openCheckInsCount = closeData?.openCheckInsCount || 0;
-  const movements = closeData?.movements || [];
+  const movements = useMemo(() => closeData?.movements || [], [closeData?.movements]);
 
   const sangrias = useMemo(() => {
     return movements
@@ -94,33 +95,52 @@ export function useClose(unitId, onShiftClosed) {
   const finishAndReloadShift = useCallback(async () => {
     if (isLoggingOutRef.current) return;
     isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+
     try {
       sessionStorage.removeItem(CLOSING_SHIFT_FLAG);
     } catch {
       // ignora se indisponível
     }
-    setConfirmationData(null);
-    setRemainingMs(0);
-    setIsCardHovered(false);
-    queryClient.clear();
-    if (typeof logout === 'function') {
-      await logout();
-    } else if (onShiftClosed) {
-      onShiftClosed();
+
+    try {
+      if (typeof logout === 'function') {
+        await logout();
+      } else if (onShiftClosed) {
+        onShiftClosed();
+      }
+    } finally {
+      setConfirmationData(null);
+      setRemainingMs(0);
+      setIsLoggingOut(false);
+      isLoggingOutRef.current = false;
     }
-  }, [queryClient, logout, onShiftClosed]);
+  }, [logout, onShiftClosed]);
 
   useEffect(() => {
-    if (!confirmationData || isCardHovered) return;
-    const timer = setTimeout(() => {
-      if (remainingMs <= 100) {
+    return () => {
+      try {
+        sessionStorage.removeItem(CLOSING_SHIFT_FLAG);
+      } catch {
+        // ignora se indisponível
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!confirmationData || isLoggingOut) return;
+
+    const interval = setInterval(() => {
+      const left = Math.max(0, closeDeadlineRef.current - Date.now());
+      setRemainingMs(left);
+      if (left <= 0) {
+        clearInterval(interval);
         finishAndReloadShift();
-      } else {
-        setRemainingMs((prev) => prev - 100);
       }
     }, 100);
-    return () => clearTimeout(timer);
-  }, [confirmationData, isCardHovered, remainingMs, finishAndReloadShift]);
+
+    return () => clearInterval(interval);
+  }, [confirmationData, isLoggingOut, finishAndReloadShift]);
 
   const handleCountChange = (method, value) => {
     setApiError('');
@@ -192,9 +212,11 @@ export function useClose(unitId, onShiftClosed) {
   );
 
   const reprintCloseReceipt = useCallback(() => {
-    if (!confirmationData) return;
+    if (!confirmationData || isLoggingOut) return;
+    closeDeadlineRef.current = Date.now() + CONFIRMATION_DURATION_MS;
+    setRemainingMs(CONFIRMATION_DURATION_MS);
     printCloseReceipt(confirmationData, true);
-  }, [confirmationData, printCloseReceipt]);
+  }, [confirmationData, isLoggingOut, printCloseReceipt]);
 
   const addMovementMutation = useMutation({
     mutationFn: async (payload) => {
@@ -315,11 +337,13 @@ export function useClose(unitId, onShiftClosed) {
     },
     onSuccess: (snapshot) => {
       setApiError('');
-      printCloseReceipt(snapshot, false);
+      isLoggingOutRef.current = false;
+      setIsLoggingOut(false);
+      closeDeadlineRef.current = Date.now() + CONFIRMATION_DURATION_MS;
       setShowCloseConfirm(false);
-      setIsCardHovered(false);
       setRemainingMs(CONFIRMATION_DURATION_MS);
       setConfirmationData(snapshot);
+      printCloseReceipt(snapshot, false);
     },
     onError: (err) => {
       try {
@@ -373,7 +397,7 @@ export function useClose(unitId, onShiftClosed) {
       grandTotalReported,
       confirmationData,
       remainingMs,
-      isCardHovered,
+      isLoggingOut,
       showCloseConfirm,
       apiError
     },
@@ -390,7 +414,6 @@ export function useClose(unitId, onShiftClosed) {
       handleClose,
       setConfirmationData,
       setRemainingMs,
-      setIsCardHovered,
       setShowCloseConfirm,
       confirmClose,
       finishAndReloadShift

@@ -270,8 +270,12 @@ export const changeMyPassword = async (req, res) => {
       return res.status(400).json({ error: 'Preencha a senha atual, a nova senha e a confirmação.' });
     }
 
-    if (rawNew.length < 6) {
-      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    if (rawNew.length < 8) {
+      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 8 caracteres.' });
+    }
+
+    if (rawNew.length > 200) {
+      return res.status(400).json({ error: 'A nova senha excede o tamanho máximo permitido.' });
     }
 
     if (rawNew !== rawConfirm) {

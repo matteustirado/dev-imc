@@ -1,7 +1,12 @@
 import rateLimit from 'express-rate-limit';
 
 function getClientIp(req) {
-  return req.ip || req.socket?.remoteAddress || 'unknown';
+  const cfIp = req.headers?.['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) {
+    return cfIp.split(',')[0].trim();
+  }
+  const raw = req.ip || req.socket?.remoteAddress || 'unknown';
+  return String(raw).replace(/^::ffff:/, '');
 }
 
 export const loginAccountLimiter = rateLimit({

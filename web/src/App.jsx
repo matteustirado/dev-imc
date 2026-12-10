@@ -604,6 +604,16 @@ function AppContent() {
     (previewWallpapers ? previewWallpapers.night : profileData?.preferences?.nightWallpaper) ||
     DEFAULT_NIGHT_WALLPAPER;
 
+  const chatAriaLabel =
+    totalUnreadChat > 0
+      ? `Chat Interno (${totalUnreadChat} ${totalUnreadChat === 1 ? 'mensagem não lida' : 'mensagens não lidas'})`
+      : 'Chat Interno';
+
+  const notifAriaLabel =
+    totalUnreadNotif > 0
+      ? `Notificações (${totalUnreadNotif} ${totalUnreadNotif === 1 ? 'não lida' : 'não lidas'})`
+      : 'Notificações';
+
   return (
     <div className="w-full h-screen overflow-hidden relative" data-theme={theme}>
       <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929]">
@@ -624,9 +634,9 @@ function AppContent() {
           <div className="flex items-center gap-2 shrink-0">
             <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
               <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
-              <button type="button" role="switch" aria-checked={theme === 'night'} onClick={handleToggleTheme} className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'}`}>
+              <button type="button" role="switch" aria-checked={theme === 'night'} aria-label="Alternar tema Dia e Noite" onClick={handleToggleTheme} className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'}`}>
                 <div className={`w-5.5 h-5.5 bg-white rounded-full flex items-center justify-center text-black shadow-md transition-transform ${theme === 'night' ? 'translate-x-5.5' : 'translate-x-0'}`}>
-                  {theme === 'night' ? <Moon size={12} strokeWidth={2.5} /> : <Sun size={12} strokeWidth={2.5} />}
+                  {theme === 'night' ? <Moon size={12} strokeWidth={2.5} aria-hidden="true" /> : <Sun size={12} strokeWidth={2.5} aria-hidden="true" />}
                 </div>
               </button>
             </div>
@@ -635,8 +645,9 @@ function AppContent() {
               onClick={handleOpenSettings}
               className="relative z-30 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
               title="Configurações Pessoais"
+              aria-label="Configurações Pessoais"
             >
-              <Settings size={18} strokeWidth={2.2} />
+              <Settings size={18} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
 
@@ -649,7 +660,7 @@ function AppContent() {
               <div className="relative z-30 pointer-events-auto hidden md:block" ref={dropdownRef}>
                 <button type="button" onClick={() => setIsModeOpen(!isModeOpen)} className="surface-glass h-11 pl-5 pr-4 rounded-full flex items-center gap-2 font-bold text-sm transition-all cursor-pointer active:scale-95">
                   <span>{getModeLabel()}</span>
-                  <ChevronDown size={14} className={`transition-transform duration-200 ${isModeOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 ${isModeOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isModeOpen && (
@@ -687,10 +698,11 @@ function AppContent() {
               onClick={() => setIsNotifOpen((prev) => !prev)}
               className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
               title="Notificações"
+              aria-label={notifAriaLabel}
             >
-              <Bell size={18} strokeWidth={2.2} />
+              <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
               {totalUnreadNotif > 0 && (
-                <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+                <span aria-hidden="true" className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
               )}
             </button>
           </nav>
@@ -713,10 +725,14 @@ function AppContent() {
               onClick={handleOpenChat}
               className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
               title="Chat Interno"
+              aria-label={chatAriaLabel}
             >
-              <MessageCircle size={18} />
+              <MessageCircle size={18} aria-hidden="true" />
               {totalUnreadChat > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md">
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md"
+                >
                   {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
                 </span>
               )}
@@ -729,9 +745,10 @@ function AppContent() {
               onClick={handleOpenHistory}
               className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
               title="Clientes Presentes · Clique para ver histórico"
+              aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
             >
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
-              <span className="font-bold text-[15px] tabular">{liveClientsCount}</span>
+              <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+              <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
             </button>
           </div>
 
@@ -763,9 +780,10 @@ function AppContent() {
                 e.stopPropagation();
                 clearToast();
               }}
+              aria-label="Fechar aviso"
               className="w-6 h-6 rounded-full bg-solid-panel flex items-center justify-center text-ink-muted hover:text-ink shrink-0 cursor-pointer"
             >
-              <X size={12} />
+              <X size={12} aria-hidden="true" />
             </button>
           </div>
         )}
