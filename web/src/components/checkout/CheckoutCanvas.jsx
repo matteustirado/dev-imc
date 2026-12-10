@@ -9,12 +9,20 @@ import {
   Plus,
   PlusCircle,
   Check,
+  CheckCircle2,
   X,
   ChevronDown,
   Loader2,
   Smartphone
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
+
+function sanitizeNonNegativeDecimal(raw) {
+  const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  if (parts.length <= 1) return normalized;
+  return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+}
 
 export function CheckoutCanvas({ checkout }) {
   const { state, actions } = checkout;
@@ -46,9 +54,9 @@ export function CheckoutCanvas({ checkout }) {
   };
 
   const handleMixedSubmit = () => {
-    const val = parseFloat(mixedAmount.replace(',', '.'));
+    const val = parseFloat(sanitizeNonNegativeDecimal(mixedAmount));
     if (!Number.isNaN(val) && val > 0 && val <= state.remaining) {
-      addPaymentMethod(mixedMethod, val);
+      addPaymentMethod(mixedMethod, Number(val.toFixed(2)));
       setMixedAmount('');
       if (state.remaining - val <= 0) setShowMixed(false);
     }
@@ -101,24 +109,53 @@ export function CheckoutCanvas({ checkout }) {
       <div className="flex flex-col gap-2 shrink-0">
         <div className="grid grid-cols-2 gap-3">
 
-          {state.linkedWristbands.map((wb) => (
-            <button
-              type="button"
-              key={wb.checkInId}
-              onClick={() => actions.handleRemoveWristband(wb.checkInId)}
-              className="h-17 col-span-1 p-3.5 rounded-2xl border-2 border-success bg-success-soft hover:bg-danger-soft hover:border-danger flex items-center gap-3 shrink-0 cursor-pointer group transition-colors"
-            >
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-success text-white group-hover:bg-danger-soft group-hover:text-danger shadow-sm transition-colors">
-                <Fingerprint size={20} />
+          {state.linkedWristbands.map((wb) => {
+            const isReturned = Boolean(state.wristbandReturnStatus?.[wb.checkInId]);
+
+            return (
+              <div
+                key={wb.checkInId}
+                className="min-h-17 col-span-1 p-3 rounded-2xl border-2 border-success/70 bg-success-soft flex items-center gap-2.5 shrink-0"
+              >
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-success text-white shadow-sm">
+                  <Fingerprint size={20} />
+                </div>
+
+                <div className="min-w-0 text-left flex-1">
+                  <strong className="text-sm block truncate text-ink">{wb.guestName}</strong>
+                  <span className="text-[11px] opacity-70 block truncate">
+                    Cód: {wb.comandaCode}{wb.lockerNumber ? ` · Arm. #${wb.lockerNumber}` : ''}
+                  </span>
+                </div>
+
+                {wb.hasDepositFee && (
+                  <button
+                    type="button"
+                    onClick={() => actions.toggleWristbandReturned(wb.checkInId)}
+                    className={`h-8 px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors border ${
+                      isReturned
+                        ? 'bg-success text-white border-success'
+                        : 'bg-sky-500/15 text-sky-400 border-sky-400/40 hover:bg-sky-500 hover:text-white'
+                    }`}
+                    title={isReturned ? 'Pulseira marcada como devolvida (clique para desfazer)' : 'Confirmar devolução da pulseira física'}
+                  >
+                    <CheckCircle2 size={13} />
+                    <span>{isReturned ? 'Devolvida' : 'Devolver'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => actions.handleRemoveWristband(wb.checkInId)}
+                  className="w-8 h-8 rounded-xl bg-current/10 hover:bg-danger text-ink-muted hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  title={`Remover comanda ${wb.comandaCode} do checkout`}
+                  aria-label={`Remover comanda ${wb.comandaCode} do checkout`}
+                >
+                  <X size={15} strokeWidth={2.5} />
+                </button>
               </div>
-              <div className="min-w-0 text-left flex-1">
-                <strong className="text-sm block truncate group-hover:text-danger">{wb.guestName}</strong>
-                <span className="text-[11px] opacity-60 block truncate group-hover:text-danger">
-                  Cód: {wb.comandaCode}{wb.lockerNumber ? ` · Arm. #${wb.lockerNumber}` : ''}
-                </span>
-              </div>
-            </button>
-          ))}
+            );
+          })}
 
           {state.linkedWristbands.length < 4 && (
             <div className={`h-17 flex bg-current/5 border border-dashed border-current/20 rounded-2xl focus-within:border-accent focus-within:border-solid transition-all overflow-hidden p-1.5 gap-1.5 ${state.linkedWristbands.length === 0 ? 'col-span-2' : 'col-span-1'}`}>
@@ -249,14 +286,13 @@ export function CheckoutCanvas({ checkout }) {
               </div>
 
               <input
-                type="number"
-                step="0.01"
+                type="text"
+                inputMode="decimal"
                 value={mixedAmount}
-                onChange={(e) => setMixedAmount(e.target.value)}
+                onChange={(e) => setMixedAmount(sanitizeNonNegativeDecimal(e.target.value))}
                 onKeyDown={(e) => e.key === 'Enter' && handleMixedSubmit()}
                 placeholder="Valor (R$)"
-                max={state.remaining}
-                className="pos-input flex-1 h-12! rounded-xl! px-4 text-[13px] font-bold tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield]"
+                className="pos-input flex-1 h-12! rounded-xl! px-4 text-[13px] font-bold tabular-nums"
               />
 
               <button

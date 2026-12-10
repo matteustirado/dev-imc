@@ -66,6 +66,8 @@ export function useCheckout(unitId, shiftId) {
         return;
       }
 
+      const hasDepositFee = (account.items || []).some((i) => i.id === 'base-nfc');
+
       setLinkedWristbands((prev) => [
         ...prev,
         {
@@ -74,7 +76,9 @@ export function useCheckout(unitId, shiftId) {
           guestName: account.guestName,
           code: account.wristbandCode,
           comandaCode: account.comandaCode,
-          lockerNumber: account.lockerNumber
+          lockerNumber: account.lockerNumber,
+          wristbandId: account.wristbandId || null,
+          hasDepositFee
         }
       ]);
 
@@ -82,6 +86,7 @@ export function useCheckout(unitId, shiftId) {
         ...item,
         uid: `${account.checkInId}-${item.id}-${Math.random().toString(36).slice(2, 7)}`,
         checkInId: account.checkInId,
+        comandaCode: account.comandaCode,
         subtotal: Number((item.price * item.qty).toFixed(2)),
         isCanceled: false,
         wristbandId: account.checkInId
@@ -138,13 +143,29 @@ export function useCheckout(unitId, shiftId) {
   };
 
   const handleRemoveWristband = (checkInId) => {
+    const remainingCount = linkedWristbands.filter((w) => w.checkInId !== checkInId).length;
     setLinkedWristbands((prev) => prev.filter((w) => w.checkInId !== checkInId));
     setItems((prev) => prev.filter((i) => i.checkInId !== checkInId));
+    if (remainingCount === 0) {
+      setPaymentMethods([]);
+      setAppliedVoucher(null);
+      setVoucherError('');
+    }
     setLookupError('');
   };
 
   const toggleItemRemoval = (uid) => {
     setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: !item.isCanceled } : item)));
+  };
+
+  const toggleWristbandReturned = (checkInId) => {
+    setItems((prev) =>
+      prev.map((item) =>
+        item.checkInId === checkInId && item.id === 'base-nfc'
+          ? { ...item, isCanceled: !item.isCanceled }
+          : item
+      )
+    );
   };
 
   const resetState = () => {
@@ -191,6 +212,21 @@ export function useCheckout(unitId, shiftId) {
       if (a.id !== 'base-nfc' && b.id === 'base-nfc') return 1;
       return 0;
     });
+  }, [items]);
+
+  const hasNfcDepositItems = useMemo(
+    () => sortedItems.some((i) => i.id === 'base-nfc'),
+    [sortedItems]
+  );
+
+  const wristbandReturnStatus = useMemo(() => {
+    const status = {};
+    for (const item of items) {
+      if (item.id === 'base-nfc') {
+        status[item.checkInId] = Boolean(item.isCanceled);
+      }
+    }
+    return status;
   }, [items]);
 
   const activeItems = useMemo(() => sortedItems.filter((i) => !i.isCanceled), [sortedItems]);
@@ -393,6 +429,8 @@ export function useCheckout(unitId, shiftId) {
     state: {
       linkedWristbands,
       items: sortedItems,
+      hasNfcDepositItems,
+      wristbandReturnStatus,
       searchCode,
       isLookingUp,
       lookupError,
@@ -424,6 +462,7 @@ export function useCheckout(unitId, shiftId) {
       setSearchCode,
       handleRemoveWristband,
       toggleItemRemoval,
+      toggleWristbandReturned,
       applyVoucher,
       removeVoucher,
       handleCpfChange,

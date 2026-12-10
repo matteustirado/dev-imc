@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Printer, Loader2, Ticket, X, ChevronUp, Trash2 } from 'lucide-react';
+import { Printer, Loader2, Ticket, X, ChevronUp, Trash2, CheckCircle2, Fingerprint } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 export function CheckoutCommand({ checkout }) {
@@ -25,14 +25,20 @@ export function CheckoutCommand({ checkout }) {
     }
   };
 
+  const subtitleText = state.items.length === 0
+    ? 'Vincule uma comanda para iniciar o fechamento'
+    : state.hasNfcDepositItems
+      ? 'Confirme a devolução da pulseira ou toque em um item para estornar'
+      : 'Toque em um item da lista caso precise estornar';
+
   return (
     <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
-      <div className="flex items-start justify-between mb-3 shrink-0">
-        <div>
+      <div className="flex items-start justify-between mb-3 shrink-0 gap-2">
+        <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight">Extrato da Conta</h2>
-          <p className="text-xs opacity-60">Clique na pulseira para marcar devolução</p>
+          <p className="text-xs opacity-60 leading-snug">{subtitleText}</p>
         </div>
-        <span className="text-xs font-semibold text-accent bg-accent-soft px-3 py-1 rounded-full tabular">
+        <span className="text-xs font-semibold text-accent bg-accent-soft px-3 py-1 rounded-full tabular shrink-0">
           {state.items.filter((i) => !i.isCanceled).length} itens
         </span>
       </div>
@@ -102,21 +108,56 @@ export function CheckoutCommand({ checkout }) {
                 const isNfc = item.id === 'base-nfc';
                 const isExtraDay = item.id === 'base-entry-extra';
 
+                if (isNfc) {
+                  return (
+                    <div
+                      key={item.uid}
+                      className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-colors ${
+                        item.isCanceled
+                          ? 'bg-success-soft/50 border-success/30'
+                          : 'bg-sky-500/10 border-sky-500/30'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className={`block text-sm font-bold truncate ${item.isCanceled ? 'text-success' : 'text-sky-500'}`}>
+                          {item.label}{item.comandaCode ? ` · ${item.comandaCode}` : ''}
+                        </span>
+                        <span className="text-[11px] opacity-70 block">
+                          {item.isCanceled ? 'Devolvida — caução isenta' : `Caução: ${formatCurrency(item.subtotal)}`}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => actions.toggleItemRemoval(item.uid)}
+                        className={`h-8 px-3 rounded-lg text-[11px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                          item.isCanceled
+                            ? 'bg-success text-white hover:brightness-110'
+                            : 'bg-sky-500 text-white hover:brightness-110'
+                        }`}
+                      >
+                        {item.isCanceled ? <CheckCircle2 size={13} /> : <Fingerprint size={13} />}
+                        <span>{item.isCanceled ? 'Devolvida' : 'Marcar devolvida'}</span>
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
                   <div key={item.uid} onClick={() => actions.toggleItemRemoval(item.uid)} className={`flex justify-between items-start gap-3 p-1.5 -mx-1.5 rounded-lg transition-colors cursor-pointer hover:bg-current/5 group ${item.isCanceled ? 'opacity-40' : ''}`}>
                     <div className="min-w-0 flex-1 flex items-center">
                       <div className="flex-1">
-                        <span className={`block font-medium transition-all ${item.isCanceled ? 'line-through opacity-60' : isNfc ? 'text-sky-500 font-bold' : isExtraDay ? 'text-purple-500 font-bold' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
+                        <span className={`block font-medium transition-all ${item.isCanceled ? 'line-through opacity-60' : isExtraDay ? 'text-purple-500 font-bold' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
                           {item.label}
                         </span>
                         <span className={`text-[11px] opacity-60 ${item.isCanceled ? 'opacity-40' : ''}`}>
-                          {isNfc
-                            ? (item.isCanceled ? 'Pulseira devolvida (isento)' : 'Toque ao devolver a pulseira')
+                          {item.isCanceled
+                            ? 'Estornado (toque para restaurar)'
                             : `Qtd: ${item.qty}${isExtraDay ? ' (Diária Automática)' : ''}`}
                         </span>
                       </div>
                     </div>
-                    <span className={`tabular font-bold min-w-16 text-right pt-0.5 transition-all ${item.isCanceled ? 'line-through opacity-60' : isNfc ? 'text-sky-500' : isExtraDay ? 'text-purple-500' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
+                    <span className={`tabular font-bold min-w-16 text-right pt-0.5 transition-all ${item.isCanceled ? 'line-through opacity-60' : isExtraDay ? 'text-purple-500' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
                       {formatCurrency(item.subtotal)}
                     </span>
                   </div>

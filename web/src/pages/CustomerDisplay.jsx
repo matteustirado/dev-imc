@@ -1,8 +1,19 @@
 import { useState, useEffect } from 'react';
-import { Fingerprint, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Fingerprint, CheckCircle2, AlertTriangle, LogOut, Package } from 'lucide-react';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 
-export function CustomerDisplay({ attendantName, unitName }) {
+function getIngredientImage(item, ingredientName) {
+  if (item?.ingredientImages?.[ingredientName]) {
+    return item.ingredientImages[ingredientName];
+  }
+  const normalized = String(ingredientName || '').trim().toLowerCase();
+  const matchedComp = (item?.stockComponents || []).find(
+    (c) => c.imageBase64 && String(c.name || '').trim().toLowerCase() === normalized
+  );
+  return matchedComp?.imageBase64 || null;
+}
+
+export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
   const [liveData, setLiveData] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [menuView, setMenuView] = useState(null);
@@ -12,6 +23,21 @@ export function CustomerDisplay({ attendantName, unitName }) {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!onExitDisplay) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' || e.key === 'Esc') {
+        if (detailItem) {
+          setDetailItem(null);
+          return;
+        }
+        onExitDisplay();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onExitDisplay, detailItem]);
 
   useEffect(() => {
     const channel = new BroadcastChannel('vortice_cfd_sync');
@@ -105,14 +131,21 @@ export function CustomerDisplay({ attendantName, unitName }) {
 
               {item.ingredients && item.ingredients.length > 0 && (
                 <div className="flex flex-col gap-3">
-                  {item.ingredients.map((ing, idx) => (
-                    <div key={idx} className="flex items-center gap-4 bg-white/5 p-3 rounded-2xl border border-white/10 backdrop-blur-sm shadow-lg">
-                      <div className="w-14 h-14 rounded-xl bg-black/40 border border-white/10 flex items-center justify-center shrink-0 shadow-inner overflow-hidden text-white/30 font-black text-[11px]">
-                        IMG
+                  {item.ingredients.map((ing, idx) => {
+                    const ingImage = getIngredientImage(item, ing);
+                    return (
+                      <div key={idx} className="flex items-center gap-4 bg-white/5 p-3 rounded-2xl border border-white/10 backdrop-blur-sm shadow-lg">
+                        <div className="w-14 h-14 rounded-xl bg-black/40 border border-white/10 flex items-center justify-center shrink-0 shadow-inner overflow-hidden text-white/35">
+                          {ingImage ? (
+                            <img src={ingImage} alt={ing} className="w-full h-full object-cover" />
+                          ) : (
+                            <Package size={18} />
+                          )}
+                        </div>
+                        <span className="text-lg font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{ing}</span>
                       </div>
-                      <span className="text-lg font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">{ing}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -138,6 +171,18 @@ export function CustomerDisplay({ attendantName, unitName }) {
 
       {!isActive ? (
         <div className="relative z-10 w-full h-full flex flex-col items-center justify-end pb-8 animate-in fade-in duration-700">
+          {onExitDisplay && (
+            <button
+              type="button"
+              onClick={onExitDisplay}
+              className="absolute top-0 right-0 h-11 px-4 rounded-full bg-black/45 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer backdrop-blur-md"
+              title="Sair do Modo PDV (Esc)"
+              aria-label="Sair do Modo PDV"
+            >
+              <LogOut size={16} />
+              <span>Sair do PDV</span>
+            </button>
+          )}
           <div className="flex flex-col items-center gap-3">
             <span className="text-[#fef3c7]/40 text-sm font-medium tracking-widest uppercase">
               Terminal de Atendimento
@@ -153,15 +198,29 @@ export function CustomerDisplay({ attendantName, unitName }) {
               <h1 className="text-3xl font-black text-white tracking-tight truncate">Catálogo Digital</h1>
               <span className="text-[13px] font-semibold text-sky-400 mt-1 uppercase tracking-wider">{menuView.activeGroup}</span>
             </div>
-            {menuView.categories?.length > 0 && (
-              <div className="flex gap-2">
-                {menuView.categories.map((cat) => (
-                  <span key={cat} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition-all border ${menuView.activeCategory === cat ? 'bg-white text-black border-white' : 'bg-white/5 border-white/10 text-white/50'}`}>
-                    {cat}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="flex items-center gap-3 flex-wrap">
+              {menuView.categories?.length > 0 && (
+                <div className="flex gap-2 flex-wrap">
+                  {menuView.categories.map((cat) => (
+                    <span key={cat} className={`px-4 py-2 rounded-xl text-[13px] font-bold transition-all border ${menuView.activeCategory === cat ? 'bg-white text-black border-white' : 'bg-white/5 border-white/10 text-white/50'}`}>
+                      {cat}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {onExitDisplay && (
+                <button
+                  type="button"
+                  onClick={onExitDisplay}
+                  className="h-10 px-3.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  title="Sair do Modo PDV (Esc)"
+                  aria-label="Sair do Modo PDV"
+                >
+                  <LogOut size={15} />
+                  <span className="hidden sm:inline">Sair</span>
+                </button>
+              )}
+            </div>
           </header>
 
           <section className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-7">
@@ -221,11 +280,23 @@ export function CustomerDisplay({ attendantName, unitName }) {
               </div>
             </div>
 
-            <div className="flex items-center gap-3.5 shrink-0">
+            <div className="flex items-center gap-3 shrink-0">
               <div className={`flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-semibold ${liveData.nfcLinked ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-white/5 border-white/10 text-white/50'}`}>
                 {liveData.nfcLinked ? <CheckCircle2 size={16} /> : <Fingerprint size={16} />}
                 <span>{liveData.nfcLinked ? 'Pulseira Vinculada' : 'Aguardando Pulseira'}</span>
               </div>
+              {onExitDisplay && (
+                <button
+                  type="button"
+                  onClick={onExitDisplay}
+                  className="h-10 px-3.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer"
+                  title="Sair do Modo PDV (Esc)"
+                  aria-label="Sair do Modo PDV"
+                >
+                  <LogOut size={15} />
+                  <span className="hidden sm:inline">Sair</span>
+                </button>
+              )}
             </div>
           </header>
 

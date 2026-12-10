@@ -524,6 +524,7 @@ function AppContent() {
       <CustomerDisplay
         attendantName={user.name}
         unitName={profileData?.user?.unitName}
+        onExitDisplay={() => handleSelectView(fallbackView)}
       />
     );
   }
