@@ -1,6 +1,59 @@
 import prisma from '../config/db.js';
 import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
+function roundQty(val) {
+  return Math.round((Number(val) + Number.EPSILON) * 10000) / 10000;
+}
+
+function parsePositiveDecimal(raw) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const str = String(raw).trim();
+  if (str.includes('-')) return null;
+  const num = parseFloat(str.replace(',', '.'));
+  if (!Number.isFinite(num) || num <= 0 || num > 10000000) return null;
+  return roundQty(num);
+}
+
+function parseNonNegativeDecimal(raw) {
+  if (raw === '' || raw === null || raw === undefined) return 0;
+  const str = String(raw).trim();
+  if (str.includes('-')) return null;
+  const num = parseFloat(str.replace(',', '.'));
+  if (!Number.isFinite(num) || num < 0 || num > 10000000) return null;
+  return roundQty(num);
+}
+
+function parseDateOnlyUtc(rawDate) {
+  if (!rawDate) return null;
+  const str = String(rawDate).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+  const parsed = new Date(`${str}T12:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function toSafeDisplayIso(dateVal) {
+  if (!dateVal) return new Date().toISOString();
+  const d = new Date(dateVal);
+  if (Number.isNaN(d.getTime())) return new Date().toISOString();
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}T12:00:00.000Z`;
+}
+
+async function resolveOrCreateSupplier(tx, unitId, rawName) {
+  const cleanName = String(rawName || '').trim().slice(0, 120) || 'Fornecedor Geral';
+  let supplier = await tx.supplier.findFirst({
+    where: { unitId, name: cleanName }
+  });
+  if (!supplier) {
+    supplier = await tx.supplier.create({
+      data: { unitId, name: cleanName }
+    });
+  }
+  return supplier;
+}
+
 export const getSuppliers = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -203,8 +256,8 @@ export const adjustStockCounts = async (req, res) => {
 
         const packs = parseFloat(countData?.packs) || 0;
         const units = parseFloat(countData?.units) || 0;
-        const totalCounted = (packs * parseFloat(item.unitsPerPack)) + units;
-        const difference = totalCounted - parseFloat(item.currentStock);
+        const totalCounted = roundQty((packs * parseFloat(item.unitsPerPack)) + units);
+        const difference = roundQty(totalCounted - parseFloat(item.currentStock));
 
         if (difference !== 0) {
           await tx.inventoryItem.update({
@@ -218,6 +271,7 @@ export const adjustStockCounts = async (req, res) => {
               actorId,
               kind: difference > 0 ? 'RECEIPT' : 'LOSS',
               quantity: Math.abs(difference),
+              unitCost: parseFloat(item.averageCost || 0),
               reason: 'Ajuste de Balanço / Contagem Física'
             }
           });
@@ -232,5 +286,506 @@ export const adjustStockCounts = async (req, res) => {
   } catch (error) {
     console.error('Erro ao salvar contagem:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar contagem física.' });
+  }
+};
+
+export const registerStockLoss = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const data = req.body || {};
+
+    const itemId = String(data.itemId || data.inventoryItemId || '').trim();
+    const qty = parsePositiveDecimal(data.qty ?? data.quantity);
+    const reason = String(data.reason || 'Quebra').trim().slice(0, 120) || 'Quebra';
+    const notes = String(data.obs ?? data.notes ?? '').trim().slice(0, 500) || null;
+
+    if (!itemId) {
+      return res.status(400).json({ error: 'Selecione um item de estoque válido.' });
+    }
+
+    if (qty === null) {
+      return res.status(400).json({ error: 'Informe uma quantidade válida maior que zero.' });
+    }
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const item = await tx.inventoryItem.findFirst({
+        where: { id: itemId, unitId, isActive: true }
+      });
+
+      if (!item) {
+        throw { status: 404, message: 'Item de estoque não encontrado nesta unidade.' };
+      }
+
+      const previousStock = parseFloat(item.currentStock || 0);
+      const nextStock = Math.max(0, roundQty(previousStock - qty));
+      const unitCost = parseFloat(item.averageCost || 0);
+
+      const updatedItem = await tx.inventoryItem.update({
+        where: { id: item.id },
+        data: { currentStock: nextStock }
+      });
+
+      const movement = await tx.stockMovement.create({
+        data: {
+          inventoryItemId: item.id,
+          actorId,
+          kind: 'LOSS',
+          quantity: qty,
+          unitCost,
+          reason,
+          notes
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_LOSS_REGISTERED',
+          entityType: 'InventoryItem',
+          entityId: item.id,
+          details: {
+            itemName: item.name,
+            quantity: qty,
+            unit: item.measureUnit,
+            reason,
+            notes,
+            previousStock,
+            nextStock
+          }
+        }
+      });
+
+      return { updatedItem, movement };
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.status(201).json({
+      success: true,
+      item: outcome.updatedItem,
+      movement: outcome.movement
+    });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Erro ao registrar avaria de estoque:', error);
+    return res.status(500).json({ error: 'Erro interno ao registrar baixa por avaria.' });
+  }
+};
+
+export const getPurchaseOrders = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+
+    const orders = await prisma.purchaseOrder.findMany({
+      where: { unitId },
+      include: {
+        supplier: true,
+        purchaseOrderItemRecords: {
+          include: {
+            inventoryItem: true
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    const formatted = orders.map((po) => {
+      const items = po.purchaseOrderItemRecords.map((item) => {
+        const qty = parseFloat(item.quantity || 0);
+        const unitCost = parseFloat(item.unitCost ?? item.inventoryItem?.averageCost ?? 0);
+        const lineTotal = Number((qty * unitCost).toFixed(2));
+
+        return {
+          id: item.id,
+          inventoryItemId: item.inventoryItemId,
+          name: item.inventoryItem?.name || 'Item',
+          qty,
+          unit: item.inventoryItem?.measureUnit || 'UN',
+          unitCost,
+          cost: lineTotal.toFixed(2)
+        };
+      });
+
+      const total = Number(items.reduce((sum, i) => sum + parseFloat(i.cost || 0), 0).toFixed(2));
+
+      return {
+        id: po.id,
+        shortCode: `PO-${po.id.slice(0, 6).toUpperCase()}`,
+        supplier: po.supplier?.name || 'Fornecedor Geral',
+        date: po.expectedDate ? toSafeDisplayIso(po.expectedDate) : po.createdAt.toISOString(),
+        expectedDate: po.expectedDate ? po.expectedDate.toISOString().split('T')[0] : '',
+        createdAt: po.createdAt.toISOString(),
+        status: po.status === 'RECEIVED' ? 'DELIVERED' : po.status,
+        rawStatus: po.status,
+        itemsCount: items.length,
+        total,
+        items
+      };
+    });
+
+    return res.json(formatted);
+  } catch (error) {
+    console.error('Erro ao listar pedidos de compra:', error);
+    return res.status(500).json({ error: 'Erro interno ao listar pedidos de compra.' });
+  }
+};
+
+export const createPurchaseOrder = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { supplier, expectedDate, items = [] } = req.body || {};
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Adicione pelo menos um produto ao pedido de compra.' });
+    }
+
+    const expectedDateParsed = parseDateOnlyUtc(expectedDate);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const unitInventory = await tx.inventoryItem.findMany({
+        where: { unitId, isActive: true },
+        include: { supplier: true }
+      });
+
+      const byId = new Map(unitInventory.map((i) => [i.id, i]));
+      const byName = new Map(unitInventory.map((i) => [i.name.trim().toLowerCase(), i]));
+
+      const resolvedLines = [];
+      let inferredSupplierName = String(supplier || '').trim();
+
+      for (const rawItem of items) {
+        const qty = parsePositiveDecimal(rawItem?.orderQty ?? rawItem?.quantity ?? rawItem?.qty);
+        if (qty === null) continue;
+
+        const invId = String(rawItem?.inventoryItemId || '').trim();
+        const rawName = String(rawItem?.name || '').trim().toLowerCase();
+        const inv = (invId && byId.get(invId)) || (rawName && byName.get(rawName)) || null;
+
+        if (!inv) {
+          throw {
+            status: 400,
+            message: `Produto "${rawItem?.name || 'não identificado'}" não encontrado no estoque ativo.`
+          };
+        }
+
+        if (!inferredSupplierName) {
+          inferredSupplierName = String(rawItem?.supplier || inv.supplier?.name || '').trim();
+        }
+
+        resolvedLines.push({
+          inventoryItemId: inv.id,
+          quantity: qty,
+          unitCost: parseFloat(inv.averageCost || 0)
+        });
+      }
+
+      if (resolvedLines.length === 0) {
+        throw { status: 400, message: 'Informe ao menos um produto válido com quantidade maior que zero.' };
+      }
+
+      const supplierRecord = await resolveOrCreateSupplier(tx, unitId, inferredSupplierName);
+
+      const po = await tx.purchaseOrder.create({
+        data: {
+          unitId,
+          supplierId: supplierRecord.id,
+          expectedDate: expectedDateParsed,
+          status: 'ORDERED',
+          purchaseOrderItemRecords: {
+            create: resolvedLines
+          }
+        },
+        include: {
+          supplier: true,
+          purchaseOrderItemRecords: {
+            include: { inventoryItem: true }
+          }
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_PURCHASE_CREATED',
+          entityType: 'PurchaseOrder',
+          entityId: po.id,
+          details: {
+            supplier: supplierRecord.name,
+            itemsCount: resolvedLines.length
+          }
+        }
+      });
+
+      return po;
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.status(201).json({ success: true, purchaseOrder: created });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Erro ao criar pedido de compra:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar pedido de compra.' });
+  }
+};
+
+export const getStockReceipts = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+
+    const receipts = await prisma.stockReceipt.findMany({
+      where: { unitId },
+      include: {
+        supplier: true,
+        purchaseOrder: { select: { id: true } },
+        stockReceiptItemRecords: {
+          include: {
+            inventoryItem: { select: { name: true, measureUnit: true } }
+          }
+        }
+      },
+      orderBy: { receivedAt: 'desc' }
+    });
+
+    const formatted = receipts.map((rec) => {
+      const total = rec.stockReceiptItemRecords.reduce(
+        (sum, item) => sum + parseFloat(item.quantity || 0) * parseFloat(item.unitCost || 0),
+        0
+      );
+
+      return {
+        id: rec.id,
+        nfNumber: rec.fiscalNumber,
+        supplier: rec.supplier?.name || 'Fornecedor Geral',
+        purchaseOrderId: rec.purchaseOrderId || null,
+        purchaseId: rec.purchaseOrder ? `PO-${rec.purchaseOrder.id.slice(0, 6).toUpperCase()}` : null,
+        date: toSafeDisplayIso(rec.issuedOn || rec.receivedAt),
+        receivedAt: rec.receivedAt.toISOString(),
+        itemsCount: rec.stockReceiptItemRecords.length,
+        total: Number(total.toFixed(2))
+      };
+    });
+
+    return res.json(formatted);
+  } catch (error) {
+    console.error('Erro ao listar notas fiscais de entrada:', error);
+    return res.status(500).json({ error: 'Erro interno ao listar notas fiscais.' });
+  }
+};
+
+export const createStockReceipt = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const {
+      nfNumber,
+      supplier,
+      purchaseOrderId,
+      date,
+      items = []
+    } = req.body || {};
+
+    const cleanNfNumber = String(nfNumber || '').trim().slice(0, 100);
+    if (!cleanNfNumber) {
+      return res.status(400).json({ error: 'Informe o número da Nota Fiscal (NF-e).' });
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Adicione pelo menos um produto recebido na Nota Fiscal.' });
+    }
+
+    const issuedOn = parseDateOnlyUtc(date) || new Date();
+
+    const receipt = await prisma.$transaction(async (tx) => {
+      let linkedPo = null;
+      const cleanPoId = String(purchaseOrderId || '').trim();
+      if (cleanPoId) {
+        linkedPo = await tx.purchaseOrder.findFirst({
+          where: { id: cleanPoId, unitId },
+          include: { supplier: true }
+        });
+        if (!linkedPo) {
+          throw { status: 404, message: 'Pedido de compra vinculado não encontrado nesta unidade.' };
+        }
+      }
+
+      const unitInventory = await tx.inventoryItem.findMany({
+        where: { unitId, isActive: true }
+      });
+      const byId = new Map(unitInventory.map((i) => [i.id, i]));
+      const byName = new Map(unitInventory.map((i) => [i.name.trim().toLowerCase(), i]));
+
+      const linesToProcess = [];
+      let hasMissingOrPartial = false;
+
+      for (const rawItem of items) {
+        if (rawItem?.status === 'missing') {
+          hasMissingOrPartial = true;
+          continue;
+        }
+
+        const receivedQty = parsePositiveDecimal(rawItem?.receivedQty ?? rawItem?.quantity ?? rawItem?.qty);
+        if (receivedQty === null) continue;
+
+        const expectedQty = parseNonNegativeDecimal(rawItem?.expectedQty) ?? 0;
+        if (rawItem?.status === 'different' || (expectedQty > 0 && receivedQty < expectedQty)) {
+          hasMissingOrPartial = true;
+        }
+
+        const invId = String(rawItem?.inventoryItemId || '').trim();
+        const rawName = String(rawItem?.name || '').trim().toLowerCase();
+        const inv = (invId && byId.get(invId)) || (rawName && byName.get(rawName)) || null;
+
+        if (!inv) {
+          throw {
+            status: 400,
+            message: `Produto "${rawItem?.name || 'não identificado'}" não encontrado no estoque ativo.`
+          };
+        }
+
+        const totalLineCost = parseNonNegativeDecimal(rawItem?.cost);
+        if (totalLineCost === null) {
+          throw { status: 400, message: `Custo inválido informado para "${inv.name}".` };
+        }
+
+        const unitCost = totalLineCost > 0
+          ? roundQty(totalLineCost / receivedQty)
+          : 0;
+
+        linesToProcess.push({
+          inv,
+          receivedQty,
+          unitCost,
+          totalLineCost
+        });
+      }
+
+      if (linesToProcess.length === 0) {
+        throw { status: 400, message: 'Nenhum item com quantidade recebida maior que zero para injetar no estoque.' };
+      }
+
+      const supplierName = String(supplier || linkedPo?.supplier?.name || '').trim();
+      const supplierRecord = await resolveOrCreateSupplier(tx, unitId, supplierName);
+
+      const createdReceipt = await tx.stockReceipt.create({
+        data: {
+          unitId,
+          supplierId: supplierRecord.id,
+          purchaseOrderId: linkedPo?.id || null,
+          fiscalNumber: cleanNfNumber,
+          issuedOn
+        }
+      });
+
+      const runningStockMap = new Map(
+        unitInventory.map((i) => [
+          i.id,
+          {
+            stock: parseFloat(i.currentStock || 0),
+            avgCost: parseFloat(i.averageCost || 0)
+          }
+        ])
+      );
+
+      let totalReceiptValue = 0;
+
+      for (const line of linesToProcess) {
+        const state = runningStockMap.get(line.inv.id);
+        const prevStock = state.stock;
+        const prevAvg = state.avgCost;
+        const nextStock = roundQty(prevStock + line.receivedQty);
+
+        let nextAvg = prevAvg;
+        if (line.unitCost > 0) {
+          if (prevStock > 0) {
+            nextAvg = roundQty(((prevStock * prevAvg) + (line.receivedQty * line.unitCost)) / nextStock);
+          } else {
+            nextAvg = line.unitCost;
+          }
+        }
+
+        state.stock = nextStock;
+        state.avgCost = nextAvg;
+        totalReceiptValue += line.totalLineCost;
+
+        const receiptItem = await tx.stockReceiptItem.create({
+          data: {
+            receiptId: createdReceipt.id,
+            inventoryItemId: line.inv.id,
+            quantity: line.receivedQty,
+            unitCost: line.unitCost
+          }
+        });
+
+        await tx.inventoryItem.update({
+          where: { id: line.inv.id },
+          data: {
+            currentStock: nextStock,
+            averageCost: nextAvg
+          }
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            inventoryItemId: line.inv.id,
+            actorId,
+            receiptItemId: receiptItem.id,
+            kind: 'RECEIPT',
+            quantity: line.receivedQty,
+            unitCost: line.unitCost > 0 ? line.unitCost : prevAvg,
+            reason: `Entrada NF-e ${cleanNfNumber}`
+          }
+        });
+      }
+
+      if (linkedPo) {
+        await tx.purchaseOrder.update({
+          where: { id: linkedPo.id },
+          data: {
+            status: hasMissingOrPartial ? 'PARTIALLY_RECEIVED' : 'RECEIVED'
+          }
+        });
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_INVOICE_RECEIVED',
+          entityType: 'StockReceipt',
+          entityId: createdReceipt.id,
+          details: {
+            fiscalNumber: cleanNfNumber,
+            supplier: supplierRecord.name,
+            purchaseOrderId: linkedPo?.id || null,
+            itemsCount: linesToProcess.length,
+            totalValue: Number(totalReceiptValue.toFixed(2))
+          }
+        }
+      });
+
+      return createdReceipt;
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.status(201).json({ success: true, receipt });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Erro ao registrar entrada de NF-e:', error);
+    return res.status(500).json({ error: 'Erro interno ao processar entrada de Nota Fiscal.' });
   }
 };

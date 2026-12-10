@@ -29,7 +29,7 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
     if (listRef.current) listRef.current.scrollTop = drag.current.scrollTop - walk;
   };
 
-  const filtered = stockItems.filter(item => item.name.toLowerCase().includes(value.toLowerCase()));
+  const filtered = stockItems.filter((item) => item.name.toLowerCase().includes(value.toLowerCase()));
 
   return (
     <div className="flex flex-col relative w-full" ref={ref}>
@@ -43,7 +43,7 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
       />
       {isOpen && value.length > 0 && filtered.length > 0 && (
         <div ref={listRef} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
-          {filtered.map(opt => (
+          {filtered.map((opt) => (
             <button
               key={opt.id}
               type="button"
@@ -67,7 +67,7 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
 }
 
 export function StockPurchaseList({ purchases, stockItems, isLoading, onGenerateSmartList }) {
-  const shortagesCount = stockItems?.filter(i => i.currentStock < i.minStock).length || 0;
+  const shortagesCount = stockItems?.filter((i) => i.currentStock < i.minStock).length || 0;
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
@@ -105,12 +105,13 @@ export function StockPurchaseList({ purchases, stockItems, isLoading, onGenerate
               Nenhum pedido de compras registrado.
             </div>
           ) : purchases?.map((order) => {
-            const isDelivered = order.status === 'DELIVERED';
+            const isDelivered = order.status === 'DELIVERED' || order.rawStatus === 'RECEIVED';
+            const isPartial = order.rawStatus === 'PARTIALLY_RECEIVED';
             return (
-              <div key={order.id} className="list-card grid grid-cols-[1fr_2fr_1.5fr_1.5fr_1fr] gap-4 items-center px-5 py-4 cursor-pointer group">
+              <div key={order.id} className="list-card grid grid-cols-[1fr_2fr_1.5fr_1.5fr_1fr] gap-4 items-center px-5 py-4 group">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-center shrink-0 shadow-sm text-ink"><FileText size={16} /></div>
-                  <strong className="block text-sm font-bold text-ink truncate">{order.id}</strong>
+                  <strong className="block text-sm font-bold text-ink truncate tabular-nums">{order.shortCode || order.id}</strong>
                 </div>
                 <span className="text-sm font-semibold text-ink truncate">{order.supplier || 'Múltiplos Fornecedores'}</span>
                 <div className="flex flex-col gap-0.5">
@@ -119,9 +120,9 @@ export function StockPurchaseList({ purchases, stockItems, isLoading, onGenerate
                 </div>
                 <div className="flex justify-end"><span className="text-[14px] font-bold text-ink tabular-nums">{formatCurrency(order.total)}</span></div>
                 <div className="flex items-center justify-end gap-2">
-                  <div className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider border ${isDelivered ? 'bg-success-soft text-success border-success/30' : 'bg-warning-soft text-warning border-warning/30'}`}>
+                  <div className={`px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider border ${isDelivered ? 'bg-success-soft text-success border-success/30' : isPartial ? 'bg-accent-soft text-accent border-accent/30' : 'bg-warning-soft text-warning border-warning/30'}`}>
                     {isDelivered ? <CheckCircle2 size={12} strokeWidth={3} /> : <Clock size={12} strokeWidth={3} />}
-                    {isDelivered ? 'Entregue' : 'Pendente'}
+                    {isDelivered ? 'Entregue' : isPartial ? 'Parcial' : 'Pendente'}
                   </div>
                 </div>
               </div>
@@ -133,7 +134,7 @@ export function StockPurchaseList({ purchases, stockItems, isLoading, onGenerate
   );
 }
 
-export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPending, stockItems }) {
+export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPending, error, stockItems }) {
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
 
@@ -158,20 +159,42 @@ export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPen
   };
 
   const handleItemChange = (id, field, value) => {
-    setPurchaseData(prev => ({
-      ...prev, items: prev.items.map(item => item.id === id ? { ...item, [field]: value } : item)
+    setPurchaseData((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === id ? { ...item, [field]: value } : item))
+    }));
+  };
+
+  const handleSelectItem = (id, opt) => {
+    setPurchaseData((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              inventoryItemId: opt.id,
+              name: opt.name,
+              unit: opt.unit,
+              packName: opt.packName || '',
+              unitsPerPack: opt.unitsPerPack || 1,
+              supplier: opt.supplier || ''
+            }
+          : item
+      )
     }));
   };
 
   const addItem = () => {
-    setPurchaseData(prev => ({
-      ...prev, items: [...prev.items, { id: `new-${Date.now()}`, name: '', orderQty: '', unit: 'UN', supplier: '', packName: '', unitsPerPack: 1 }]
+    setPurchaseData((prev) => ({
+      ...prev,
+      items: [...prev.items, { id: `new-${Date.now()}`, inventoryItemId: '', name: '', orderQty: '', unit: 'UN', supplier: '', packName: '', unitsPerPack: 1 }]
     }));
   };
 
   const removeItem = (id) => {
-    setPurchaseData(prev => ({
-      ...prev, items: prev.items.filter(item => item.id !== id)
+    setPurchaseData((prev) => ({
+      ...prev,
+      items: prev.items.filter((item) => item.id !== id)
     }));
   };
 
@@ -199,11 +222,11 @@ export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPen
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-ink-muted pointer-events-none">Observações / Fornecedor Global</label>
-              <input type="text" value={purchaseData.supplier} onChange={e => setPurchaseData({ ...purchaseData, supplier: e.target.value })} placeholder="Ex: Múltiplos fornecedores via WhatsApp" className="pos-input font-semibold" />
+              <input type="text" value={purchaseData.supplier} onChange={(e) => setPurchaseData({ ...purchaseData, supplier: e.target.value })} placeholder="Ex: Ambev Distribuidora" className="pos-input font-semibold" />
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-ink-muted pointer-events-none">Previsão de Entrega Global</label>
-              <input type="date" value={purchaseData.expectedDate} onChange={e => setPurchaseData({ ...purchaseData, expectedDate: e.target.value })} className="pos-input font-bold tabular-nums" />
+              <input type="date" value={purchaseData.expectedDate} onChange={(e) => setPurchaseData({ ...purchaseData, expectedDate: e.target.value })} className="pos-input font-bold tabular-nums" />
             </div>
           </div>
         </div>
@@ -235,21 +258,18 @@ export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPen
                     <span className="text-sm font-bold text-ink uppercase tracking-wide">{supName}</span>
                   </div>
                   {itemsGroup.map((item) => {
-                    const realIndex = purchaseData.items.findIndex(i => i.id === item.id);
+                    const realIndex = purchaseData.items.findIndex((i) => i.id === item.id);
                     return (
                       <div key={item.id} style={{ zIndex: 100 - realIndex }} className="list-card p-4 flex flex-col md:flex-row md:items-center gap-4 border-solid-border-strong shadow-sm animate-in fade-in slide-in-from-top-4 relative">
                         <div className="flex-1 flex flex-col gap-1 z-50">
                           <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Buscar Produto</label>
                           <ItemAutocomplete
                             value={item.name}
-                            onChange={(val) => handleItemChange(item.id, 'name', val)}
-                            onSelect={(opt) => {
-                              handleItemChange(item.id, 'name', opt.name);
-                              handleItemChange(item.id, 'unit', opt.unit);
-                              handleItemChange(item.id, 'packName', opt.packName || '');
-                              handleItemChange(item.id, 'unitsPerPack', opt.unitsPerPack || 1);
-                              handleItemChange(item.id, 'supplier', opt.supplier || '');
+                            onChange={(val) => {
+                              handleItemChange(item.id, 'name', val);
+                              handleItemChange(item.id, 'inventoryItemId', '');
                             }}
+                            onSelect={(opt) => handleSelectItem(item.id, opt)}
                             stockItems={stockItems}
                           />
                         </div>
@@ -260,7 +280,7 @@ export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPen
                             <span className="text-[11px] font-bold text-ink-muted w-12 truncate">{item.unit}</span>
                           </div>
                         </div>
-                        <button onClick={() => removeItem(item.id)} className="w-10 h-10 shrink-0 mt-4 md:mt-5 rounded-xl bg-danger-soft text-danger flex items-center justify-center hover:bg-danger hover:text-white transition-colors cursor-pointer self-end relative z-10">
+                        <button type="button" onClick={() => removeItem(item.id)} className="w-10 h-10 shrink-0 mt-4 md:mt-5 rounded-xl bg-danger-soft text-danger flex items-center justify-center hover:bg-danger hover:text-white transition-colors cursor-pointer self-end relative z-10">
                           <X size={16} strokeWidth={3} />
                         </button>
                       </div>
@@ -277,6 +297,12 @@ export function StockPurchaseForm({ purchaseData, setPurchaseData, onSave, isPen
             )}
           </div>
         </div>
+
+        {error && (
+          <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-xs font-bold">
+            {error}
+          </div>
+        )}
       </div>
 
       <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">

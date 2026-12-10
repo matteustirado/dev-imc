@@ -8,6 +8,17 @@ import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
 
 const CONFIRMATION_DURATION_MS = 10000;
+const DEFAULT_RETURN_LIMIT_MINUTES = 1440;
+
+export function formatReturnLimitLabel(rawMinutes) {
+  const mins = Number(rawMinutes);
+  if (!Number.isFinite(mins) || mins <= 0) return '24h';
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  if (rem === 0) return `${hours}h (${mins} min)`;
+  return `${hours}h ${rem}min`;
+}
 
 export function formatReturnDeadline(isoDate) {
   if (!isoDate) return 'Sem prazo';
@@ -69,7 +80,9 @@ export function useReturn(unitId, shiftId) {
   const additionalsDrag = useDragScroll('x');
 
   const returnsEnabled = eligibleData?.returnsEnabled ?? (systemState.settings?.returnsEnabled ?? true);
-  const returnTimeLimit = eligibleData?.returnTimeLimit ?? (systemState.settings?.returnTimeLimit ?? 24);
+  const rawLimit = Number(eligibleData?.returnTimeLimit ?? systemState.settings?.returnTimeLimit);
+  const returnTimeLimit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : DEFAULT_RETURN_LIMIT_MINUTES;
+  const returnTimeLabel = formatReturnLimitLabel(returnTimeLimit);
   const nfcEnabled = eligibleData?.nfcEnabled ?? (systemState.settings?.nfcEnabled ?? true);
 
   const verifyAndLinkWristband = useCallback(async (rawHash) => {
@@ -344,7 +357,7 @@ export function useReturn(unitId, shiftId) {
   const displayItems = useMemo(() => {
     const list = [];
     if (selectedComanda) {
-      list.push({ id: 'ret-entry', label: 'Isenção de Entrada', note: `Benefício Retorno (${returnTimeLimit}h)`, qty: 1, subtotal: 0, isFree: true, itemType: 'base' });
+      list.push({ id: 'ret-entry', label: 'Isenção de Entrada', note: `Benefício Retorno (${returnTimeLabel})`, qty: 1, subtotal: 0, isFree: true, itemType: 'base' });
       if (selectedTier) {
         const label = selectedLocker
           ? `Armário #${selectedLocker.number} (${selectedTier.name})`
@@ -364,7 +377,7 @@ export function useReturn(unitId, shiftId) {
       }
     }
     return [...list, ...processedAdditionals];
-  }, [selectedComanda, returnTimeLimit, selectedTier, selectedLocker, lockerDiff, nfcEnabled, nfcLinked, wristbandCharge, processedAdditionals]);
+  }, [selectedComanda, returnTimeLabel, selectedTier, selectedLocker, lockerDiff, nfcEnabled, nfcLinked, wristbandCharge, processedAdditionals]);
 
   const syncPayload = JSON.stringify({
     mode: 'retorno',
@@ -453,6 +466,7 @@ export function useReturn(unitId, shiftId) {
     state: {
       returnsEnabled,
       returnTimeLimit,
+      returnTimeLabel,
       isLoadingReturns,
       searchQuery,
       filteredReturns,

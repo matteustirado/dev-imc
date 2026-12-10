@@ -14,7 +14,7 @@ export const INITIAL_ITEM_FORM = {
   minStock: 10,
   avgCost: 0,
   barcode: '',
-  imageBase64: null,
+  imageBase64: null
 };
 
 export const INITIAL_INVOICE_FORM = { id: null, nfNumber: '', supplier: '', purchaseOrderId: '', date: '', items: [] };
@@ -41,7 +41,7 @@ export function useStock() {
     queryKey: ['stockItems'],
     queryFn: async () => {
       const res = await api.get('/stock/inventory');
-      return res.data.map(item => ({
+      return res.data.map((item) => ({
         id: item.id,
         name: item.name,
         category: item.category,
@@ -60,12 +60,18 @@ export function useStock() {
 
   const { data: purchases, isLoading: loadingPurchases } = useQuery({
     queryKey: ['purchases'],
-    queryFn: async () => []
+    queryFn: async () => {
+      const res = await api.get('/stock/purchases');
+      return res.data;
+    }
   });
 
   const { data: invoices, isLoading: loadingInvoices } = useQuery({
     queryKey: ['invoices'],
-    queryFn: async () => []
+    queryFn: async () => {
+      const res = await api.get('/stock/invoices');
+      return res.data;
+    }
   });
 
   const saveItemMutation = useMutation({
@@ -74,6 +80,7 @@ export function useStock() {
       return res.data;
     },
     onSuccess: () => {
+      setError('');
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
       setViewMode('list');
     },
@@ -94,24 +101,80 @@ export function useStock() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stockItems'] })
   });
 
-  const reconcileInvoiceMutation = useMutation({
-    mutationFn: async (data) => console.log('Reconciliar...', data),
-    onSuccess: () => { setViewMode('list'); }
+  const registerLossMutation = useMutation({
+    mutationFn: async (data) => {
+      const res = await api.post('/stock/loss', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      setLossData(INITIAL_LOSS_FORM);
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      setViewMode('list');
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao registrar baixa por avaria.')
   });
 
   const savePurchaseMutation = useMutation({
-    mutationFn: async (data) => console.log('Pedido...', data),
-    onSuccess: () => { setViewMode('list'); }
+    mutationFn: async (data) => {
+      const res = await api.post('/stock/purchases', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      setPurchaseData(INITIAL_PURCHASE_FORM);
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      setViewMode('list');
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao salvar pedido de compras.')
   });
 
-  const registerLossMutation = useMutation({
-    mutationFn: async (data) => console.log('Avaria...', data),
-    onSuccess: () => { setViewMode('list'); }
+  const reconcileInvoiceMutation = useMutation({
+    mutationFn: async (data) => {
+      const res = await api.post('/stock/invoices', data);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      setInvoiceData(INITIAL_INVOICE_FORM);
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      setViewMode('list');
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao processar entrada de NF-e.')
   });
 
   return {
-    state: { activeTab, viewMode, formData, invoiceData, purchaseData, lossData, error, stockItems, purchases, invoices, isLoading: loadingItems || loadingPurchases || loadingInvoices },
-    actions: { setActiveTab, setViewMode, setFormData, setInvoiceData, setPurchaseData, setLossData, setError },
-    mutations: { saveItemMutation, deleteItemMutation, reconcileInvoiceMutation, savePurchaseMutation, registerLossMutation, saveCountMutation }
+    state: {
+      activeTab,
+      viewMode,
+      formData,
+      invoiceData,
+      purchaseData,
+      lossData,
+      error,
+      stockItems,
+      purchases,
+      invoices,
+      isLoading: loadingItems || loadingPurchases || loadingInvoices
+    },
+    actions: {
+      setActiveTab,
+      setViewMode,
+      setFormData,
+      setInvoiceData,
+      setPurchaseData,
+      setLossData,
+      setError
+    },
+    mutations: {
+      saveItemMutation,
+      deleteItemMutation,
+      reconcileInvoiceMutation,
+      savePurchaseMutation,
+      registerLossMutation,
+      saveCountMutation
+    }
   };
 }

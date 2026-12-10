@@ -19,6 +19,7 @@ const PAYMENT_METHOD_MAP = {
 };
 
 const MANAGER_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
+const DEFAULT_RETURN_LIMIT_MINUTES = 1440;
 
 function mapPaymentMethod(raw) {
   const key = String(raw || '').trim().toUpperCase();
@@ -236,8 +237,14 @@ export const processCheckout = async (req, res) => {
       const enforceCancelPin = Boolean(settings?.managerPinForCancel);
       const toleranceMinutes = Math.max(0, Number(settings?.cancelToleranceTime || 0));
 
+      const rawReturnMinutes = Number(settings?.returnTimeLimit);
+      const returnLimitMinutes =
+        Number.isFinite(rawReturnMinutes) && rawReturnMinutes > 0
+          ? rawReturnMinutes
+          : DEFAULT_RETURN_LIMIT_MINUTES;
+
       const returnUntil = settings?.returnsEnabled
-        ? new Date(now.getTime() + (settings.returnTimeLimit || 24) * 60 * 60 * 1000)
+        ? new Date(now.getTime() + returnLimitMinutes * 60 * 1000)
         : null;
 
       const dbCheckIns = await tx.checkIn.findMany({

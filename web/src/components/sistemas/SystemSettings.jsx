@@ -24,6 +24,15 @@ function isOvernightRange(start, end) {
   return sh * 60 + sm > eh * 60 + em;
 }
 
+function formatMinutesEquivalence(rawMinutes) {
+  const mins = parseInt(String(rawMinutes || ''), 10);
+  if (!Number.isFinite(mins) || mins <= 0) return '';
+  if (mins < 60) return `(${mins} min)`;
+  const hours = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `(${hours}h ${rem}min)` : `(${hours}h)`;
+}
+
 export function SystemSettings({ formData, setFormData, activeTab }) {
   const logoInputRef = useRef(null);
   const scrollRef = useRef(null);
@@ -160,6 +169,8 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
       holidayDates: (p.holidayDates || []).map((d) => (d.id === id ? { ...d, [field]: val } : d))
     }));
 
+  const returnEquivalence = formatMinutesEquivalence(formData.returnTimeLimit);
+
   return (
     <div className="flex-1 flex flex-col h-full relative animate-in fade-in duration-300">
       <div
@@ -234,7 +245,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                   <div className="flex items-center gap-3 mt-2 animate-in fade-in slide-in-from-top-2">
                     <span className="text-[12px] font-bold uppercase text-white pointer-events-none">Derrubar preço em:</span>
                     <div className="relative">
-                      <input type="number" value={formData.immediateDiscountValue} onChange={(e) => setFormData({ ...formData, immediateDiscountValue: e.target.value })} className="pos-input w-24 h-10 font-bold tabular-nums pr-8 bg-white/20 border-white/30 text-white placeholder-white/60 focus:border-white focus:ring-1 focus:ring-white/50" />
+                      <input type="number" min="0" max="100" value={formData.immediateDiscountValue} onChange={(e) => setFormData({ ...formData, immediateDiscountValue: e.target.value })} className="pos-input w-24 h-10 font-bold tabular-nums pr-8 bg-white/20 border-white/30 text-white placeholder-white/60 focus:border-white focus:ring-1 focus:ring-white/50" />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 font-bold text-white/80 pointer-events-none">%</span>
                     </div>
                   </div>
@@ -569,10 +580,19 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                   </button>
                 </div>
                 {formData.returnsEnabled && (
-                  <div className="flex items-center gap-3 pt-2">
+                  <div className="flex flex-wrap items-center gap-3 pt-2">
                     <span className="text-[11px] font-bold text-ink-muted uppercase pointer-events-none">Tempo Máximo:</span>
-                    <input type="number" value={formData.returnTimeLimit} onChange={(e) => setFormData({ ...formData, returnTimeLimit: e.target.value })} className="pos-input w-28 h-9 text-xs font-bold tabular-nums" />
-                    <span className="text-[11px] text-ink-muted font-bold pointer-events-none">Minutos</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={formData.returnTimeLimit}
+                      onChange={(e) => setFormData({ ...formData, returnTimeLimit: e.target.value.replace(/\D/g, '') })}
+                      placeholder="1440"
+                      className="pos-input w-28 h-9 text-xs font-bold tabular-nums"
+                    />
+                    <span className="text-[11px] text-ink-muted font-bold pointer-events-none">
+                      Minutos {returnEquivalence && <strong className="text-accent ml-1">{returnEquivalence}</strong>}
+                    </span>
                   </div>
                 )}
               </div>
@@ -597,7 +617,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                 {formData.managerPinForCancel && (
                   <div className="flex items-center gap-3 pt-2">
                     <span className="text-[11px] font-bold text-ink-muted uppercase pointer-events-none">Tolerância p/ Atendente:</span>
-                    <input type="number" value={formData.cancelToleranceTime} onChange={(e) => setFormData({ ...formData, cancelToleranceTime: e.target.value })} className="pos-input w-28 h-9 text-xs font-bold tabular-nums" />
+                    <input type="text" inputMode="numeric" value={formData.cancelToleranceTime} onChange={(e) => setFormData({ ...formData, cancelToleranceTime: e.target.value.replace(/\D/g, '') })} className="pos-input w-28 h-9 text-xs font-bold tabular-nums" />
                     <span className="text-[11px] text-ink-muted font-medium pointer-events-none">minutos (Após isso, só com senha)</span>
                   </div>
                 )}
@@ -609,7 +629,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                 <label className="text-[14px] font-bold text-ink pointer-events-none">Alerta Global de Ruptura de Estoque</label>
                 <p className="text-[11px] text-ink-muted mb-2 pointer-events-none">Exibe ícone vermelho no botão do produto no PDV quando ele atingir esta quantidade.</p>
                 <div className="flex items-center gap-3">
-                  <input type="number" value={formData.stockRuptureAlert} onChange={(e) => setFormData({ ...formData, stockRuptureAlert: e.target.value })} className="pos-input w-36 text-sm font-bold tabular-nums border-danger/50 focus:border-danger" />
+                  <input type="text" inputMode="numeric" value={formData.stockRuptureAlert} onChange={(e) => setFormData({ ...formData, stockRuptureAlert: e.target.value.replace(/\D/g, '') })} className="pos-input w-36 text-sm font-bold tabular-nums border-danger/50 focus:border-danger" />
                   <span className="text-xs font-bold text-ink-muted pointer-events-none">Unidades</span>
                 </div>
               </div>

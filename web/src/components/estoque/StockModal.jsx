@@ -11,7 +11,7 @@ import { StockInvoiceList, StockInvoiceForm } from './StockInvoiceFlow';
 
 export function StockModal({ originRect, onClose }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
-  
+
   const { state, actions, mutations } = useStock();
   const { activeTab, viewMode, formData, invoiceData, purchaseData, lossData, error, stockItems, purchases, invoices, isLoading } = state;
 
@@ -38,8 +38,8 @@ export function StockModal({ originRect, onClose }) {
   };
 
   const handleOpenLoss = () => {
-    actions.setLossData(INITIAL_LOSS_FORM); 
-    actions.setError(''); 
+    actions.setLossData(INITIAL_LOSS_FORM);
+    actions.setError('');
     actions.setViewMode('loss');
   };
 
@@ -50,46 +50,69 @@ export function StockModal({ originRect, onClose }) {
   };
 
   const handleGenerateSmartList = () => {
-    const shortages = stockItems.filter(item => item.currentStock < item.minStock);
-    const smartItems = shortages.map(item => ({
-      id: `smart-${item.id}`, name: item.name, unit: item.unit, supplier: item.supplier || '', orderQty: Math.max(1, item.minStock - item.currentStock)
+    const shortages = (stockItems || []).filter((item) => item.currentStock < item.minStock);
+    const smartItems = shortages.map((item) => ({
+      id: `smart-${item.id}`,
+      inventoryItemId: item.id,
+      name: item.name,
+      unit: item.unit,
+      packName: item.packName || '',
+      unitsPerPack: item.unitsPerPack || 1,
+      supplier: item.supplier || '',
+      orderQty: Math.max(1, Number((item.minStock - item.currentStock).toFixed(4)))
     }));
+    actions.setError('');
     actions.setPurchaseData({ ...INITIAL_PURCHASE_FORM, items: smartItems, supplier: 'Pedido Inteligente Automático' });
     actions.setViewMode('form');
   };
 
   const handleSaveItem = (e) => {
-    if (e?.preventDefault) e.preventDefault(); 
+    if (e?.preventDefault) e.preventDefault();
     actions.setError('');
     if (!formData.name || formData.avgCost === '') return actions.setError('Nome e Custo Médio são obrigatórios.');
     mutations.saveItemMutation.mutate(formData);
   };
 
-  const handleSaveInvoice = (e) => { if (e?.preventDefault) e.preventDefault(); mutations.reconcileInvoiceMutation.mutate(invoiceData); };
-  const handleSavePurchase = (e) => { if (e?.preventDefault) e.preventDefault(); mutations.savePurchaseMutation.mutate(purchaseData); };
-  const handleSaveLoss = (e) => { if (e?.preventDefault) e.preventDefault(); mutations.registerLossMutation.mutate(lossData); };
-  
+  const handleSaveInvoice = (payloadOrEvent) => {
+    if (payloadOrEvent?.preventDefault) payloadOrEvent.preventDefault();
+    actions.setError('');
+    const payload = payloadOrEvent && !payloadOrEvent.preventDefault ? payloadOrEvent : invoiceData;
+    mutations.reconcileInvoiceMutation.mutate(payload);
+  };
+
+  const handleSavePurchase = (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    actions.setError('');
+    mutations.savePurchaseMutation.mutate(purchaseData);
+  };
+
+  const handleSaveLoss = (e) => {
+    if (e?.preventDefault) e.preventDefault();
+    actions.setError('');
+    mutations.registerLossMutation.mutate(lossData);
+  };
+
   const handleSaveCount = (counts) => {
     mutations.saveCountMutation.mutate(counts);
   };
 
   const isFormActive = viewMode === 'form';
-  
+
   const headerTitle = isFormActive ? (
-    activeTab === 'ITEMS' ? (formData.id ? 'Editar Produto' : 'Novo Produto') : 
-    activeTab === 'INVOICES' ? 'Conciliação de Entrada (NF-e)' : 
+    activeTab === 'ITEMS' ? (formData.id ? 'Editar Produto' : 'Novo Produto') :
+    activeTab === 'INVOICES' ? 'Conciliação de Entrada (NF-e)' :
     'Novo Pedido de Compras'
   ) : 'Gestão de Estoque';
 
   return (
     <div ref={backdropRef} className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md" onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}>
-      <div ref={modalRef} onClick={e => e.stopPropagation()} className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl">
+      <div ref={modalRef} onClick={(e) => e.stopPropagation()} className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl">
         <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.04)_0%,transparent_60%)] relative" style={{ opacity: 0 }}>
-          
+
           <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0">
             <div className="flex items-center gap-5">
               {isFormActive ? (
-                <button type="button" onClick={() => actions.setViewMode('list')} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer"><ArrowLeft size={18} strokeWidth={2.5} /></button>
+                <button type="button" onClick={() => { actions.setError(''); actions.setViewMode('list'); }} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer"><ArrowLeft size={18} strokeWidth={2.5} /></button>
               ) : (
                 <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer"><X size={18} strokeWidth={2.5} /></button>
               )}
@@ -98,7 +121,7 @@ export function StockModal({ originRect, onClose }) {
                 <p className="text-xs opacity-60 mt-0.5">Inventário, Notas Fiscais e Lista de Compras</p>
               </div>
             </div>
-            
+
             <div className="flex items-center gap-4">
               {!isFormActive && (
                 <div className="flex items-center gap-2">
@@ -126,13 +149,13 @@ export function StockModal({ originRect, onClose }) {
           </div>
 
           <div className="flex-1 min-h-0 relative">
-            
+
             <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${!isFormActive ? 'translate-x-0 opacity-100 z-10' : '-translate-x-8 opacity-0 pointer-events-none'}`}>
               <div className="bg-solid-panel rounded-3xl p-3 flex items-center gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong overflow-x-auto no-scrollbar">
                 <div className="flex items-center gap-2">
-                  <button onClick={() => { actions.setActiveTab('ITEMS'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'ITEMS' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Produtos</button>
-                  <button onClick={() => { actions.setActiveTab('PURCHASES'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'PURCHASES' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Pedidos de Compras</button>
-                  <button onClick={() => { actions.setActiveTab('INVOICES'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'INVOICES' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Entrada de NFs</button>
+                  <button onClick={() => { actions.setError(''); actions.setActiveTab('ITEMS'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'ITEMS' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Produtos</button>
+                  <button onClick={() => { actions.setError(''); actions.setActiveTab('PURCHASES'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'PURCHASES' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Pedidos de Compras</button>
+                  <button onClick={() => { actions.setError(''); actions.setActiveTab('INVOICES'); actions.setViewMode('list'); }} className={`px-6 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${activeTab === 'INVOICES' ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md' : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'}`}>Entrada de NFs</button>
                 </div>
               </div>
 
@@ -140,38 +163,50 @@ export function StockModal({ originRect, onClose }) {
               {activeTab === 'PURCHASES' && <StockPurchaseList purchases={purchases} stockItems={stockItems} isLoading={isLoading} onGenerateSmartList={handleGenerateSmartList} />}
               {activeTab === 'INVOICES' && <StockInvoiceList invoices={invoices} isLoading={isLoading} />}
             </div>
-            
+
             <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${isFormActive ? 'translate-x-0 opacity-100 z-20' : 'translate-x-8 opacity-0 pointer-events-none'}`}>
-               {viewMode === 'form' && activeTab === 'ITEMS' && <StockItemForm formData={formData} setFormData={actions.setFormData} onSave={handleSaveItem} isPending={mutations.saveItemMutation.isPending} error={error} categories={STOCK_CATEGORIES} units={STOCK_UNITS} />}
-               
-               {viewMode === 'form' && activeTab === 'INVOICES' && (
-                 <StockInvoiceForm 
-                   invoiceData={invoiceData} 
-                   setInvoiceData={actions.setInvoiceData} 
-                   onSave={handleSaveInvoice} 
-                   isPending={mutations.reconcileInvoiceMutation.isPending} 
-                   stockItems={stockItems} 
-                   purchases={purchases} 
-                 />
-               )}
-               
-               {viewMode === 'form' && activeTab === 'PURCHASES' && <StockPurchaseForm purchaseData={purchaseData} setPurchaseData={actions.setPurchaseData} onSave={handleSavePurchase} isPending={mutations.savePurchaseMutation.isPending} stockItems={stockItems} />}
+              {viewMode === 'form' && activeTab === 'ITEMS' && (
+                <StockItemForm formData={formData} setFormData={actions.setFormData} onSave={handleSaveItem} isPending={mutations.saveItemMutation.isPending} error={error} categories={STOCK_CATEGORIES} units={STOCK_UNITS} />
+              )}
+
+              {viewMode === 'form' && activeTab === 'INVOICES' && (
+                <StockInvoiceForm
+                  invoiceData={invoiceData}
+                  setInvoiceData={actions.setInvoiceData}
+                  onSave={handleSaveInvoice}
+                  isPending={mutations.reconcileInvoiceMutation.isPending}
+                  error={error}
+                  stockItems={stockItems}
+                  purchases={purchases}
+                />
+              )}
+
+              {viewMode === 'form' && activeTab === 'PURCHASES' && (
+                <StockPurchaseForm
+                  purchaseData={purchaseData}
+                  setPurchaseData={actions.setPurchaseData}
+                  onSave={handleSavePurchase}
+                  isPending={mutations.savePurchaseMutation.isPending}
+                  error={error}
+                  stockItems={stockItems}
+                />
+              )}
             </div>
-            
+
             {viewMode === 'loss' && (
-              <StockLossForm 
-                lossData={lossData} 
-                setLossData={actions.setLossData} 
-                onSave={handleSaveLoss} 
-                onCancel={() => actions.setViewMode('list')}
-                isPending={mutations.registerLossMutation.isPending} 
-                error={error} 
-                stockItems={stockItems} 
+              <StockLossForm
+                lossData={lossData}
+                setLossData={actions.setLossData}
+                onSave={handleSaveLoss}
+                onCancel={() => { actions.setError(''); actions.setViewMode('list'); }}
+                isPending={mutations.registerLossMutation.isPending}
+                error={error}
+                stockItems={stockItems}
               />
             )}
-            
+
           </div>
-          
+
         </div>
       </div>
     </div>

@@ -5,7 +5,12 @@ import {
   getInventoryItems,
   saveInventoryItem,
   deactivateInventoryItem,
-  adjustStockCounts
+  adjustStockCounts,
+  registerStockLoss,
+  getPurchaseOrders,
+  createPurchaseOrder,
+  getStockReceipts,
+  createStockReceipt
 } from '../controllers/stock.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
@@ -21,5 +26,13 @@ router.get('/inventory', getInventoryItems);
 router.post('/inventory', saveInventoryItem);
 router.delete('/inventory/:id', deactivateInventoryItem);
 router.post('/inventory/count', adjustStockCounts);
+
+router.post('/loss', registerStockLoss);
+
+router.get('/purchases', getPurchaseOrders);
+router.post('/purchases', createPurchaseOrder);
+
+router.get('/invoices', getStockReceipts);
+router.post('/invoices', createStockReceipt);
 
 export default router;

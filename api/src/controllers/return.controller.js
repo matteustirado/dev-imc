@@ -4,6 +4,8 @@ import {
   calculateVoucherEffect
 } from '../services/voucherEngine.service.js';
 
+const DEFAULT_RETURN_LIMIT_MINUTES = 1440;
+
 function isAdditionalProduct(product) {
   if (!product) return false;
   return (
@@ -19,7 +21,9 @@ async function getUnitReturnSettings(unitId, txClient = prisma) {
   });
 
   const returnsEnabled = settings ? Boolean(settings.returnsEnabled) : true;
-  const returnTimeLimit = settings?.returnTimeLimit ?? 24;
+  const rawLimit = Number(settings?.returnTimeLimit);
+  const returnTimeLimit =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : DEFAULT_RETURN_LIMIT_MINUTES;
   const nfcEnabled = settings ? Boolean(settings.nfcEnabled) : true;
   const wristbandDeposit = nfcEnabled && settings?.lostCardFeeActive
     ? parseFloat(settings.lostCardFeeValue || 0)

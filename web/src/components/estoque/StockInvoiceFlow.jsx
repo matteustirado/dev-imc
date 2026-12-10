@@ -2,10 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { Loader2, FileCheck, CheckCircle2, PackageCheck, FileText, ChevronDown, X, AlertTriangle, Plus } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
-// ============================================================================
-// COMPONENTE: CUSTOM SELECT
-// ============================================================================
-function CustomSelect({ label, value, options, onChange, icon, placeholder = "Selecione..." }) {
+function CustomSelect({ label, value, options, onChange, icon, placeholder = 'Selecione...' }) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef(null);
   const listRef = useRef(null);
@@ -27,7 +24,7 @@ function CustomSelect({ label, value, options, onChange, icon, placeholder = "Se
   const handlePointerMove = (e) => {
     if (!drag.current.isDown) return; e.preventDefault();
     const walk = (e.clientY - drag.current.startY) * 1.5;
-    if (Math.abs(walk) > 5) drag.current.dragged = true; 
+    if (Math.abs(walk) > 5) drag.current.dragged = true;
     if (listRef.current) listRef.current.scrollTop = drag.current.scrollTop - walk;
   };
 
@@ -36,7 +33,7 @@ function CustomSelect({ label, value, options, onChange, icon, placeholder = "Se
     onChange(val); setIsOpen(false);
   };
 
-  const selectedOption = options.find(o => o.value === value);
+  const selectedOption = options.find((o) => o.value === value);
   const displayValue = selectedOption ? selectedOption.label : placeholder;
 
   return (
@@ -48,7 +45,7 @@ function CustomSelect({ label, value, options, onChange, icon, placeholder = "Se
       </button>
       {isOpen && (
         <div ref={listRef} onPointerDown={handlePointerDown} onPointerLeave={handlePointerLeave} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
-          {options.map(opt => (
+          {options.map((opt) => (
             <button key={opt.value} type="button" onClick={(e) => handleOptionClick(opt.value, e)} className={`dropdown-item ${value === opt.value ? 'active' : ''}`}>{opt.label}</button>
           ))}
         </div>
@@ -57,9 +54,6 @@ function CustomSelect({ label, value, options, onChange, icon, placeholder = "Se
   );
 }
 
-// ============================================================================
-// COMPONENTE: AUTOCOMPLETE
-// ============================================================================
 function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef(null);
@@ -81,22 +75,25 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
   const handlePointerMove = (e) => {
     if (!drag.current.isDown) return; e.preventDefault();
     const walk = (e.clientY - drag.current.startY) * 1.5;
-    if (Math.abs(walk) > 5) drag.current.dragged = true; 
+    if (Math.abs(walk) > 5) drag.current.dragged = true;
     if (listRef.current) listRef.current.scrollTop = drag.current.scrollTop - walk;
   };
 
-  const filtered = stockItems.filter(item => item.name.toLowerCase().includes(value.toLowerCase()));
+  const filtered = stockItems.filter((item) => item.name.toLowerCase().includes(value.toLowerCase()));
 
   return (
     <div className="flex flex-col relative w-full" ref={ref}>
       <input type="text" value={value} onChange={(e) => { onChange(e.target.value); setIsOpen(true); }} onFocus={() => setIsOpen(true)} placeholder="Busque o produto..." className="pos-input h-10 text-sm font-semibold relative z-10" />
       {isOpen && value.length > 0 && filtered.length > 0 && (
         <div ref={listRef} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
-          {filtered.map(opt => (
-            <button key={opt.id} type="button" onClick={(e) => {
+          {filtered.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={(e) => {
                 if (drag.current.dragged) { e.preventDefault(); e.stopPropagation(); return; }
                 onSelect(opt); setIsOpen(false);
-              }} 
+              }}
               className="dropdown-item flex flex-col gap-0.5"
             >
               <span className="font-bold">{opt.name}</span>
@@ -122,13 +119,13 @@ export function StockInvoiceList({ invoices, isLoading }) {
       <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
         <div className="flex flex-col gap-2">
           {isLoading ? (
-             <div className="py-12 flex flex-col items-center justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
+            <div className="py-12 flex flex-col items-center justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
           ) : invoices?.length === 0 ? (
             <div className="py-12 text-center text-ink-muted text-sm border border-dashed border-solid-border-strong rounded-2xl">
               Nenhuma Nota Fiscal processada ainda.
             </div>
           ) : invoices?.map((inv) => (
-            <div key={inv.id} className="list-card grid grid-cols-[1.5fr_2fr_1.5fr_1.5fr_1fr] gap-4 items-center px-5 py-4 cursor-pointer group">
+            <div key={inv.id} className="list-card grid grid-cols-[1.5fr_2fr_1.5fr_1.5fr_1fr] gap-4 items-center px-5 py-4 group">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-center shadow-sm text-ink-muted"><FileText size={16} /></div>
                 <div className="flex flex-col">
@@ -140,9 +137,9 @@ export function StockInvoiceList({ invoices, isLoading }) {
               <span className="text-[13px] font-bold text-accent tabular-nums bg-accent-soft border border-accent/20 px-2 py-0.5 w-fit rounded-md">{inv.purchaseId || 'NF Avulsa'}</span>
               <span className="text-[14px] font-bold text-ink tabular-nums text-right">{formatCurrency(inv.total)}</span>
               <div className="flex justify-end">
-                 <div className="px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-success-soft text-success border border-success/30">
-                    <CheckCircle2 size={12} strokeWidth={3} /> Processada
-                  </div>
+                <div className="px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-success-soft text-success border border-success/30">
+                  <CheckCircle2 size={12} strokeWidth={3} /> Processada
+                </div>
               </div>
             </div>
           ))}
@@ -152,38 +149,38 @@ export function StockInvoiceList({ invoices, isLoading }) {
   );
 }
 
-// ADICIONAMOS A PROP `purchases` AQUI PARA CARREGAR OS PEDIDOS REAIS
-export function StockInvoiceForm({ invoiceData, setInvoiceData, onSave, isPending, stockItems = [], purchases = [] }) {
+export function StockInvoiceForm({ invoiceData, setInvoiceData, onSave, isPending, error, stockItems = [], purchases = [] }) {
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
   const [reconciliationItems, setReconciliationItems] = useState([]);
 
-  // MAPEAMENTO DINÂMICO DOS PEDIDOS (Removidos os Mocks)
   const PO_OPTIONS = [
     { value: '', label: 'NF Avulsa (Sem Pedido Vinculado)' },
-    ...purchases.map(p => ({
-      value: p.id,
-      label: `${p.id} - ${p.supplier}`
-    }))
+    ...purchases
+      .filter((p) => p.rawStatus !== 'RECEIVED')
+      .map((p) => ({
+        value: p.id,
+        label: `${p.shortCode || p.id} - ${p.supplier}`
+      }))
   ];
 
-  // MONTA OS ITENS DA CONFERÊNCIA COM BASE NO PEDIDO SELECIONADO DO BANCO
   useEffect(() => {
     if (!invoiceData.purchaseOrderId) {
-      setReconciliationItems([]);
+      setReconciliationItems((prev) => prev.filter((i) => i.status === 'extra'));
       return;
     }
 
-    const selectedPo = purchases.find(p => p.id === invoiceData.purchaseOrderId);
+    const selectedPo = purchases.find((p) => p.id === invoiceData.purchaseOrderId);
     if (selectedPo && selectedPo.items) {
-      const items = selectedPo.items.map(i => ({
+      const items = selectedPo.items.map((i) => ({
         id: i.id,
+        inventoryItemId: i.inventoryItemId,
         name: i.name,
         expectedQty: i.qty,
         unit: i.unit || 'UN',
         receivedQty: i.qty,
         cost: i.cost || '0.00',
-        status: null
+        status: 'delivered'
       }));
       setReconciliationItems(items);
     } else {
@@ -191,12 +188,21 @@ export function StockInvoiceForm({ invoiceData, setInvoiceData, onSave, isPendin
     }
   }, [invoiceData.purchaseOrderId, purchases]);
 
+  const handleSelectPurchaseOrder = (poId) => {
+    const selectedPo = purchases.find((p) => p.id === poId);
+    setInvoiceData((prev) => ({
+      ...prev,
+      purchaseOrderId: poId,
+      supplier: prev.supplier || selectedPo?.supplier || ''
+    }));
+  };
+
   const handlePointerDown = (e) => {
     if (e.button !== 0 || e.pointerType === 'touch') return;
     if (e.target.closest('input, button, select, textarea, .dropdown-content')) return;
     drag.current.isDown = true; drag.current.startY = e.clientY; drag.current.scrollTop = formScrollRef.current.scrollTop;
     formScrollRef.current.style.cursor = 'grabbing';
-    e.currentTarget.setPointerCapture(e.pointerId); 
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
   const handlePointerUp = (e) => {
     if (!drag.current.isDown) return;
@@ -211,7 +217,7 @@ export function StockInvoiceForm({ invoiceData, setInvoiceData, onSave, isPendin
   };
 
   const handleStatusChange = (id, newStatus) => {
-    setReconciliationItems(prev => prev.map(item => {
+    setReconciliationItems((prev) => prev.map((item) => {
       if (item.id !== id) return item;
       let newQty = item.receivedQty;
       if (newStatus === 'missing') newQty = 0;
@@ -219,128 +225,165 @@ export function StockInvoiceForm({ invoiceData, setInvoiceData, onSave, isPendin
       return { ...item, status: newStatus, receivedQty: newQty };
     }));
   };
-  const handleItemChange = (id, field, value) => setReconciliationItems(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
-  const addExtraItem = () => setReconciliationItems(prev => [...prev, { id: `extra-${Date.now()}`, name: '', expectedQty: 0, unit: 'UN', receivedQty: 1, cost: '', status: 'extra' }]);
-  const removeExtraItem = (id) => setReconciliationItems(prev => prev.filter(item => item.id !== id));
+
+  const handleItemChange = (id, field, value) => {
+    setReconciliationItems((prev) => prev.map((item) => (item.id === id ? { ...item, [field]: value } : item)));
+  };
+
+  const handleSelectExtraItem = (id, opt) => {
+    setReconciliationItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? { ...item, inventoryItemId: opt.id, name: opt.name, unit: opt.unit || 'UN' }
+          : item
+      )
+    );
+  };
+
+  const addExtraItem = () => {
+    setReconciliationItems((prev) => [
+      ...prev,
+      { id: `extra-${Date.now()}`, inventoryItemId: '', name: '', expectedQty: 0, unit: 'UN', receivedQty: 1, cost: '', status: 'extra' }
+    ]);
+  };
+
+  const removeExtraItem = (id) => {
+    setReconciliationItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleConfirm = () => {
+    onSave({
+      ...invoiceData,
+      items: reconciliationItems
+    });
+  };
 
   return (
     <div className="flex flex-col h-full min-h-0 max-w-5xl mx-auto w-full">
       <div ref={formScrollRef} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar px-2 pb-6 cursor-grab active:cursor-grabbing">
-        
+
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm mt-2 shrink-0">
-           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
-             <FileCheck size={16} className="text-accent" /> Dados da Nota Fiscal
-           </h3>
-           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-             <div className="flex flex-col gap-1.5">
-               <label className="text-xs font-semibold text-ink-muted pointer-events-none">Número da NF-e</label>
-               <input type="text" value={invoiceData.nfNumber} onChange={e => setInvoiceData({...invoiceData, nfNumber: e.target.value})} placeholder="Ex: 000.123.456" className="pos-input font-bold tabular-nums" />
-             </div>
-             <div className="flex flex-col gap-1.5">
-               <label className="text-xs font-semibold text-ink-muted pointer-events-none">Fornecedor</label>
-               <input type="text" value={invoiceData.supplier} onChange={e => setInvoiceData({...invoiceData, supplier: e.target.value})} placeholder="Nome do Fornecedor" className="pos-input font-semibold" />
-             </div>
-             <CustomSelect label="Vincular Pedido" value={invoiceData.purchaseOrderId} options={PO_OPTIONS} onChange={(val) => setInvoiceData({...invoiceData, purchaseOrderId: val})} />
-           </div>
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <FileCheck size={16} className="text-accent" /> Dados da Nota Fiscal
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Número da NF-e</label>
+              <input type="text" value={invoiceData.nfNumber} onChange={(e) => setInvoiceData({ ...invoiceData, nfNumber: e.target.value })} placeholder="Ex: 000.123.456" className="pos-input font-bold tabular-nums" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Fornecedor</label>
+              <input type="text" value={invoiceData.supplier} onChange={(e) => setInvoiceData({ ...invoiceData, supplier: e.target.value })} placeholder="Nome do Fornecedor" className="pos-input font-semibold" />
+            </div>
+            <CustomSelect label="Vincular Pedido" value={invoiceData.purchaseOrderId} options={PO_OPTIONS} onChange={handleSelectPurchaseOrder} />
+          </div>
         </div>
 
         <div className="surface-solid rounded-3xl flex flex-col shadow-sm overflow-hidden border border-solid-border shrink-0">
-           <div className="p-6 border-b border-solid-border bg-solid-panel pointer-events-none">
-             <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-               <PackageCheck size={16} className="text-success" /> Produtos Recebidos
-             </h3>
-             <p className="text-xs text-ink-muted mt-1">Insira ou confira os produtos que chegaram para atualizar o estoque físico.</p>
-           </div>
-           
-           <div className="p-5 flex flex-col gap-3 bg-solid/50 relative">
-             
-             {reconciliationItems.length === 0 ? (
-                <div className="py-2 flex justify-center w-full relative z-10">
-                   <button type="button" onClick={addExtraItem} className="h-12 w-full max-w-sm border-2 border-dashed border-solid-border-strong rounded-2xl flex items-center justify-center gap-2 text-[13px] font-bold text-ink-muted hover:text-ink hover:border-solid-border hover:bg-solid-panel transition-all cursor-pointer bg-solid-card shadow-sm">
-                     <Plus size={16} strokeWidth={2.5} /> Adicionar Produto à NF
-                   </button>
-                </div>
-             ) : (
-                reconciliationItems.map((item, index) => {
-                  
-                  if (item.status === 'extra') {
-                    return (
-                      <div key={item.id} style={{ zIndex: 100 - index }} className="list-card p-4 flex flex-col gap-4 border-accent shadow-sm animate-in fade-in slide-in-from-top-4 relative">
-                        <div className="flex items-center justify-between border-b border-solid-border pb-3">
-                           <div className="flex items-center gap-2 text-accent pointer-events-none">
-                             <Plus size={16} strokeWidth={3} />
-                             <strong className="text-sm font-bold">Produto Recebido</strong>
-                           </div>
-                           <button onClick={() => removeExtraItem(item.id)} className="w-8 h-8 rounded-full bg-danger-soft text-danger flex items-center justify-center hover:bg-danger hover:text-white transition-colors cursor-pointer">
-                             <X size={14} strokeWidth={3} />
-                           </button>
-                        </div>
-                        <div className="grid grid-cols-[2fr_1fr_1fr] gap-4">
-                           <div className="flex flex-col gap-1 z-50">
-                             <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Buscar Produto</label>
-                             <ItemAutocomplete 
-                               value={item.name} 
-                               onChange={(val) => handleItemChange(item.id, 'name', val)} 
-                               onSelect={(opt) => handleItemChange(item.id, 'name', opt.name)}
-                               stockItems={stockItems}
-                             />
-                           </div>
-                           <div className="flex flex-col gap-1">
-                             <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Quantidade</label>
-                             <input type="number" value={item.receivedQty} onChange={(e) => handleItemChange(item.id, 'receivedQty', e.target.value)} className="pos-input h-10 text-sm tabular-nums text-center" />
-                           </div>
-                           <div className="flex flex-col gap-1">
-                             <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Custo Total (R$)</label>
-                             <input type="text" value={item.cost} onChange={(e) => handleItemChange(item.id, 'cost', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00" className="pos-input h-10 text-sm tabular-nums text-right" />
-                           </div>
-                        </div>
-                      </div>
-                    );
-                  }
+          <div className="p-6 border-b border-solid-border bg-solid-panel pointer-events-none">
+            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+              <PackageCheck size={16} className="text-success" /> Produtos Recebidos
+            </h3>
+            <p className="text-xs text-ink-muted mt-1">Insira ou confira os produtos que chegaram para atualizar o estoque físico.</p>
+          </div>
 
+          <div className="p-5 flex flex-col gap-3 bg-solid/50 relative">
+
+            {reconciliationItems.length === 0 ? (
+              <div className="py-2 flex justify-center w-full relative z-10">
+                <button type="button" onClick={addExtraItem} className="h-12 w-full max-w-sm border-2 border-dashed border-solid-border-strong rounded-2xl flex items-center justify-center gap-2 text-[13px] font-bold text-ink-muted hover:text-ink hover:border-solid-border hover:bg-solid-panel transition-all cursor-pointer bg-solid-card shadow-sm">
+                  <Plus size={16} strokeWidth={2.5} /> Adicionar Produto à NF
+                </button>
+              </div>
+            ) : (
+              reconciliationItems.map((item, index) => {
+                if (item.status === 'extra') {
                   return (
-                    <div key={item.id} style={{ zIndex: 100 - index }} className={`list-card p-4 flex flex-col gap-3 transition-colors relative ${item.status === 'delivered' ? 'border-success bg-success-soft/20' : item.status === 'missing' ? 'border-danger bg-danger-soft/20' : item.status === 'different' ? 'border-warning bg-warning-soft/20' : 'border-solid-border-strong'}`}>
-                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex flex-col pointer-events-none">
-                          <strong className="text-sm font-bold text-ink">{item.name}</strong>
-                          <span className="text-[11px] font-semibold text-ink-muted mt-0.5">Esperado no pedido: {item.expectedQty} {item.unit}</span>
+                    <div key={item.id} style={{ zIndex: 100 - index }} className="list-card p-4 flex flex-col gap-4 border-accent shadow-sm animate-in fade-in slide-in-from-top-4 relative">
+                      <div className="flex items-center justify-between border-b border-solid-border pb-3">
+                        <div className="flex items-center gap-2 text-accent pointer-events-none">
+                          <Plus size={16} strokeWidth={3} />
+                          <strong className="text-sm font-bold">Produto Recebido</strong>
                         </div>
-                        <div className="flex bg-solid border border-solid-border p-1 rounded-[14px] shrink-0 relative z-10">
-                           <button onClick={() => handleStatusChange(item.id, 'delivered')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'delivered' ? 'bg-success text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><CheckCircle2 size={14} /> Entregue</button>
-                           <button onClick={() => handleStatusChange(item.id, 'different')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'different' ? 'bg-warning text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><AlertTriangle size={14} /> Diferente</button>
-                           <button onClick={() => handleStatusChange(item.id, 'missing')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'missing' ? 'bg-danger text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><X size={14} strokeWidth={3} /> Não Entregue</button>
+                        <button type="button" onClick={() => removeExtraItem(item.id)} className="w-8 h-8 rounded-full bg-danger-soft text-danger flex items-center justify-center hover:bg-danger hover:text-white transition-colors cursor-pointer">
+                          <X size={14} strokeWidth={3} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-[2fr_1fr_1fr] gap-4">
+                        <div className="flex flex-col gap-1 z-50">
+                          <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Buscar Produto</label>
+                          <ItemAutocomplete
+                            value={item.name}
+                            onChange={(val) => {
+                              handleItemChange(item.id, 'name', val);
+                              handleItemChange(item.id, 'inventoryItemId', '');
+                            }}
+                            onSelect={(opt) => handleSelectExtraItem(item.id, opt)}
+                            stockItems={stockItems}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Quantidade ({item.unit})</label>
+                          <input type="number" step="any" min="0" value={item.receivedQty} onChange={(e) => handleItemChange(item.id, 'receivedQty', e.target.value)} className="pos-input h-10 text-sm tabular-nums text-center" />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Custo Total (R$)</label>
+                          <input type="text" inputMode="decimal" value={item.cost} onChange={(e) => handleItemChange(item.id, 'cost', e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} placeholder="0.00" className="pos-input h-10 text-sm tabular-nums text-right" />
                         </div>
                       </div>
-
-                      {item.status && item.status !== 'missing' && (
-                        <div className="grid grid-cols-[1fr_1fr] gap-4 mt-2 pt-3 border-t border-solid-border animate-in fade-in zoom-in-95 duration-200">
-                           <div className="flex flex-col gap-1">
-                             <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Qtd Recebida ({item.unit})</label>
-                             <input type="number" value={item.receivedQty} onChange={(e) => handleItemChange(item.id, 'receivedQty', e.target.value)} disabled={item.status === 'delivered'} className={`pos-input h-10 text-sm tabular-nums text-center font-bold relative z-10 ${item.status === 'delivered' ? 'opacity-60 cursor-not-allowed bg-transparent' : 'bg-solid-card'}`} />
-                           </div>
-                           <div className="flex flex-col gap-1">
-                             <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Custo Total (R$)</label>
-                             <input type="text" value={item.cost} onChange={(e) => handleItemChange(item.id, 'cost', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0.00" className="pos-input h-10 text-sm tabular-nums text-right font-bold bg-solid-card relative z-10" />
-                           </div>
-                        </div>
-                      )}
                     </div>
                   );
-                })
-             )}
+                }
 
-             {reconciliationItems.length > 0 && (
-               <button type="button" onClick={addExtraItem} className="mt-2 h-12 w-full border-2 border-dashed border-solid-border-strong rounded-2xl flex items-center justify-center gap-2 text-[13px] font-bold text-ink-muted hover:text-ink hover:border-solid-border hover:bg-solid-panel transition-all cursor-pointer relative z-0 bg-solid-card shadow-sm">
-                 <Plus size={16} strokeWidth={2.5} /> Adicionar Produto à NF
-               </button>
-             )}
+                return (
+                  <div key={item.id} style={{ zIndex: 100 - index }} className={`list-card p-4 flex flex-col gap-3 transition-colors relative ${item.status === 'delivered' ? 'border-success bg-success-soft/20' : item.status === 'missing' ? 'border-danger bg-danger-soft/20' : item.status === 'different' ? 'border-warning bg-warning-soft/20' : 'border-solid-border-strong'}`}>
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                      <div className="flex flex-col pointer-events-none">
+                        <strong className="text-sm font-bold text-ink">{item.name}</strong>
+                        <span className="text-[11px] font-semibold text-ink-muted mt-0.5">Esperado no pedido: {item.expectedQty} {item.unit}</span>
+                      </div>
+                      <div className="flex bg-solid border border-solid-border p-1 rounded-[14px] shrink-0 relative z-10">
+                        <button type="button" onClick={() => handleStatusChange(item.id, 'delivered')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'delivered' ? 'bg-success text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><CheckCircle2 size={14} /> Entregue</button>
+                        <button type="button" onClick={() => handleStatusChange(item.id, 'different')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'different' ? 'bg-warning text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><AlertTriangle size={14} /> Diferente</button>
+                        <button type="button" onClick={() => handleStatusChange(item.id, 'missing')} className={`flex items-center gap-1.5 px-3 h-8 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${item.status === 'missing' ? 'bg-danger text-white shadow-md' : 'text-ink-muted hover:bg-solid-panel'}`}><X size={14} strokeWidth={3} /> Não Entregue</button>
+                      </div>
+                    </div>
 
-           </div>
+                    {item.status && item.status !== 'missing' && (
+                      <div className="grid grid-cols-[1fr_1fr] gap-4 mt-2 pt-3 border-t border-solid-border animate-in fade-in zoom-in-95 duration-200">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Qtd Recebida ({item.unit})</label>
+                          <input type="number" step="any" min="0" value={item.receivedQty} onChange={(e) => handleItemChange(item.id, 'receivedQty', e.target.value)} disabled={item.status === 'delivered'} className={`pos-input h-10 text-sm tabular-nums text-center font-bold relative z-10 ${item.status === 'delivered' ? 'opacity-60 cursor-not-allowed bg-transparent' : 'bg-solid-card'}`} />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Custo Total (R$)</label>
+                          <input type="text" inputMode="decimal" value={item.cost} onChange={(e) => handleItemChange(item.id, 'cost', e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} placeholder="0.00" className="pos-input h-10 text-sm tabular-nums text-right font-bold bg-solid-card relative z-10" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            {reconciliationItems.length > 0 && (
+              <button type="button" onClick={addExtraItem} className="mt-2 h-12 w-full border-2 border-dashed border-solid-border-strong rounded-2xl flex items-center justify-center gap-2 text-[13px] font-bold text-ink-muted hover:text-ink hover:border-solid-border hover:bg-solid-panel transition-all cursor-pointer relative z-0 bg-solid-card shadow-sm">
+                <Plus size={16} strokeWidth={2.5} /> Adicionar Produto à NF
+              </button>
+            )}
+
+          </div>
         </div>
+
+        {error && (
+          <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-xs font-bold">
+            {error}
+          </div>
+        )}
       </div>
 
       <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
-        <button type="button" onClick={onSave} disabled={isPending || reconciliationItems.length === 0} className="btn-primary flex-1 shadow-lg h-12! text-[15px]">
+        <button type="button" onClick={handleConfirm} disabled={isPending || reconciliationItems.length === 0 || !invoiceData.nfNumber?.trim()} className="btn-primary flex-1 shadow-lg h-12! text-[15px] disabled:opacity-50">
           {isPending ? <Loader2 size={18} className="animate-spin" /> : 'Confirmar e Injetar no Estoque'}
         </button>
       </div>

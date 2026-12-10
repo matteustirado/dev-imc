@@ -90,7 +90,7 @@ export function ReturnModal({ unitId, originRect, onClose }) {
               <div>
                 <h1 className="text-xl font-bold tracking-tight leading-tight">Retorno de Cliente</h1>
                 <p className="text-xs opacity-60 mt-0.5">
-                  Reabertura de comandas dentro de {retorno.state.returnTimeLimit}h
+                  Reabertura de comandas dentro de {retorno.state.returnTimeLabel}
                 </p>
               </div>
             </div>
