@@ -17,6 +17,13 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
+function sanitizeNonNegativeDecimal(raw) {
+  const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  if (parts.length <= 1) return normalized;
+  return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+}
+
 export function CloseCanvas({ closeLogic, initialTab }) {
   const { state, actions, drags, mutations } = closeLogic;
 
@@ -126,12 +133,12 @@ export function CloseCanvas({ closeLogic, initialTab }) {
   };
 
   return (
-    <div {...drags.canvasScrollDrag.scrollProps} className="flex flex-col min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pr-2 select-none cursor-grab active:cursor-grabbing relative">
+    <div {...drags.canvasScrollDrag.scrollProps} className="flex flex-col min-h-0 shrink-0 lg:shrink lg:overflow-y-auto overflow-x-hidden no-scrollbar lg:pr-2 select-none cursor-grab active:cursor-grabbing relative">
 
       <div className="grid [grid-template-areas:'stack'] w-full items-start">
 
         <div
-          className={`[grid-area:stack] flex flex-col gap-6 w-full transition-all duration-300 ease-out ${
+          className={`[grid-area:stack] flex flex-col gap-5 md:gap-6 w-full transition-all duration-300 ease-out ${
             activeTab !== null ? '-translate-x-8 opacity-0 pointer-events-none' : 'translate-x-0 opacity-100 z-10'
           }`}
         >
@@ -142,19 +149,19 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="flex flex-col surface-solid rounded-2xl p-3 focus-within:border-success transition-all">
                 <label className="text-[11px] font-bold text-success flex items-center gap-1.5 mb-2 uppercase"><QrCode size={14} /> Total PIX</label>
-                <input type="number" step="0.01" placeholder="0,00" value={state.counts.pix} onChange={(e) => actions.handleCountChange('pix', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
+                <input type="text" inputMode="decimal" placeholder="0,00" value={state.counts.pix} onChange={(e) => actions.handleCountChange('pix', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums" />
               </div>
               <div className="flex flex-col surface-solid rounded-2xl p-3 focus-within:border-sky-500 transition-all">
                 <label className="text-[11px] font-bold text-sky-500 flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Crédito</label>
-                <input type="number" step="0.01" placeholder="0,00" value={state.counts.credit} onChange={(e) => actions.handleCountChange('credit', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
+                <input type="text" inputMode="decimal" placeholder="0,00" value={state.counts.credit} onChange={(e) => actions.handleCountChange('credit', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums" />
               </div>
               <div className="flex flex-col surface-solid rounded-2xl p-3 focus-within:border-indigo-500 transition-all">
                 <label className="text-[11px] font-bold text-indigo-500 flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Débito</label>
-                <input type="number" step="0.01" placeholder="0,00" value={state.counts.debit} onChange={(e) => actions.handleCountChange('debit', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
+                <input type="text" inputMode="decimal" placeholder="0,00" value={state.counts.debit} onChange={(e) => actions.handleCountChange('debit', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums" />
               </div>
               <div className="flex flex-col surface-solid rounded-2xl p-3 focus-within:border-warning transition-all">
                 <label className="text-[11px] font-bold text-warning flex items-center gap-1.5 mb-2 uppercase"><Banknote size={14} /> Dinheiro</label>
-                <input type="number" step="0.01" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
+                <input type="text" inputMode="decimal" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="w-full text-xl font-bold bg-transparent text-current outline-none tabular-nums" />
               </div>
             </div>
           </section>
@@ -169,18 +176,18 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             />
           </section>
 
-          <div className="flex gap-3 shrink-0 mb-6" onClick={(e) => e.stopPropagation()}>
+          <div className="flex flex-col sm:flex-row gap-3 shrink-0 mb-2 lg:mb-6" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setActiveTab('sangria')}
-              className="flex-1 h-14 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
+              className="flex-1 h-14 px-4 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
             >
               <Banknote size={18} strokeWidth={2.5} /> Sangrias do Turno ({state.sangrias.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('nf')}
-              className="flex-1 h-14 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
+              className="flex-1 h-14 px-4 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
             >
               <FileText size={18} strokeWidth={2.5} /> NFs Avulsas ({state.nfs.length})
             </button>
@@ -198,14 +205,14 @@ export function CloseCanvas({ closeLogic, initialTab }) {
               <ArrowLeft size={18} />
             </button>
             <div>
-              <h3 className="text-xl font-bold flex items-center gap-2"><Banknote size={20} className="text-warning" /> Sangrias do Turno</h3>
+              <h3 className="text-lg md:text-xl font-bold flex items-center gap-2"><Banknote size={20} className="text-warning" /> Sangrias do Turno</h3>
               <p className="text-xs opacity-60 mt-1">Registre retiradas de dinheiro em espécie para o cofre geral.</p>
             </div>
           </div>
 
-          <div className="flex gap-3 mb-6">
-            <input type="number" step="0.01" placeholder="Valor (R$)" value={tempSangria} onChange={(e) => setTempSangria(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddSangria()} className="pos-input flex-1 h-14! rounded-2xl! text-base! font-bold [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
-            <button type="button" onClick={handleAddSangria} disabled={!tempSangria || mutations.addMovementMutation.isPending} className="h-14 px-8 rounded-2xl bg-warning text-white font-bold text-sm hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50">
+          <div className="flex flex-col sm:flex-row gap-3 mb-6">
+            <input type="text" inputMode="decimal" placeholder="Valor (R$)" value={tempSangria} onChange={(e) => setTempSangria(sanitizeNonNegativeDecimal(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && handleAddSangria()} className="pos-input flex-1 h-14! rounded-2xl! text-base! font-bold tabular-nums" />
+            <button type="button" onClick={handleAddSangria} disabled={!tempSangria || mutations.addMovementMutation.isPending} className="h-14 px-8 rounded-2xl bg-warning text-white font-bold text-sm hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0">
               {mutations.addMovementMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />} Lançar Sangria
             </button>
           </div>
@@ -217,10 +224,10 @@ export function CloseCanvas({ closeLogic, initialTab }) {
           ) : (
             <div className="flex flex-col gap-3">
               {state.sangrias.map((s) => (
-                <div key={s.id} className="flex justify-between items-center surface-solid p-4 rounded-2xl gap-3">
+                <div key={s.id} className="flex flex-wrap justify-between items-center surface-solid p-4 rounded-2xl gap-3">
                   <span className="text-sm font-semibold opacity-80">Sangria registrada às {s.time}</span>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-lg font-bold text-warning tabular-nums mr-2">{formatCurrency(s.amount)}</span>
+                  <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 ml-auto">
+                    <span className="text-lg font-bold text-warning tabular-nums mr-1">{formatCurrency(s.amount)}</span>
                     <button
                       type="button"
                       onClick={() => actions.reprintSangria(s)}
@@ -257,13 +264,13 @@ export function CloseCanvas({ closeLogic, initialTab }) {
               <ArrowLeft size={18} />
             </button>
             <div>
-              <h3 className="text-xl font-bold flex items-center gap-2"><FileText size={20} className="text-warning" /> NFs Avulsas</h3>
+              <h3 className="text-lg md:text-xl font-bold flex items-center gap-2"><FileText size={20} className="text-warning" /> NFs Avulsas</h3>
               <p className="text-xs opacity-60 mt-1">Registre despesas e retiradas de urgência para compras pontuais.</p>
             </div>
           </div>
 
           <div className="flex flex-col md:flex-row gap-3 mb-6">
-            <input type="number" step="0.01" placeholder="Valor (R$)" value={tempNfAmount} onChange={(e) => setTempNfAmount(e.target.value)} className="pos-input w-full md:w-36 h-14! rounded-2xl! text-base! font-bold shrink-0 [&::-webkit-inner-spin-button]:appearance-none [-moz-appearance:textfield]" />
+            <input type="text" inputMode="decimal" placeholder="Valor (R$)" value={tempNfAmount} onChange={(e) => setTempNfAmount(sanitizeNonNegativeDecimal(e.target.value))} className="pos-input w-full md:w-36 h-14! rounded-2xl! text-base! font-bold tabular-nums shrink-0" />
 
             {selectedReason === 'Outros' ? (
               <div className="flex-1 flex gap-2 animate-in fade-in duration-200 min-w-0">
@@ -325,7 +332,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
           ) : (
             <div className="flex flex-col gap-3">
               {state.nfs.map((nf) => (
-                <div key={nf.id} className="flex justify-between items-center surface-solid p-4 rounded-2xl gap-3">
+                <div key={nf.id} className="flex flex-wrap justify-between items-center surface-solid p-4 rounded-2xl gap-3">
                   <div className="flex flex-col min-w-0">
                     <span className="text-base font-bold truncate">{nf.reason}</span>
                     <div className="flex items-center gap-3 mt-1">
@@ -335,8 +342,8 @@ export function CloseCanvas({ closeLogic, initialTab }) {
                       )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-lg font-bold text-warning tabular-nums mr-2">{formatCurrency(nf.amount)}</span>
+                  <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 ml-auto">
+                    <span className="text-lg font-bold text-warning tabular-nums mr-1">{formatCurrency(nf.amount)}</span>
                     <button
                       type="button"
                       onClick={() => actions.reprintNf(nf)}

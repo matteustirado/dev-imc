@@ -46,16 +46,11 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }
 
   useEffect(() => {
     const handleModalClosing = () => setIsExiting(true);
-    const handleEsc = (e) => {
-      if (e.key === 'Escape' || e.key === 'Esc') setIsExiting(true);
-    };
 
     window.addEventListener('modalClosingStart', handleModalClosing);
-    document.addEventListener('keydown', handleEsc, true);
 
     return () => {
       window.removeEventListener('modalClosingStart', handleModalClosing);
-      document.removeEventListener('keydown', handleEsc, true);
     };
   }, []);
 
@@ -76,8 +71,10 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }
   const items = visibleGroup === 'operation' ? OPERATION_ITEMS : TOOLS_ITEMS;
 
   return (
-    <div className={`fixed left-6 top-1/2 -translate-y-1/2 z-100 flex flex-col gap-2 transition-all duration-200 ease-out ${isExiting ? 'opacity-0 -translate-x-4 pointer-events-none' : 'opacity-100 translate-x-0'}`}>
-
+    <nav
+      aria-label="Navegação rápida"
+      className={`hidden min-[1360px]:flex fixed left-4 2xl:left-6 top-1/2 -translate-y-1/2 z-100 flex-col gap-2 transition-all duration-200 ease-out ${isExiting ? 'opacity-0 -translate-x-4 pointer-events-none' : 'opacity-100 translate-x-0'}`}
+    >
       <div className="surface-glass-card p-2 rounded-3xl flex flex-col gap-2 border border-solid-border-strong shadow-2xl">
         {items.map((item) => {
           const isActive = activeModule === item.id;
@@ -87,6 +84,8 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }
             <button
               key={item.id}
               type="button"
+              aria-label={item.label}
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onSwitch(item.id)}
               className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all cursor-pointer relative group ${
                 isActive
@@ -96,13 +95,16 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }
             >
               <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
 
-              <span className="absolute left-full ml-4 px-3 py-2 rounded-xl surface-glass-card border border-solid-border-strong text-ink text-xs font-bold whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity shadow-2xl z-100">
+              <span
+                aria-hidden="true"
+                className="absolute left-full ml-4 px-3 py-2 rounded-xl surface-glass-card border border-solid-border-strong text-ink text-xs font-bold whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity shadow-2xl z-100"
+              >
                 {item.label}
               </span>
             </button>
           );
         })}
       </div>
-    </div>
+    </nav>
   );
 }

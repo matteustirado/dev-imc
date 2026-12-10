@@ -89,7 +89,7 @@ export function Operational({ unitId, currentView }) {
   const shiftShortCode = summary?.shift?.shortCode || shiftData.id.slice(0, 8).toUpperCase();
 
   return (
-    <div className="pointer-events-auto w-[min(1320px,calc(100vw-64px))] flex flex-col gap-6 animate-in fade-in duration-300">
+    <div className="pointer-events-auto w-[min(1320px,calc(100vw-24px))] md:w-[min(1320px,calc(100vw-64px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-6 py-1 animate-in fade-in duration-300">
 
       <QuickNavBar
         activeGroup={activeGroup}
@@ -98,7 +98,7 @@ export function Operational({ unitId, currentView }) {
         currentView={currentView}
       />
 
-      <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-6 h-72.5">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 lg:h-72.5 shrink-0">
 
         <AudienceChart
           chartData={summary?.chartData || []}
@@ -106,32 +106,32 @@ export function Operational({ unitId, currentView }) {
           currentCount={metrics.activeCheckInsCount ?? 0}
         />
 
-        <div className="surface-glass-card rounded-4xl flex flex-col overflow-hidden relative group">
-          <div className="flex-1 p-6 flex flex-col relative z-10">
-            <div className="flex items-start justify-between w-full shrink-0">
-              <div>
-                <h2 className="text-xl font-semibold tracking-tight">Painel Operacional</h2>
-                <p className="text-[13px] opacity-75 mt-1">Status do turno #{shiftShortCode} e controle de fluxo</p>
+        <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
+            <div className="flex items-start justify-between gap-3 w-full shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Painel Operacional</h2>
+                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Status do turno #{shiftShortCode} e controle de fluxo</p>
               </div>
               <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                 <Users size={14} strokeWidth={2.5} />
               </span>
             </div>
 
-            <div className="flex items-center justify-between mt-6 px-2">
-              <div className="flex flex-col">
+            <div className="flex items-center justify-between mt-5 md:mt-6 px-1 md:px-2">
+              <div className="flex flex-col min-w-0">
                 <span className="text-[11px] font-bold opacity-60 uppercase tracking-wider">Valor Atual</span>
-                <span className="text-4xl font-black tabular-nums tracking-tighter mt-1">
+                <span className="text-3xl sm:text-4xl font-black tabular-nums tracking-tighter mt-1">
                   {formatCurrency(pricing.entryPrice ?? 0)}
                 </span>
                 <span className="text-[11px] font-bold text-success mt-1 truncate max-w-44">
                   {pricing.priceRuleLabel || 'Tarifa Padrão'}
                 </span>
               </div>
-              <div className="w-px h-16 bg-current/10 mx-6" />
-              <div className="flex flex-col items-end">
+              <div className="w-px h-16 bg-current/10 mx-3 sm:mx-6 shrink-0" />
+              <div className="flex flex-col items-end shrink-0">
                 <span className="text-[11px] font-bold opacity-60 uppercase tracking-wider">Check-ins Abertos</span>
-                <span className="text-4xl font-black tabular-nums tracking-tighter mt-1">
+                <span className="text-3xl sm:text-4xl font-black tabular-nums tracking-tighter mt-1">
                   {metrics.activeCheckInsCount ?? 0}
                 </span>
                 <span className="text-[11px] font-bold opacity-60 mt-1 tabular-nums">
@@ -141,54 +141,54 @@ export function Operational({ unitId, currentView }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-3 px-6 pb-6 shrink-0 relative z-10">
-            <button type="button" onClick={(e) => handleOpenModal('checkin', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
-              <UserPlus size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
-              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Check-in</span>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 px-4 sm:px-6 pb-4 sm:pb-6 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('checkin', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <UserPlus size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Check-in</span>
             </button>
-            <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
-              <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
-              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Checkout</span>
+            <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Checkout</span>
             </button>
-            <button type="button" onClick={(e) => handleOpenModal('retorno', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
-              <RotateCcw size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
-              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Retorno</span>
+            <button type="button" onClick={(e) => handleOpenModal('retorno', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <RotateCcw size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Retorno</span>
             </button>
-            <button type="button" onClick={(e) => handleOpenModal('fechamento', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
-              <Archive size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5" />
-              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100">Fechar Caixa</span>
+            <button type="button" onClick={(e) => handleOpenModal('fechamento', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <Archive size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
+              <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Fechar Caixa</span>
             </button>
           </div>
         </div>
 
       </div>
 
-      <div className="w-full grid grid-cols-1 lg:grid-cols-4 gap-6 h-70">
+      <div className="w-full grid grid-cols-1 lg:grid-cols-4 gap-4 md:gap-6 lg:h-70 shrink-0">
 
-        <div className="lg:col-span-3 surface-glass rounded-4xl flex flex-col overflow-hidden relative group">
-          <div className="flex items-start justify-between p-6 pb-4 shrink-0 relative z-10">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight">Histórico de Movimentação</h2>
-              <p className="text-[13px] opacity-75 mt-1">Entradas e saídas recentes registradas no turno #{shiftShortCode}</p>
+        <div className="lg:col-span-3 surface-glass rounded-3xl md:rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex items-start justify-between gap-3 p-5 md:p-6 pb-4 shrink-0 relative z-10">
+            <div className="min-w-0">
+              <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Histórico de Movimentação</h2>
+              <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Entradas e saídas recentes registradas no turno #{shiftShortCode}</p>
             </div>
 
-            <button type="button" onClick={(e) => handleOpenModal('historico', e)} className="btn-primary h-9! px-4! text-[12px]! shadow-sm cursor-pointer">
+            <button type="button" onClick={(e) => handleOpenModal('historico', e)} className="btn-primary h-9! px-3.5! md:px-4! text-[12px]! shadow-sm cursor-pointer shrink-0">
               Ver Completo <ArrowRight size={14} />
             </button>
           </div>
 
-          <div className="flex-1 overflow-hidden px-6 pb-4 flex flex-col gap-2">
+          <div className="flex-1 overflow-hidden px-4 md:px-6 pb-4 flex flex-col gap-2">
             {isLoadingSummary ? (
-              <div className="flex-1 flex items-center justify-center"><Loader2 size={22} className="animate-spin text-accent" /></div>
+              <div className="flex-1 flex items-center justify-center py-6"><Loader2 size={22} className="animate-spin text-accent" /></div>
             ) : recentHistory.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-xs font-semibold opacity-50">
+              <div className="flex-1 flex items-center justify-center py-6 text-xs font-semibold opacity-50">
                 Nenhuma entrada ou saída registrada recentemente.
               </div>
             ) : (
               recentHistory.map((item) => (
-                <div key={item.id} className="flex items-center justify-between py-2 border-b border-white/5 px-2 shrink-0 pointer-events-none select-none">
-                  <div className="flex items-center gap-4 min-w-0">
-                    <span className={`w-20 flex justify-center text-[10px] font-bold px-2 py-1 rounded border ${
+                <div key={item.id} className="flex items-center justify-between py-2 border-b border-white/5 px-1 md:px-2 shrink-0 pointer-events-none select-none gap-2">
+                  <div className="flex items-center gap-2.5 md:gap-4 min-w-0">
+                    <span className={`w-18 md:w-20 flex justify-center text-[10px] font-bold px-2 py-1 rounded border shrink-0 ${
                       item.type === 'out'
                         ? 'bg-red-500/10 border-red-500/20 text-red-500'
                         : item.type === 'return'
@@ -197,11 +197,11 @@ export function Operational({ unitId, currentView }) {
                     }`}>
                       {item.label}
                     </span>
-                    <span className="text-[14px] font-bold truncate">{item.name}</span>
+                    <span className="text-[13px] md:text-[14px] font-bold truncate">{item.name}</span>
                   </div>
-                  <div className="flex items-center gap-6 shrink-0">
-                    <span className="text-[13px] font-bold text-white/80 tabular-nums">{item.comanda}</span>
-                    <span className="text-[13px] font-bold text-white/50 tabular-nums">{item.time}</span>
+                  <div className="flex items-center gap-3 md:gap-6 shrink-0">
+                    <span className="text-[12px] md:text-[13px] font-bold text-white/80 tabular-nums">{item.comanda}</span>
+                    <span className="text-[12px] md:text-[13px] font-bold text-white/50 tabular-nums">{item.time}</span>
                   </div>
                 </div>
               ))
@@ -209,11 +209,11 @@ export function Operational({ unitId, currentView }) {
           </div>
         </div>
 
-        <div className="lg:col-span-1 surface-glass rounded-4xl flex flex-col overflow-hidden relative group">
-          <div className="flex items-start justify-between p-6 pb-2 shrink-0 relative z-10">
+        <div className="lg:col-span-1 surface-glass rounded-3xl md:rounded-4xl flex flex-col overflow-hidden relative group">
+          <div className="flex items-start justify-between p-5 md:p-6 pb-2 shrink-0 relative z-10">
             <div>
-              <h2 className="text-xl font-semibold tracking-tight">Armários</h2>
-              <p className="text-[13px] opacity-75 mt-1">Ocupação geral</p>
+              <h2 className="text-lg md:text-xl font-semibold tracking-tight">Armários</h2>
+              <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1">Ocupação geral</p>
             </div>
             <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
               <Box size={14} strokeWidth={2.5} />
@@ -226,10 +226,10 @@ export function Operational({ unitId, currentView }) {
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             onPointerMove={handlePointerMove}
-            className="flex-1 px-6 pb-6 pt-2 flex flex-col gap-4 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing relative z-10"
+            className="flex-1 px-5 md:px-6 pb-5 md:pb-6 pt-2 flex flex-col gap-4 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing relative z-10"
           >
             {lockersByTier.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-xs font-semibold opacity-50 text-center">
+              <div className="flex-1 flex items-center justify-center py-6 text-xs font-semibold opacity-50 text-center">
                 Nenhum tamanho de armário configurado.
               </div>
             ) : (

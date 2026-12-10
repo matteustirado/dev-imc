@@ -5,8 +5,8 @@ export function CloseCommand({ closeLogic }) {
   const { state, actions, drags, mutations } = closeLogic;
 
   return (
-    <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
-      <div className="flex items-start justify-between mb-5 shrink-0">
+    <div className="surface-solid rounded-3xl p-5 md:p-6 flex flex-col h-auto lg:h-full min-h-0 shrink-0 lg:overflow-hidden shadow-xl">
+      <div className="flex items-start justify-between mb-4 md:mb-5 shrink-0">
         <div>
           <h2 className="text-lg font-bold tracking-tight">Resumo do Turno</h2>
           <p className="text-xs opacity-60">Soma das declarações e retiradas</p>
@@ -18,7 +18,7 @@ export function CloseCommand({ closeLogic }) {
         )}
       </div>
 
-      <div {...drags.commandScrollDrag.scrollProps} className="flex-1 min-h-0 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-4 py-4 border-t border-b border-current/10 text-sm pr-0.5">
+      <div {...drags.commandScrollDrag.scrollProps} className="flex-1 min-h-0 lg:overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-4 py-4 border-t border-b border-current/10 text-sm pr-0.5">
 
         <div className="flex flex-col gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wider opacity-60 mb-1">Entradas (Físico)</span>

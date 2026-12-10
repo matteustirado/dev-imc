@@ -103,19 +103,22 @@ export function Dashboard({ unitId, currentView }) {
   const eligibleReturnsCount = summary?.metrics?.eligibleReturnsCount ?? 0;
 
   return (
-    <div className="pointer-events-auto w-[min(1320px,calc(100vw-64px))] flex flex-col items-center gap-4.5 animate-in fade-in duration-300">
+    <div className="pointer-events-auto w-[min(1320px,calc(100vw-24px))] md:w-[min(1320px,calc(100vw-64px))] max-h-full overflow-y-auto no-scrollbar flex flex-col items-center gap-4 md:gap-4.5 py-1 animate-in fade-in duration-300">
 
       <QuickNavBar activeGroup={getActiveGroup()} activeModule={activeModalConfig?.id} onSwitch={handleQuickSwitch} currentView={currentView} />
 
-      <div className="w-full grid grid-cols-4 gap-6">
-        <div onClick={(e) => handleOpenModal('checkin', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
-          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
-            <div className="flex items-start justify-between w-full shrink-0">
-              <div><h2 className="text-xl font-semibold tracking-tight">Check-in</h2><p className="text-[13px] opacity-75 mt-1">Entrada & Abertura</p></div>
+      <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-6 shrink-0">
+        <div onClick={(e) => handleOpenModal('checkin', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between gap-3 w-full shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Check-in</h2>
+                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">Entrada & Abertura</p>
+              </div>
               <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><ArrowUpRight size={14} strokeWidth={2.5} /></span>
             </div>
 
-            <div className="flex-1 flex items-center justify-between w-full mt-2 gap-2">
+            <div className="flex-1 flex items-center justify-between w-full mt-3 md:mt-2 gap-2">
               <span className="text-[13px] font-semibold opacity-70 shrink-0">Preço atual</span>
               <span className="text-[13px] font-bold tabular tracking-tight text-right truncate">
                 {formatCurrency(entryPrice)}
@@ -123,73 +126,82 @@ export function Dashboard({ unitId, currentView }) {
             </div>
           </div>
 
-          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-            <button type="button" onClick={(e) => handleOpenModal('swap_locker', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-              <span>Trocar Armário</span><Replace size={14} className="text-accent" />
+          <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('swap_locker', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Trocar Armário</span><Replace size={14} className="text-accent shrink-0" />
             </button>
           </div>
         </div>
 
-        <div onClick={(e) => handleOpenModal('checkout', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
-          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
-            <div className="flex items-start justify-between w-full shrink-0">
-              <div><h2 className="text-xl font-semibold tracking-tight">Checkout</h2><p className="text-[13px] opacity-75 mt-1">Fechamento de Conta</p></div>
+        <div onClick={(e) => handleOpenModal('checkout', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between gap-3 w-full shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Checkout</h2>
+                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">Fechamento de Conta</p>
+              </div>
               <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><ArrowUpRight size={14} strokeWidth={2.5} /></span>
             </div>
 
-            <div className="flex-1 flex items-center justify-between w-full mt-2">
-              <span className="text-[13px] font-semibold opacity-70">Checkouts</span>
+            <div className="flex-1 flex items-center justify-between w-full mt-3 md:mt-2 gap-2">
+              <span className="text-[13px] font-semibold opacity-70 shrink-0">Checkouts</span>
               <span className="text-[13px] font-bold tabular tracking-tight text-right">
                 {shiftCheckoutsCount} {shiftCheckoutsCount === 1 ? 'comanda' : 'comandas'}
               </span>
             </div>
           </div>
 
-          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-            <button type="button" onClick={(e) => handleOpenModal('block_consumption', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-              <span>Bloquear Consumo</span><Lock size={14} className="text-danger" />
+          <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('block_consumption', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Bloquear Consumo</span><Lock size={14} className="text-danger shrink-0" />
             </button>
           </div>
         </div>
 
-        <div onClick={(e) => handleOpenModal('retorno', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
-          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
-            <div className="flex items-start justify-between w-full shrink-0">
-              <div><h2 className="text-xl font-semibold tracking-tight">Retorno</h2><p className="text-[13px] opacity-75 mt-1">Reabertura de Comanda</p></div>
+        <div onClick={(e) => handleOpenModal('retorno', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between gap-3 w-full shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Retorno</h2>
+                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">Reabertura de Comanda</p>
+              </div>
               <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><RotateCcw size={14} strokeWidth={2.5} /></span>
             </div>
 
-            <div className="flex-1 flex items-center justify-between w-full mt-2">
-              <span className="text-[13px] font-semibold opacity-70">Retornos válidos</span>
+            <div className="flex-1 flex items-center justify-between w-full mt-3 md:mt-2 gap-2">
+              <span className="text-[13px] font-semibold opacity-70 shrink-0">Retornos válidos</span>
               <span className="text-[13px] font-bold tabular tracking-tight text-right">
                 {eligibleReturnsCount} no prazo
               </span>
             </div>
           </div>
 
-          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-            <button type="button" onClick={(e) => handleOpenModal('block_returns', e)} className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-              <span>Bloquear Retornos</span><Lock size={14} className="text-danger" />
+          <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+            <button type="button" onClick={(e) => handleOpenModal('block_returns', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+              <span>Bloquear Retornos</span><Lock size={14} className="text-danger shrink-0" />
             </button>
           </div>
         </div>
 
-        <div onClick={(e) => handleOpenModal('fechamento', e)} className="aspect-4/3 surface-glass-card rounded-4xl flex flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:scale-105 group cursor-pointer relative">
-          <div className="flex-1 p-6 flex flex-col focus:outline-none relative z-10">
-            <div className="flex items-start justify-between w-full shrink-0">
-              <div><h2 className="text-xl font-semibold tracking-tight">Fechar Caixa</h2><p className="text-[13px] opacity-75 mt-1">Encerramento de Turno</p></div>
+        <div onClick={(e) => handleOpenModal('fechamento', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+          <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
+            <div className="flex items-start justify-between gap-3 w-full shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Fechar Caixa</h2>
+                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">Encerramento de Turno</p>
+              </div>
               <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><Archive size={14} strokeWidth={2.5} /></span>
             </div>
 
-            <div className="flex-1 flex items-center justify-between w-full mt-2">
-              <span className="text-[13px] font-semibold opacity-70">Status</span>
+            <div className="flex-1 flex items-center justify-between w-full mt-3 md:mt-2 gap-2">
+              <span className="text-[13px] font-semibold opacity-70 shrink-0">Status</span>
               <span className="text-[13px] font-bold tabular tracking-tight text-right text-emerald-400">
                 Aberto (#{shiftData.id.slice(0, 8).toUpperCase()})
               </span>
             </div>
           </div>
 
-          <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+          <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
             <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'sangria')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer">Sangria</button>
             <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'nf')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">Lançar NF</button>
           </div>

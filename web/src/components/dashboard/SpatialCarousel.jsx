@@ -4,15 +4,15 @@ import { ArrowUpRight, Lock } from 'lucide-react';
 export function SpatialCarousel({ modules, onOpenModal }) {
   const trackRef = useRef(null);
   const containerRef = useRef(null);
-  
-  const dragState = useRef({ 
-    active: false, 
-    startX: 0, 
+
+  const dragState = useRef({
+    active: false,
+    startX: 0,
     startScroll: 0,
     lastX: 0,
     lastTime: 0,
     velocity: 0,
-    hasDragged: false // <-- Nova flag para medir o arraste
+    hasDragged: false
   });
 
   const infiniteModules = [...modules, ...modules, ...modules, ...modules, ...modules];
@@ -35,11 +35,11 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
     const snapCarousel = (overrideTarget = null) => {
       if (dragState.current.active) return;
-      
+
       const step = getStepWidth();
       const loopWidth = baseCount * step;
       if (step <= 0) return;
-      
+
       let target = overrideTarget !== null ? overrideTarget : Math.round(track.scrollLeft / step) * step;
 
       if (target >= loopWidth * 3) {
@@ -60,7 +60,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
     const updateVisuals = () => {
       if (isResetting) return;
-      
+
       const loopWidth = baseCount * getStepWidth();
       if (loopWidth <= 0) return;
 
@@ -76,7 +76,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
       const containerRect = container.getBoundingClientRect();
       const safeLeft = containerRect.left;
-      const safeRight = containerRect.right - 24; 
+      const safeRight = containerRect.right - 24;
 
       const cards = track.querySelectorAll('.sector-card-glass');
       cards.forEach((card) => {
@@ -84,7 +84,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
         const cardLeft = rect.left;
         const width = rect.width;
         const cardRight = cardLeft + width;
-        
+
         const overlap = Math.max(0, Math.min(cardRight, safeRight) - Math.max(cardLeft, safeLeft));
         const visibleRatio = Math.max(0, Math.min(1, overlap / width));
 
@@ -127,7 +127,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
     const onScroll = () => {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(updateVisuals);
-      
+
       clearTimeout(snapTimer);
       if (!dragState.current.active) {
         snapTimer = setTimeout(() => snapCarousel(), 150);
@@ -141,32 +141,31 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
     const onPointerDown = (e) => {
       if (e.pointerType === 'touch' || e.button !== 0) return;
-      
+
       clearTimeout(snapTimer);
       dragState.current.active = true;
       dragState.current.hasDragged = false;
       dragState.current.startX = e.clientX;
       dragState.current.startScroll = track.scrollLeft;
-      
+
       dragState.current.lastX = e.clientX;
       dragState.current.lastTime = performance.now();
       dragState.current.velocity = 0;
-      
+
       track.classList.add('cursor-grabbing');
     };
 
     const onPointerMove = (e) => {
       if (!dragState.current.active) return;
       e.preventDefault();
-      
+
       const currentX = e.clientX;
       const dx = currentX - dragState.current.startX;
-      
-      // Se mover mais que 5 pixels, sinalizamos que foi um arraste
+
       if (Math.abs(dx) > 5) {
         dragState.current.hasDragged = true;
       }
-      
+
       track.scrollLeft = dragState.current.startScroll - dx;
 
       const now = performance.now();
@@ -185,11 +184,11 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
       const step = getStepWidth();
       let targetScroll = track.scrollLeft;
-      
+
       if (Math.abs(dragState.current.velocity) > 0.5) {
-        targetScroll -= (dragState.current.velocity * step * 0.6);
+        targetScroll -= dragState.current.velocity * step * 0.6;
       }
-      
+
       const finalTarget = Math.round(targetScroll / step) * step;
       snapCarousel(finalTarget);
     };
@@ -211,68 +210,78 @@ export function SpatialCarousel({ modules, onOpenModal }) {
     };
   }, [baseCount]);
 
-  // Função que intercepta o clique do card no final de um arraste
   const handleCardClick = (e, mod) => {
     if (dragState.current.hasDragged) {
       e.preventDefault();
       e.stopPropagation();
       return;
     }
-    
+
     if (mod.active) {
       onOpenModal(mod.id, e);
     }
   };
 
   return (
-    <div ref={containerRef} className="w-full relative mt-2">
-      <div className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full surface-glass flex items-center justify-center opacity-80 pointer-events-none">
+    <div ref={containerRef} className="w-full relative mt-1 md:mt-2 shrink-0" role="region" aria-label="Módulos do sistema">
+      <div
+        aria-hidden="true"
+        className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 md:w-10 md:h-10 rounded-full surface-glass flex items-center justify-center opacity-80 pointer-events-none"
+      >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <polyline points="9 18 15 12 9 6"></polyline>
         </svg>
       </div>
 
-      <div 
+      <div
         ref={trackRef}
-        className="w-full flex gap-5 overflow-x-auto pb-6 pt-2 no-scrollbar select-none"
+        className="w-full flex gap-4 md:gap-5 overflow-x-auto pb-4 md:pb-6 pt-2 no-scrollbar select-none"
         style={{ scrollBehavior: 'auto', WebkitOverflowScrolling: 'touch' }}
       >
-        {infiniteModules.map((mod, index) => (
-          <button 
-            key={`${mod.id}-${index}`}
-            type="button"
-            onClickCapture={(e) => handleCardClick(e, mod)}
-            className={`sector-card-glass surface-glass w-67.5 shrink-0 h-40 rounded-3xl p-5 flex flex-col justify-between text-left transition-transform duration-300 ${
-                mod.active 
-                    ? 'cursor-pointer hover:-translate-y-1' 
-                    : 'cursor-not-allowed opacity-60'
-                }`}
-            style={{ willChange: 'transform, opacity, filter' }}
-          >
-            <div className="flex items-start justify-between pointer-events-none">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight">{mod.title}</h2>
-                <p className="text-[12px] font-medium opacity-60 mt-0.5">{mod.desc}</p>
+        {infiniteModules.map((mod, index) => {
+          const copyIndex = baseCount > 0 ? Math.floor(index / baseCount) : 0;
+          const isClone = copyIndex !== 2;
+          const TitleTag = isClone ? 'span' : 'h2';
+
+          return (
+            <button
+              key={`${mod.id}-${index}`}
+              type="button"
+              aria-hidden={isClone ? 'true' : undefined}
+              tabIndex={isClone ? -1 : undefined}
+              onClickCapture={(e) => handleCardClick(e, mod)}
+              className={`sector-card-glass surface-glass w-60 sm:w-67.5 shrink-0 h-36 sm:h-40 rounded-3xl p-5 flex flex-col justify-between text-left transition-transform duration-300 ${
+                mod.active
+                  ? 'cursor-pointer hover:-translate-y-1'
+                  : 'cursor-not-allowed opacity-60'
+              }`}
+              style={{ willChange: 'transform, opacity, filter' }}
+            >
+              <div className="flex items-start justify-between gap-2 pointer-events-none">
+                <div className="min-w-0">
+                  <TitleTag className="block text-base sm:text-lg font-bold tracking-tight leading-snug">{mod.title}</TitleTag>
+                  <p className="text-[12px] font-medium opacity-60 mt-0.5 leading-snug">{mod.desc}</p>
+                </div>
+                {mod.active ? (
+                  <span className="w-7 h-7 rounded-full bg-current/10 flex items-center justify-center shrink-0">
+                    <ArrowUpRight size={14} />
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0">
+                    <Lock size={9} /> Manut.
+                  </span>
+                )}
               </div>
-              {mod.active ? (
-                <span className="w-7 h-7 rounded-full bg-current/10 flex items-center justify-center">
-                  <ArrowUpRight size={14} />
-                </span>
-              ) : (
-                <span className="px-2 py-0.5 rounded-full bg-red-500/15 border border-red-500/30 text-red-500 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1">
-                  <Lock size={9} /> Manut.
-                </span>
-              )}
-            </div>
-            
-            <div className="flex items-end justify-between mt-auto pointer-events-none">
-              <div className="flex flex-col">
-                <span className="text-[10px] font-semibold opacity-50 uppercase tracking-wider">Acesso</span>
-                <span className="text-[12px] font-semibold">{mod.active ? 'Liberado' : 'Bloqueado temporariamente'}</span>
+
+              <div className="flex items-end justify-between mt-auto pointer-events-none">
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-semibold opacity-50 uppercase tracking-wider">Acesso</span>
+                  <span className="text-[12px] font-semibold">{mod.active ? 'Liberado' : 'Bloqueado temporariamente'}</span>
+                </div>
               </div>
-            </div>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
