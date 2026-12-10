@@ -5,8 +5,9 @@ async function main() {
   const isProd = process.env.NODE_ENV === 'production';
 
   if (isProd && process.env.ALLOW_PRODUCTION_SEED !== 'true') {
-    console.error('Seed bloqueado em produção. Defina ALLOW_PRODUCTION_SEED=true com credenciais via ambiente apenas no bootstrap inicial.');
-    process.exit(1);
+    throw new Error(
+      'Seed bloqueado em produção. Defina ALLOW_PRODUCTION_SEED=true com credenciais via ambiente apenas no bootstrap inicial.'
+    );
   }
 
   const adminUsername = String(
@@ -17,11 +18,10 @@ async function main() {
   );
   const unitName = String(process.env.SEED_UNIT_NAME || "Ipanema Men's Club").trim();
 
-  if (!adminUsername || adminPassword.length < 8) {
-    if (isProd) {
-      console.error('Em produção, informe SEED_ADMIN_USERNAME e SEED_ADMIN_PASSWORD (mínimo 8 caracteres).');
-      process.exit(1);
-    }
+  if (isProd && (!adminUsername || adminPassword.length < 8)) {
+    throw new Error(
+      'Em produção, informe SEED_ADMIN_USERNAME e SEED_ADMIN_PASSWORD (mínimo 8 caracteres).'
+    );
   }
 
   console.log('Iniciando o Seed do banco de dados...');
@@ -67,11 +67,18 @@ async function main() {
   console.log(`Usuário DEV: ${admin.username}`);
 }
 
+let exitCode = 0;
+
 main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
+  .catch((error) => {
+    console.error(error?.message || error);
+    exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    try {
+      await prisma.$disconnect();
+    } catch {
+      // ignora erro ao encerrar conexão
+    }
+    process.exit(exitCode);
   });

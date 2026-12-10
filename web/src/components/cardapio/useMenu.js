@@ -109,7 +109,7 @@ export function useMenu() {
   });
 
   const togglePromoMutation = useMutation({
-    mutationFn: async ({ id, promo, action }) => console.log(`Futuro: Aplicar Cupons ${action} ${promo}`),
+    mutationFn: async () => null,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['menuItems'] })
   });
 
