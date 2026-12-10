@@ -26,6 +26,11 @@ function mapPaymentMethod(raw) {
   return PAYMENT_METHOD_MAP[key] || null;
 }
 
+function getEffectiveStayStart(checkIn) {
+  const latestReopen = checkIn?.checkInEventRecords?.[0]?.createdAt;
+  return new Date(latestReopen || checkIn.createdAt);
+}
+
 export const getCheckoutAccount = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -55,8 +60,14 @@ export const getCheckoutAccount = async (req, res) => {
         player: true,
         wristband: true,
         locker: { include: { tier: true } },
+        checkInEventRecords: {
+          where: { kind: 'REOPENED' },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { createdAt: true }
+        },
         orders: {
-          where: { status: { not: 'CANCELLED' } },
+          where: { status: 'UNPAID' },
           orderBy: { createdAt: 'asc' },
           include: {
             items: {
@@ -116,7 +127,8 @@ export const getCheckoutAccount = async (req, res) => {
       itemType: 'base'
     });
 
-    const hoursElapsed = (Date.now() - new Date(checkIn.createdAt).getTime()) / (1000 * 60 * 60);
+    const stayStart = getEffectiveStayStart(checkIn);
+    const hoursElapsed = (Date.now() - stayStart.getTime()) / (1000 * 60 * 60);
     const extraDays = Math.floor(hoursElapsed / 24);
     if (extraDays > 0) {
       const dailyRate = parseFloat(settings?.basePrice || 0);
@@ -257,8 +269,14 @@ export const processCheckout = async (req, res) => {
           player: true,
           wristband: true,
           locker: { include: { tier: true } },
+          checkInEventRecords: {
+            where: { kind: 'REOPENED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true }
+          },
           orders: {
-            where: { status: { not: 'CANCELLED' } },
+            where: { status: 'UNPAID' },
             include: {
               items: {
                 where: { voidedAt: null }
@@ -295,7 +313,8 @@ export const processCheckout = async (req, res) => {
           Number((parseFloat(ci.entryPrice) - parseFloat(ci.entryDiscount || 0)).toFixed(2))
         );
 
-        const hoursElapsed = (now.getTime() - new Date(ci.createdAt).getTime()) / (1000 * 60 * 60);
+        const stayStart = getEffectiveStayStart(ci);
+        const hoursElapsed = (now.getTime() - stayStart.getTime()) / (1000 * 60 * 60);
         const extraDays = Math.floor(hoursElapsed / 24);
         const originalExtraCharge = extraDays > 0
           ? Number((extraDays * parseFloat(settings?.basePrice || 0)).toFixed(2))
@@ -530,7 +549,8 @@ export const processCheckout = async (req, res) => {
         if (ci.orders.length > 0) {
           await tx.order.updateMany({
             where: {
-              id: { in: ci.orders.map((o) => o.id) }
+              id: { in: ci.orders.map((o) => o.id) },
+              status: 'UNPAID'
             },
             data: { status: 'PAID' }
           });

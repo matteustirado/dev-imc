@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import { openShift, getCurrentShift } from '../controllers/shift.controller.js';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
-// Todas as rotas de turno exigem que o usuário esteja logado (cookie válido)
-router.post('/open', requireAuth, openShift);
-router.get('/current', requireAuth, getCurrentShift);
+router.use(requireAuth);
+router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
+
+router.post('/open', openShift);
+router.get('/current', getCurrentShift);
 
 export default router;

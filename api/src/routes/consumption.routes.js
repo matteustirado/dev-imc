@@ -5,15 +5,15 @@ import {
   getBarQueue,
   deliverQueueItem
 } from '../controllers/consumption.controller.js';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
 router.use(requireAuth);
 
-router.get('/tab/:identifier', getCustomerTab);
-router.post('/order', createConsumptionOrder);
-router.get('/queue', getBarQueue);
-router.patch('/queue/:orderItemId/deliver', deliverQueueItem);
+router.get('/tab/:identifier', requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getCustomerTab);
+router.post('/order', requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), createConsumptionOrder);
+router.get('/queue', requireRole(['ATTENDANT', 'BARMAN', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getBarQueue);
+router.patch('/queue/:orderItemId/deliver', requireRole(['ATTENDANT', 'BARMAN', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), deliverQueueItem);
 
 export default router;

@@ -524,6 +524,7 @@ export const reopenCheckIn = async (req, res) => {
 export const blockReturns = async (req, res) => {
   try {
     const unitId = req.user.unitId;
+    const actorId = req.user.id;
     const { checkInId } = req.body || {};
 
     if (checkInId) {
@@ -535,21 +536,52 @@ export const blockReturns = async (req, res) => {
         return res.status(404).json({ error: 'Comanda encerrada não encontrada.' });
       }
 
-      await prisma.checkIn.update({
-        where: { id: checkInId },
-        data: { returnUntil: null }
+      await prisma.$transaction(async (tx) => {
+        await tx.checkIn.update({
+          where: { id: checkInId },
+          data: { returnUntil: null }
+        });
+
+        await tx.auditEvent.create({
+          data: {
+            unitId,
+            actorId,
+            action: 'RETURN_BLOCKED_SINGLE',
+            entityType: 'CheckIn',
+            entityId: target.id,
+            details: { comandaCode: target.comandaCode }
+          }
+        });
       });
+
+      const io = req.app.get('io');
+      if (io) io.emit('returns_updated', { unitId });
 
       return res.json({ success: true, blockedCount: 1 });
     }
 
-    const updated = await prisma.checkIn.updateMany({
-      where: {
-        status: 'CLOSED',
-        returnUntil: { gt: new Date() },
-        shift: { unitId }
-      },
-      data: { returnUntil: null }
+    const updated = await prisma.$transaction(async (tx) => {
+      const resUpdate = await tx.checkIn.updateMany({
+        where: {
+          status: 'CLOSED',
+          returnUntil: { gt: new Date() },
+          shift: { unitId }
+        },
+        data: { returnUntil: null }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'RETURNS_BLOCKED_ALL',
+          entityType: 'Unit',
+          entityId: unitId,
+          details: { blockedCount: resUpdate.count }
+        }
+      });
+
+      return resUpdate;
     });
 
     const io = req.app.get('io');

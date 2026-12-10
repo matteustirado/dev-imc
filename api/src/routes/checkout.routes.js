@@ -10,10 +10,22 @@ import { sensitiveLookupLimiter } from '../middlewares/rateLimitMiddleware.js';
 const router = Router();
 
 router.use(requireAuth);
-router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
-router.get('/account/:identifier', sensitiveLookupLimiter, getCheckoutAccount);
-router.post('/', processCheckout);
-router.patch('/block-consumption/:checkInId', toggleBlockConsumption);
+router.get(
+  '/account/:identifier',
+  requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']),
+  sensitiveLookupLimiter,
+  getCheckoutAccount
+);
+router.post(
+  '/',
+  requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']),
+  processCheckout
+);
+router.patch(
+  '/block-consumption/:checkInId',
+  requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']),
+  toggleBlockConsumption
+);
 
 export default router;

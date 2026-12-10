@@ -123,6 +123,7 @@ export const getCustomerTab = async (req, res) => {
     const history = [];
 
     for (const order of checkIn.orders) {
+      if (order.status !== 'UNPAID') continue;
       for (const item of order.items) {
         const lineCents = toCents(parseFloat(item.totalPrice));
         consumptionCents += lineCents;
@@ -414,6 +415,7 @@ export const createConsumptionOrder = async (req, res) => {
       if (settings?.consumptionLimitActive && settings?.consumptionLimitValue) {
         let existingCents = 0;
         for (const order of checkIn.orders || []) {
+          if (order.status !== 'UNPAID') continue;
           for (const item of order.items || []) {
             existingCents += toCents(parseFloat(item.totalPrice));
           }
@@ -535,11 +537,19 @@ export const createConsumptionOrder = async (req, res) => {
 export const getBarQueue = async (req, res) => {
   try {
     const unitId = req.user.unitId;
+    const role = req.user.role;
     const rawStation = String(req.query.station || '').trim().toUpperCase();
 
-    const stationFilter = rawStation === 'SOFT' || rawStation === 'PREP'
-      ? rawStation
-      : { in: ['SOFT', 'PREP'] };
+    let stationFilter;
+    if (role === 'ATTENDANT') {
+      stationFilter = 'SOFT';
+    } else if (role === 'BARMAN') {
+      stationFilter = 'PREP';
+    } else {
+      stationFilter = rawStation === 'SOFT' || rawStation === 'PREP'
+        ? rawStation
+        : { in: ['SOFT', 'PREP'] };
+    }
 
     const pendingItems = await prisma.orderItem.findMany({
       where: {

@@ -6,11 +6,12 @@ import {
   getActiveCheckIns,
   createCheckin
 } from '../controllers/checkin.controller.js';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
 router.use(requireAuth);
+router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
 router.get('/prepare', prepareCheckIn);
 router.get('/active', getActiveCheckIns);
