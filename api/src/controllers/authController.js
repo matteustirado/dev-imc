@@ -77,7 +77,8 @@ export const login = async (req, res) => {
         id: user.id,
         unitId: user.unitId,
         role: user.role,
-        pwv: getPasswordVersion(user.password)
+        pwv: getPasswordVersion(user.password),
+        iatMs: Date.now()
       },
       process.env.JWT_SECRET,
       { expiresIn: '12h' }

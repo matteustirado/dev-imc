@@ -19,6 +19,12 @@ export function getPasswordVersion(passwordHash) {
     .slice(0, 16);
 }
 
+export function getTokenIssuedAtMs(decoded) {
+  if (Number.isFinite(decoded?.iatMs)) return decoded.iatMs;
+  if (Number.isFinite(decoded?.iat)) return decoded.iat * 1000;
+  return null;
+}
+
 export const noStoreCache = (_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
@@ -70,7 +76,8 @@ export const requireAuth = async (req, res, next) => {
       return res.status(401).json({ error: 'Sessão revogada. Faça login novamente.' });
     }
 
-    if (decoded.iat) {
+    const tokenIssuedAtMs = getTokenIssuedAtMs(decoded);
+    if (tokenIssuedAtMs !== null) {
       const latestShiftClose = await prisma.auditEvent.findFirst({
         where: {
           actorId: user.id,
@@ -80,7 +87,7 @@ export const requireAuth = async (req, res, next) => {
         select: { createdAt: true }
       });
 
-      if (latestShiftClose && decoded.iat * 1000 < latestShiftClose.createdAt.getTime()) {
+      if (latestShiftClose && tokenIssuedAtMs < latestShiftClose.createdAt.getTime()) {
         res.clearCookie('token', getAuthCookieOptions());
         return res.status(401).json({ error: 'Sessão encerrada após fechamento do caixa. Faça login novamente.' });
       }

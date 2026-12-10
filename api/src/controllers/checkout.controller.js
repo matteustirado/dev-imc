@@ -233,11 +233,30 @@ export const processCheckout = async (req, res) => {
     const isManagerOrAbove = MANAGER_ROLES.includes(actorRole);
 
     const outcome = await prisma.$transaction(async (tx) => {
-      const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+      const lockedShifts = shiftId
+        ? await tx.$queryRaw`
+            SELECT \`id\`, \`status\`
+            FROM \`Shift\`
+            WHERE \`id\` = ${String(shiftId)}
+              AND \`unitId\` = ${unitId}
+              AND \`openedById\` = ${actorId}
+              AND \`status\` = 'OPEN'
+            LIMIT 1
+            FOR UPDATE
+          `
+        : await tx.$queryRaw`
+            SELECT \`id\`, \`status\`
+            FROM \`Shift\`
+            WHERE \`unitId\` = ${unitId}
+              AND \`openedById\` = ${actorId}
+              AND \`status\` = 'OPEN'
+            ORDER BY \`openedAt\` DESC
+            LIMIT 1
+            FOR UPDATE
+          `;
 
-      if (!activeShift) {
+      const activeShift = lockedShifts[0];
+      if (!activeShift || activeShift.status !== 'OPEN') {
         throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um checkout.' };
       }
 

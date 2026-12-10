@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
-import { getPasswordVersion } from '../middlewares/authMiddleware.js';
+import { getPasswordVersion, getTokenIssuedAtMs } from '../middlewares/authMiddleware.js';
 
 const MAX_SOCKETS_PER_USER = 20;
 const REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
@@ -161,7 +161,8 @@ export function initializeSocketServer(rawIo) {
         return next(new Error('UNAUTHORIZED'));
       }
 
-      if (decoded.iat) {
+      const tokenIssuedAtMs = getTokenIssuedAtMs(decoded);
+      if (tokenIssuedAtMs !== null) {
         const latestShiftClose = await prisma.auditEvent.findFirst({
           where: {
             actorId: user.id,
@@ -171,7 +172,7 @@ export function initializeSocketServer(rawIo) {
           select: { createdAt: true }
         });
 
-        if (latestShiftClose && decoded.iat * 1000 < latestShiftClose.createdAt.getTime()) {
+        if (latestShiftClose && tokenIssuedAtMs < latestShiftClose.createdAt.getTime()) {
           return next(new Error('UNAUTHORIZED'));
         }
       }
@@ -194,6 +195,7 @@ export function initializeSocketServer(rawIo) {
       };
       socket.authExp = decoded.exp || null;
       socket.authPwv = expectedPwv;
+      socket.authIatMs = tokenIssuedAtMs;
 
       return next();
     } catch {
@@ -241,18 +243,33 @@ export function initializeSocketServer(rawIo) {
 
     try {
       const userIds = [...new Set(activeSockets.map((s) => s.user.id))];
-      const users = await prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: {
-          id: true,
-          role: true,
-          unitId: true,
-          isActive: true,
-          password: true
-        }
-      });
+      const [users, latestClosures] = await Promise.all([
+        prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: {
+            id: true,
+            role: true,
+            unitId: true,
+            isActive: true,
+            password: true
+          }
+        }),
+        prisma.auditEvent.groupBy({
+          by: ['actorId'],
+          where: {
+            actorId: { in: userIds },
+            action: 'SHIFT_CLOSED'
+          },
+          _max: { createdAt: true }
+        })
+      ]);
 
       const userMap = new Map(users.map((u) => [u.id, u]));
+      const latestCloseMap = new Map(
+        latestClosures
+          .filter((row) => row.actorId && row._max?.createdAt)
+          .map((row) => [row.actorId, row._max.createdAt.getTime()])
+      );
 
       for (const sock of activeSockets) {
         const dbUser = userMap.get(sock.user.id);
@@ -267,6 +284,13 @@ export function initializeSocketServer(rawIo) {
           expectedPwv !== sock.authPwv
         ) {
           sock.emit('session_revoked', { reason: 'SESSION_REVOKED' });
+          sock.disconnect(true);
+          continue;
+        }
+
+        const latestCloseMs = latestCloseMap.get(sock.user.id);
+        if (latestCloseMs && sock.authIatMs !== null && sock.authIatMs < latestCloseMs) {
+          sock.emit('session_revoked', { reason: 'SHIFT_CLOSED' });
           sock.disconnect(true);
         }
       }

@@ -22,36 +22,44 @@ export const openShift = async (req, res) => {
 
     const cleanTerminal = String(posTerminal || 'Caixa Principal').trim().slice(0, 80) || 'Caixa Principal';
 
-    const existingUserShift = await prisma.shift.findFirst({
-      where: { unitId, openedById: userId, status: 'OPEN' }
-    });
-
-    if (existingUserShift) {
-      return res.status(409).json({
-        error: `Você já possui um caixa aberto (#${existingUserShift.id}).`,
-        shift: existingUserShift
-      });
-    }
-
-    let uniqueShiftId = null;
-    for (let attempt = 0; attempt < 100; attempt++) {
-      const randomNum = Math.floor(10000 + Math.random() * 90000);
-      const candidate = `T${randomNum}`;
-      const exists = await prisma.shift.findUnique({
-        where: { id: candidate },
-        select: { id: true }
-      });
-      if (!exists) {
-        uniqueShiftId = candidate;
-        break;
-      }
-    }
-
-    if (!uniqueShiftId) {
-      return res.status(500).json({ error: 'Não foi possível gerar um identificador único para o turno.' });
-    }
-
     const shift = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT \`id\`
+        FROM \`User\`
+        WHERE \`id\` = ${userId}
+        FOR UPDATE
+      `;
+
+      const existingUserShift = await tx.shift.findFirst({
+        where: { unitId, openedById: userId, status: 'OPEN' }
+      });
+
+      if (existingUserShift) {
+        throw {
+          status: 409,
+          message: `Você já possui um caixa aberto (#${existingUserShift.id}).`,
+          shift: existingUserShift
+        };
+      }
+
+      let uniqueShiftId = null;
+      for (let attempt = 0; attempt < 100; attempt++) {
+        const randomNum = Math.floor(10000 + Math.random() * 90000);
+        const candidate = `T${randomNum}`;
+        const exists = await tx.shift.findUnique({
+          where: { id: candidate },
+          select: { id: true }
+        });
+        if (!exists) {
+          uniqueShiftId = candidate;
+          break;
+        }
+      }
+
+      if (!uniqueShiftId) {
+        throw { status: 500, message: 'Não foi possível gerar um identificador único para o turno.' };
+      }
+
       const created = await tx.shift.create({
         data: {
           id: uniqueShiftId,
@@ -87,6 +95,11 @@ export const openShift = async (req, res) => {
 
     return res.status(201).json({ success: true, shift });
   } catch (error) {
+    if (error.status) {
+      const payload = { error: error.message };
+      if (error.shift) payload.shift = error.shift;
+      return res.status(error.status).json(payload);
+    }
     console.error('Erro ao abrir turno:', error);
     return res.status(500).json({ error: 'Erro interno ao abrir o turno.' });
   }

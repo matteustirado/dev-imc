@@ -134,32 +134,41 @@ export const createCashMovement = async (req, res) => {
       return res.status(400).json({ error: 'Informe o motivo da NF avulsa.' });
     }
 
-    const [activeShift, settings, unit] = await Promise.all([
-      prisma.shift.findFirst({
-        where: { unitId, openedById: actor.id, status: 'OPEN' },
-        orderBy: { openedAt: 'desc' }
-      }),
-      prisma.unitSettings.findUnique({ where: { unitId } }),
-      prisma.unit.findUnique({ where: { id: unitId }, select: { name: true } })
-    ]);
-
-    if (!activeShift) {
-      return res.status(404).json({ error: 'Você precisa ter um caixa aberto para registrar movimentações.' });
-    }
-
-    if (kind === 'WITHDRAWAL' && settings?.managerPinForBleed && !isManager) {
-      return res.status(403).json({
-        error: 'A trava de sangria está ativada. Solicite a um Supervisor ou Gerente para registrar a retirada.'
-      });
-    }
-
     const roundedAmount = Number(parsedAmount.toFixed(2));
     const cleanReason = cleanReasonText || (kind === 'WITHDRAWAL' ? 'Sangria de caixa' : null);
 
-    const movement = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
+      const lockedShifts = await tx.$queryRaw`
+        SELECT \`id\`, \`status\`
+        FROM \`Shift\`
+        WHERE \`unitId\` = ${unitId}
+          AND \`openedById\` = ${actor.id}
+          AND \`status\` = 'OPEN'
+        ORDER BY \`openedAt\` DESC
+        LIMIT 1
+        FOR UPDATE
+      `;
+
+      const lockedShift = lockedShifts[0];
+      if (!lockedShift || lockedShift.status !== 'OPEN') {
+        throw { status: 404, message: 'Você precisa ter um caixa aberto para registrar movimentações.' };
+      }
+
+      const [settings, unit] = await Promise.all([
+        tx.unitSettings.findUnique({ where: { unitId } }),
+        tx.unit.findUnique({ where: { id: unitId }, select: { name: true } })
+      ]);
+
+      if (kind === 'WITHDRAWAL' && settings?.managerPinForBleed && !isManager) {
+        throw {
+          status: 403,
+          message: 'A trava de sangria está ativada. Solicite a um Supervisor ou Gerente para registrar a retirada.'
+        };
+      }
+
       const created = await tx.cashMovement.create({
         data: {
-          shiftId: activeShift.id,
+          shiftId: lockedShift.id,
           actorId: actor.id,
           kind,
           amount: roundedAmount,
@@ -180,7 +189,7 @@ export const createCashMovement = async (req, res) => {
           entityType: 'CashMovement',
           entityId: created.id,
           details: {
-            shiftId: activeShift.id,
+            shiftId: lockedShift.id,
             kind,
             amount: roundedAmount,
             reason: cleanReason
@@ -188,13 +197,17 @@ export const createCashMovement = async (req, res) => {
         }
       });
 
-      return created;
+      return {
+        movement: created,
+        shiftId: lockedShift.id,
+        company: formatCompanyInfo(settings, unit?.name)
+      };
     });
 
     const io = req.app.get('io');
-    if (io) io.emit('cash_movements_updated', { unitId, shiftId: activeShift.id });
+    if (io) io.emit('cash_movements_updated', { unitId, shiftId: outcome.shiftId });
 
-    const shortCode = movement.id.slice(0, 6).toUpperCase();
+    const shortCode = outcome.movement.id.slice(0, 6).toUpperCase();
     if (kind === 'WITHDRAWAL') {
       await dispatchNotification({
         io,
@@ -204,8 +217,8 @@ export const createCashMovement = async (req, res) => {
         title: `Sangria #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`,
         body: `Sangria #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} retirada do caixa por ${actor.name}. Confirma o comprovante?`,
         metadata: {
-          movementId: movement.id,
-          shiftId: activeShift.id,
+          movementId: outcome.movement.id,
+          shiftId: outcome.shiftId,
           kind,
           amount: roundedAmount
         },
@@ -223,8 +236,8 @@ export const createCashMovement = async (req, res) => {
         title: `NF Avulsa #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`,
         body: `NF Avulsa #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} (${cleanReason}) lançada por ${actor.name}. Confirma o comprovante?`,
         metadata: {
-          movementId: movement.id,
-          shiftId: activeShift.id,
+          movementId: outcome.movement.id,
+          shiftId: outcome.shiftId,
           kind,
           amount: roundedAmount,
           reason: cleanReason
@@ -238,11 +251,14 @@ export const createCashMovement = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      movement: formatMovement(movement),
-      shiftShortCode: activeShift.id.slice(0, 8).toUpperCase(),
-      company: formatCompanyInfo(settings, unit?.name)
+      movement: formatMovement(outcome.movement),
+      shiftShortCode: outcome.shiftId.slice(0, 8).toUpperCase(),
+      company: outcome.company
     });
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao registrar movimentação de caixa:', error);
     return res.status(500).json({ error: 'Erro interno ao registrar movimentação.' });
   }
@@ -255,34 +271,55 @@ export const deleteCashMovement = async (req, res) => {
     const isManager = MANAGER_ROLES.includes(actor.role);
     const { id } = req.params;
 
-    const [movement, settings] = await Promise.all([
-      prisma.cashMovement.findFirst({
-        where: {
-          id,
-          shift: { unitId, status: 'OPEN' }
-        },
-        include: {
-          shift: { select: { openedById: true } }
-        }
-      }),
-      prisma.unitSettings.findUnique({ where: { unitId } })
-    ]);
+    const deletedShiftId = await prisma.$transaction(async (tx) => {
+      const [movement, settings] = await Promise.all([
+        tx.cashMovement.findFirst({
+          where: {
+            id,
+            shift: { unitId }
+          },
+          include: {
+            shift: { select: { id: true, openedById: true, status: true } }
+          }
+        }),
+        tx.unitSettings.findUnique({ where: { unitId } })
+      ]);
 
-    if (!movement) {
-      return res.status(404).json({ error: 'Movimentação não encontrada ou turno já encerrado.' });
-    }
+      if (!movement) {
+        throw { status: 404, message: 'Movimentação não encontrada ou turno já encerrado.' };
+      }
 
-    const isOwnShiftAndMovement =
-      movement.shift?.openedById === actor.id && movement.actorId === actor.id;
+      const lockedShifts = await tx.$queryRaw`
+        SELECT \`id\`, \`status\`, \`openedById\`
+        FROM \`Shift\`
+        WHERE \`id\` = ${movement.shiftId}
+          AND \`unitId\` = ${unitId}
+        LIMIT 1
+        FOR UPDATE
+      `;
 
-    if (!isManager && (settings?.managerPinForBleed || !isOwnShiftAndMovement)) {
-      return res.status(403).json({
-        error: 'Apenas Supervisor ou Gerente pode remover esta movimentação de caixa.'
+      const lockedShift = lockedShifts[0];
+      if (!lockedShift || lockedShift.status !== 'OPEN') {
+        throw { status: 409, message: 'Não é possível remover movimentações de um turno já encerrado.' };
+      }
+
+      const isOwnShiftAndMovement =
+        lockedShift.openedById === actor.id && movement.actorId === actor.id;
+
+      if (!isManager && (settings?.managerPinForBleed || !isOwnShiftAndMovement)) {
+        throw {
+          status: 403,
+          message: 'Apenas Supervisor ou Gerente pode remover esta movimentação de caixa.'
+        };
+      }
+
+      const deleteResult = await tx.cashMovement.deleteMany({
+        where: { id: movement.id, shiftId: lockedShift.id }
       });
-    }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.cashMovement.delete({ where: { id } });
+      if (deleteResult.count !== 1) {
+        throw { status: 404, message: 'Movimentação já foi removida.' };
+      }
 
       await tx.auditEvent.create({
         data: {
@@ -299,13 +336,18 @@ export const deleteCashMovement = async (req, res) => {
           }
         }
       });
+
+      return movement.shiftId;
     });
 
     const io = req.app.get('io');
-    if (io) io.emit('cash_movements_updated', { unitId, shiftId: movement.shiftId });
+    if (io) io.emit('cash_movements_updated', { unitId, shiftId: deletedShiftId });
 
     return res.json({ success: true });
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao remover movimentação de caixa:', error);
     return res.status(500).json({ error: 'Erro interno ao remover movimentação.' });
   }
@@ -334,10 +376,25 @@ export const finalizeShiftClose = async (req, res) => {
     const now = new Date();
 
     const outcome = await prisma.$transaction(async (tx) => {
+      const lockedShifts = await tx.$queryRaw`
+        SELECT \`id\`, \`status\`
+        FROM \`Shift\`
+        WHERE \`unitId\` = ${unitId}
+          AND \`openedById\` = ${actorId}
+          AND \`status\` = 'OPEN'
+        ORDER BY \`openedAt\` DESC
+        LIMIT 1
+        FOR UPDATE
+      `;
+
+      const lockedShift = lockedShifts[0];
+      if (!lockedShift || lockedShift.status !== 'OPEN') {
+        throw { status: 404, message: 'Você não possui um caixa aberto para encerramento.' };
+      }
+
       const [activeShift, settings, unit] = await Promise.all([
-        tx.shift.findFirst({
-          where: { unitId, openedById: actorId, status: 'OPEN' },
-          orderBy: { openedAt: 'desc' },
+        tx.shift.findUnique({
+          where: { id: lockedShift.id },
           include: {
             openedBy: { select: { name: true } },
             cashMovementRecords: true,
@@ -352,8 +409,8 @@ export const finalizeShiftClose = async (req, res) => {
         tx.unit.findUnique({ where: { id: unitId }, select: { name: true } })
       ]);
 
-      if (!activeShift) {
-        throw { status: 404, message: 'Você não possui um caixa aberto para encerramento.' };
+      if (!activeShift || activeShift.status !== 'OPEN') {
+        throw { status: 409, message: 'Este turno já foi encerrado em outra operação simultânea.' };
       }
 
       const cleanNote = String(observations || '').trim().slice(0, 1000) || null;
