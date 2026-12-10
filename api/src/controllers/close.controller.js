@@ -92,7 +92,6 @@ export const getCurrentCloseData = async (req, res) => {
       shift: {
         id: activeShift.id,
         shortCode: activeShift.id.slice(0, 8).toUpperCase(),
-        posTerminal: activeShift.posTerminal || 'Caixa Principal',
         initialBalance: parseFloat(activeShift.initialBalance || 0),
         openedAt: activeShift.openedAt,
         openedByName: activeShift.openedBy?.name || ''
@@ -538,7 +537,6 @@ export const finalizeShiftClose = async (req, res) => {
       return {
         shiftId: activeShift.id,
         shiftShortCode: activeShift.id.slice(0, 8).toUpperCase(),
-        posTerminal: activeShift.posTerminal || 'Caixa Principal',
         openedByName: activeShift.openedBy?.name || '',
         closedByName: req.user.name,
         initialBalance,

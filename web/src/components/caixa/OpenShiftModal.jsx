@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { Wallet, Loader2, Plus, Monitor } from 'lucide-react';
+import { Wallet, Loader2, Plus } from 'lucide-react';
 import { api } from '../../services/api';
-
-const TERMINAL_PRESETS = ['Caixa Principal', 'Caixa 2', 'Caixa 3'];
 
 function sanitizeNonNegativeDecimal(raw) {
   const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
@@ -13,7 +11,6 @@ function sanitizeNonNegativeDecimal(raw) {
 
 export function OpenShiftModal({ onSuccess }) {
   const [balance, setBalance] = useState('');
-  const [posTerminal, setPosTerminal] = useState('Caixa Principal');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -38,12 +35,9 @@ export function OpenShiftModal({ onSuccess }) {
       return;
     }
 
-    const cleanTerminal = posTerminal.trim() || 'Caixa Principal';
-
     try {
       const response = await api.post('/shifts/open', {
-        initialBalance,
-        posTerminal: cleanTerminal
+        initialBalance
       });
 
       onSuccess(response.data.shift);
@@ -62,44 +56,11 @@ export function OpenShiftModal({ onSuccess }) {
         </div>
         <h2 className="text-xl font-bold tracking-tight">Abertura de Turno</h2>
         <p className="text-sm opacity-60 mt-1">
-          Identifique o caixa e defina o fundo inicial para iniciar a operação.
+          Defina o fundo de caixa inicial para iniciar a operação.
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <div className="flex flex-col gap-2">
-          <label className="text-[13px] font-semibold opacity-70 flex items-center gap-1.5">
-            <Monitor size={14} /> Identificação do Caixa / Gaveta
-          </label>
-          <div className="grid grid-cols-3 gap-2">
-            {TERMINAL_PRESETS.map((preset) => {
-              const selected = posTerminal === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setPosTerminal(preset)}
-                  className={`h-9 px-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer truncate ${
-                    selected
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-current/5 border-current/15 opacity-75 hover:opacity-100'
-                  }`}
-                >
-                  {preset}
-                </button>
-              );
-            })}
-          </div>
-          <input
-            type="text"
-            value={posTerminal}
-            onChange={(e) => setPosTerminal(e.target.value)}
-            maxLength={80}
-            placeholder="Ex: Caixa Principal, Recepção 2..."
-            className="pos-input h-11! text-sm font-semibold text-center"
-          />
-        </div>
-
         <div className="flex flex-col gap-2">
           <label className="text-[13px] font-semibold opacity-70">
             Fundo de Caixa (R$)

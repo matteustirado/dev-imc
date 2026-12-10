@@ -225,7 +225,7 @@ export function buildCashMovementReceiptText({
     divider,
     centerLine(isReprint ? 'COMPROVANTE NAO FISCAL (2A VIA)' : 'COMPROVANTE NAO FISCAL', cols),
     centerLine(`COMPROVANTE DE ${typeLabel}`, cols),
-    padLine('TURNO:', `#${shiftShortCode || '-'}`, cols),
+    padLine('CAIXA / TURNO:', `#${shiftShortCode || '-'}`, cols),
     padLine('DATA:', new Date(occurredAt || Date.now()).toLocaleString('pt-BR'), cols),
     actorName ? padLine('OPERADOR:', actorName, cols) : null,
     divider,
@@ -258,8 +258,7 @@ export function buildShiftCloseReceiptText(snapshot, fallbackCompany, fallbackSe
     info.phone ? centerLine(`Tel: ${info.phone}`, cols) : null,
     divider,
     centerLine(isReprint ? 'ENCERRAMENTO DE TURNO (2A VIA)' : 'ENCERRAMENTO DE TURNO', cols),
-    padLine('TURNO:', `#${snapshot.shiftShortCode}`, cols),
-    padLine('TERMINAL:', snapshot.posTerminal || 'Caixa Principal', cols),
+    padLine('CAIXA / TURNO:', `#${snapshot.shiftShortCode}`, cols),
     padLine('OPERADOR:', snapshot.closedByName || snapshot.openedByName || '-', cols),
     padLine('DATA:', new Date(snapshot.closedAt || Date.now()).toLocaleString('pt-BR'), cols),
     divider

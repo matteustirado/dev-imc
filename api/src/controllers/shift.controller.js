@@ -11,7 +11,7 @@ function parseInitialBalance(raw) {
 
 export const openShift = async (req, res) => {
   try {
-    const { initialBalance, posTerminal = 'Caixa Principal' } = req.body || {};
+    const { initialBalance } = req.body || {};
     const unitId = req.user.unitId;
     const userId = req.user.id;
 
@@ -19,8 +19,6 @@ export const openShift = async (req, res) => {
     if (parsedBalance === null) {
       return res.status(400).json({ error: 'O fundo de troco inicial deve ser um valor válido maior ou igual a zero.' });
     }
-
-    const cleanTerminal = String(posTerminal || 'Caixa Principal').trim().slice(0, 80) || 'Caixa Principal';
 
     const shift = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
@@ -64,7 +62,7 @@ export const openShift = async (req, res) => {
         data: {
           id: uniqueShiftId,
           unitId,
-          posTerminal: cleanTerminal,
+          posTerminal: null,
           initialBalance: parsedBalance,
           openedById: userId,
           status: 'OPEN'
@@ -79,7 +77,6 @@ export const openShift = async (req, res) => {
           entityType: 'Shift',
           entityId: created.id,
           details: {
-            posTerminal: cleanTerminal,
             initialBalance: parsedBalance
           }
         }

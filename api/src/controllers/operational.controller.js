@@ -45,7 +45,7 @@ export const getOperationalSummary = async (req, res) => {
       prisma.shift.findFirst({
         where: { unitId, openedById: actorId, status: 'OPEN' },
         orderBy: { openedAt: 'desc' },
-        select: { id: true, openedAt: true, posTerminal: true }
+        select: { id: true, openedAt: true }
       }),
       prisma.shift.count({
         where: { unitId, status: 'OPEN' }
@@ -172,7 +172,6 @@ export const getOperationalSummary = async (req, res) => {
         ? {
             id: activeShift.id,
             shortCode: activeShift.id.slice(0, 8).toUpperCase(),
-            posTerminal: activeShift.posTerminal || 'Caixa Principal',
             openedAt: activeShift.openedAt
           }
         : null,
