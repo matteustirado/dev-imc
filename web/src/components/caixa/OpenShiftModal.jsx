@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { Wallet, Loader2, Plus } from 'lucide-react';
 import { api } from '../../services/api';
 
+function sanitizeNonNegativeDecimal(raw) {
+  const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  if (parts.length <= 1) return normalized;
+  return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+}
+
 export function OpenShiftModal({ onSuccess }) {
   const [balance, setBalance] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -19,10 +26,11 @@ export function OpenShiftModal({ onSuccess }) {
     setIsLoading(true);
     setError('');
 
-    const initialBalance = parseFloat(balance);
-    
-    if (isNaN(initialBalance) || initialBalance < 0) {
-      setError('Insira um valor válido para o fundo de caixa.');
+    const cleanStr = sanitizeNonNegativeDecimal(balance);
+    const initialBalance = cleanStr === '' ? 0 : parseFloat(cleanStr);
+
+    if (!Number.isFinite(initialBalance) || initialBalance < 0) {
+      setError('Insira um valor válido maior ou igual a zero para o fundo de caixa.');
       setIsLoading(false);
       return;
     }
@@ -32,7 +40,7 @@ export function OpenShiftModal({ onSuccess }) {
         initialBalance,
         posTerminal: 'Caixa Principal'
       });
-      
+
       onSuccess(response.data.shift);
     } catch (err) {
       setError(err.response?.data?.error || 'Erro ao abrir o turno.');
@@ -42,7 +50,7 @@ export function OpenShiftModal({ onSuccess }) {
 
   return (
     <div className="surface-glass w-100 rounded-3xl p-6 relative flex flex-col gap-6 animate-in zoom-in-95 duration-300">
-      
+
       <div className="flex flex-col items-center text-center">
         <div className="w-12 h-12 rounded-full icon-sky flex items-center justify-center mb-3">
           <Wallet size={24} strokeWidth={2.5} />
@@ -59,12 +67,12 @@ export function OpenShiftModal({ onSuccess }) {
             Fundo de Caixa (R$)
           </label>
           <input
-            type="number"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             value={balance}
-            onChange={(e) => setBalance(e.target.value)}
+            onChange={(e) => setBalance(sanitizeNonNegativeDecimal(e.target.value))}
             placeholder="0.00"
-            className="pos-input text-2xl font-bold py-3 text-center"
+            className="pos-input text-2xl font-bold py-3 text-center tabular-nums"
             autoFocus
           />
         </div>

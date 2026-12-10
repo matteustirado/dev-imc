@@ -392,6 +392,7 @@ function AppContent() {
     socket.on('returns_updated', invalidateOperational);
     socket.on('consumption_updated', invalidateOperational);
     socket.on('lockers_updated', invalidateLockers);
+    socket.on('shift_opened', invalidateShift);
     socket.on('shift_closed', invalidateShift);
     socket.on('catalog_updated', invalidateCatalog);
     socket.on('stock_updated', invalidateStock);
@@ -422,6 +423,7 @@ function AppContent() {
       socket.off('returns_updated', invalidateOperational);
       socket.off('consumption_updated', invalidateOperational);
       socket.off('lockers_updated', invalidateLockers);
+      socket.off('shift_opened', invalidateShift);
       socket.off('shift_closed', invalidateShift);
       socket.off('catalog_updated', invalidateCatalog);
       socket.off('stock_updated', invalidateStock);

@@ -118,11 +118,11 @@ export const reopenCheckIn = async (req, res) => {
       }
 
       const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
 
       if (!activeShift) {
-        throw { status: 400, message: 'Nenhum turno aberto encontrado para processar o retorno.' };
+        throw { status: 400, message: 'Você precisa abrir o seu caixa antes de processar um retorno.' };
       }
 
       const originalCheckIn = await tx.checkIn.findFirst({

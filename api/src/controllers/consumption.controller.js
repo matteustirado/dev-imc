@@ -242,14 +242,6 @@ export const createConsumptionOrder = async (req, res) => {
     const activeAutoPromos = await getActiveAutomaticPromotions(unitId, now);
 
     const outcome = await prisma.$transaction(async (tx) => {
-      const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: String(shiftId), unitId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
-
-      if (!activeShift) {
-        throw { status: 400, message: 'Nenhum turno aberto encontrado para registrar pedidos.' };
-      }
-
       const checkIn = await tx.checkIn.findFirst({
         where: { id: checkInId, status: 'OPEN', shift: { unitId } },
         include: {
@@ -277,6 +269,19 @@ export const createConsumptionOrder = async (req, res) => {
       if (checkIn.consumptionBlocked) {
         throw { status: 403, message: 'O consumo está bloqueado nesta comanda. Procure a recepção.' };
       }
+
+      let resolvedShift = shiftId
+        ? await tx.shift.findFirst({ where: { id: String(shiftId), unitId, openedById: actorId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+
+      if (!resolvedShift) {
+        resolvedShift = await tx.shift.findFirst({
+          where: { unitId, status: 'OPEN' },
+          orderBy: { openedAt: 'desc' }
+        });
+      }
+
+      const targetShiftId = resolvedShift?.id || checkIn.shiftId;
 
       const settings = await tx.unitSettings.findUnique({ where: { unitId } });
 
@@ -425,7 +430,7 @@ export const createConsumptionOrder = async (req, res) => {
       const order = await tx.order.create({
         data: {
           checkInId: checkIn.id,
-          shiftId: activeShift.id,
+          shiftId: targetShiftId,
           userId: actorId,
           totalAmount: newOrderTotal,
           status: 'UNPAID'

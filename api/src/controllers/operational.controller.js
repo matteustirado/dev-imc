@@ -24,6 +24,7 @@ function mapEventToHistoryItem(ev) {
 export const getOperationalSummary = async (req, res) => {
   try {
     const unitId = req.user.unitId;
+    const actorId = req.user.id;
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
@@ -31,6 +32,7 @@ export const getOperationalSummary = async (req, res) => {
     const [
       pricingData,
       activeShift,
+      openShiftsCount,
       activeCheckInsCount,
       eligibleReturnsCount,
       availableWristbandsCount,
@@ -41,9 +43,12 @@ export const getOperationalSummary = async (req, res) => {
     ] = await Promise.all([
       resolveAdmissionPricing(unitId, now),
       prisma.shift.findFirst({
-        where: { unitId, status: 'OPEN' },
+        where: { unitId, openedById: actorId, status: 'OPEN' },
         orderBy: { openedAt: 'desc' },
         select: { id: true, openedAt: true, posTerminal: true }
+      }),
+      prisma.shift.count({
+        where: { unitId, status: 'OPEN' }
       }),
       prisma.checkIn.count({
         where: { status: 'OPEN', shift: { unitId } }
@@ -171,6 +176,7 @@ export const getOperationalSummary = async (req, res) => {
             openedAt: activeShift.openedAt
           }
         : null,
+      openShiftsCount,
       pricing,
       metrics: {
         activeCheckInsCount,

@@ -221,11 +221,11 @@ export const processCheckout = async (req, res) => {
 
     const outcome = await prisma.$transaction(async (tx) => {
       const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
 
       if (!activeShift) {
-        throw { status: 400, message: 'Nenhum turno aberto encontrado para registrar o checkout.' };
+        throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um checkout.' };
       }
 
       const settings = await tx.unitSettings.findUnique({ where: { unitId } });
@@ -604,6 +604,7 @@ export const processCheckout = async (req, res) => {
           entityId: checkout.id,
           details: {
             actorRole,
+            shiftId: activeShift.id,
             comandaCodes: dbCheckIns.map((ci) => ci.comandaCode),
             previousTotal: Number(grossTotalBeforeAdjustments.toFixed(2)),
             finalTotal: grandTotal,

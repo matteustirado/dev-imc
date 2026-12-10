@@ -148,10 +148,6 @@ export const logout = (req, res) => {
   if (token && process.env.JWT_SECRET) {
     try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const io = req.app.get('io');
-      if (io?.disconnectUser && decoded?.id) {
-        io.disconnectUser(decoded.id, 'LOGOUT');
-      }
       if (decoded?.id && decoded?.unitId) {
         prisma.auditEvent
           .create({

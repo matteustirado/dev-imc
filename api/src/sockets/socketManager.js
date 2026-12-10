@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { getPasswordVersion } from '../middlewares/authMiddleware.js';
 
-const MAX_SOCKETS_PER_USER = 10;
+const MAX_SOCKETS_PER_USER = 20;
 const REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
 
 function parseCookies(cookieHeader) {

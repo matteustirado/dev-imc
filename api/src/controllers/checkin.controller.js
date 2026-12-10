@@ -283,11 +283,11 @@ export const createCheckin = async (req, res) => {
 
     return prisma.$transaction(async (tx) => {
       const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
+        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
 
       if (!activeShift) {
-        throw { status: 400, message: 'Nenhum turno aberto encontrado para registrar o check-in.' };
+        throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um check-in.' };
       }
 
       const pricing = await resolveAdmissionPricing(unitId, now, tx);

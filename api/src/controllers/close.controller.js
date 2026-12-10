@@ -34,7 +34,11 @@ function formatCurrencyBrl(value) {
 
 function parseNonNegativeMoney(raw) {
   if (raw === '' || raw === null || raw === undefined) return 0;
-  const n = parseFloat(String(raw).replace(',', '.'));
+  const str = String(raw).trim();
+  if (str.includes('-')) return null;
+  const normalized = str.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
+  const n = parseFloat(normalized);
   if (!Number.isFinite(n) || n < 0 || n > 10000000) {
     return null;
   }
@@ -44,10 +48,11 @@ function parseNonNegativeMoney(raw) {
 export const getCurrentCloseData = async (req, res) => {
   try {
     const unitId = req.user.unitId;
+    const actorId = req.user.id;
 
     const [activeShift, settings, unit] = await Promise.all([
       prisma.shift.findFirst({
-        where: { unitId, status: 'OPEN' },
+        where: { unitId, openedById: actorId, status: 'OPEN' },
         orderBy: { openedAt: 'desc' },
         include: {
           openedBy: { select: { id: true, name: true } },
@@ -64,15 +69,24 @@ export const getCurrentCloseData = async (req, res) => {
     ]);
 
     if (!activeShift) {
-      return res.status(404).json({ error: 'Nenhum turno aberto encontrado nesta unidade.' });
+      return res.status(404).json({ error: 'Você não possui um caixa aberto nesta unidade.' });
     }
 
-    const openCheckInsCount = await prisma.checkIn.count({
-      where: {
-        status: 'OPEN',
-        shift: { unitId }
-      }
-    });
+    const [openCheckInsCount, otherOpenShiftsCount] = await Promise.all([
+      prisma.checkIn.count({
+        where: {
+          status: 'OPEN',
+          shift: { unitId }
+        }
+      }),
+      prisma.shift.count({
+        where: {
+          unitId,
+          status: 'OPEN',
+          id: { not: activeShift.id }
+        }
+      })
+    ]);
 
     return res.json({
       shift: {
@@ -85,6 +99,7 @@ export const getCurrentCloseData = async (req, res) => {
       },
       movements: activeShift.cashMovementRecords.map(formatMovement),
       openCheckInsCount,
+      otherOpenShiftsCount,
       company: formatCompanyInfo(settings, unit?.name)
     });
   } catch (error) {
@@ -109,8 +124,8 @@ export const createCashMovement = async (req, res) => {
       return res.status(403).json({ error: 'Apenas Supervisor ou Gerente pode lançar suprimentos ou ajustes.' });
     }
 
-    const parsedAmount = parseFloat(String(amount ?? '').replace(',', '.'));
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 1000000) {
+    const parsedAmount = parseNonNegativeMoney(amount);
+    if (parsedAmount === null || parsedAmount <= 0 || parsedAmount > 1000000) {
       return res.status(400).json({ error: 'Informe um valor válido maior que zero.' });
     }
 
@@ -121,7 +136,7 @@ export const createCashMovement = async (req, res) => {
 
     const [activeShift, settings, unit] = await Promise.all([
       prisma.shift.findFirst({
-        where: { unitId, status: 'OPEN' },
+        where: { unitId, openedById: actor.id, status: 'OPEN' },
         orderBy: { openedAt: 'desc' }
       }),
       prisma.unitSettings.findUnique({ where: { unitId } }),
@@ -129,7 +144,7 @@ export const createCashMovement = async (req, res) => {
     ]);
 
     if (!activeShift) {
-      return res.status(404).json({ error: 'Nenhum turno aberto encontrado.' });
+      return res.status(404).json({ error: 'Você precisa ter um caixa aberto para registrar movimentações.' });
     }
 
     if (kind === 'WITHDRAWAL' && settings?.managerPinForBleed && !isManager) {
@@ -245,6 +260,9 @@ export const deleteCashMovement = async (req, res) => {
         where: {
           id,
           shift: { unitId, status: 'OPEN' }
+        },
+        include: {
+          shift: { select: { openedById: true } }
         }
       }),
       prisma.unitSettings.findUnique({ where: { unitId } })
@@ -254,7 +272,10 @@ export const deleteCashMovement = async (req, res) => {
       return res.status(404).json({ error: 'Movimentação não encontrada ou turno já encerrado.' });
     }
 
-    if (!isManager && (settings?.managerPinForBleed || movement.actorId !== actor.id)) {
+    const isOwnShiftAndMovement =
+      movement.shift?.openedById === actor.id && movement.actorId === actor.id;
+
+    if (!isManager && (settings?.managerPinForBleed || !isOwnShiftAndMovement)) {
       return res.status(403).json({
         error: 'Apenas Supervisor ou Gerente pode remover esta movimentação de caixa.'
       });
@@ -306,7 +327,7 @@ export const finalizeShiftClose = async (req, res) => {
     countedDebit === null ||
     countedCashDrawer === null
   ) {
-    return res.status(400).json({ error: 'Os valores declarados no fechamento devem ser números positivos válidos.' });
+    return res.status(400).json({ error: 'Os valores declarados no fechamento não podem ser negativos e devem ser números válidos.' });
   }
 
   try {
@@ -315,7 +336,7 @@ export const finalizeShiftClose = async (req, res) => {
     const outcome = await prisma.$transaction(async (tx) => {
       const [activeShift, settings, unit] = await Promise.all([
         tx.shift.findFirst({
-          where: { unitId, status: 'OPEN' },
+          where: { unitId, openedById: actorId, status: 'OPEN' },
           orderBy: { openedAt: 'desc' },
           include: {
             openedBy: { select: { name: true } },
@@ -332,13 +353,13 @@ export const finalizeShiftClose = async (req, res) => {
       ]);
 
       if (!activeShift) {
-        throw { status: 404, message: 'Nenhum turno aberto encontrado para encerramento.' };
+        throw { status: 404, message: 'Você não possui um caixa aberto para encerramento.' };
       }
 
       const cleanNote = String(observations || '').trim().slice(0, 1000) || null;
 
       const closedResult = await tx.shift.updateMany({
-        where: { id: activeShift.id, status: 'OPEN' },
+        where: { id: activeShift.id, openedById: actorId, status: 'OPEN' },
         data: {
           status: 'CLOSED',
           closedAt: now,
@@ -485,7 +506,7 @@ export const finalizeShiftClose = async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('shift_closed', { unitId, shiftId: outcome.shiftId });
+      io.emit('shift_closed', { unitId, shiftId: outcome.shiftId, closedById: actorId });
       if (io.disconnectUser) {
         io.disconnectUser(actorId, 'SHIFT_CLOSED');
       }

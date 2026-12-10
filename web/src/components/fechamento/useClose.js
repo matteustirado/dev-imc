@@ -14,6 +14,24 @@ import {
 const CONFIRMATION_DURATION_MS = 5000;
 const CLOSING_SHIFT_FLAG = 'vortice_closing_shift';
 
+function sanitizeNonNegativeDecimal(raw) {
+  const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+  const parts = normalized.split('.');
+  if (parts.length <= 1) return normalized;
+  return `${parts[0]}.${parts.slice(1).join('').slice(0, 2)}`;
+}
+
+function parseStrictNonNegative(raw) {
+  if (raw === '' || raw === null || raw === undefined) return 0;
+  const str = String(raw).trim();
+  if (str.includes('-')) return null;
+  const normalized = str.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
+  const num = parseFloat(normalized);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Number(num.toFixed(2));
+}
+
 export function useClose(unitId, onShiftClosed) {
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
@@ -105,7 +123,8 @@ export function useClose(unitId, onShiftClosed) {
   }, [confirmationData, isCardHovered, remainingMs, finishAndReloadShift]);
 
   const handleCountChange = (method, value) => {
-    setCounts((prev) => ({ ...prev, [method]: value }));
+    setApiError('');
+    setCounts((prev) => ({ ...prev, [method]: sanitizeNonNegativeDecimal(value) }));
   };
 
   const printWithdrawalReceipt = useCallback(
@@ -217,8 +236,11 @@ export function useClose(unitId, onShiftClosed) {
   });
 
   const addSangria = (amount) => {
-    const val = parseFloat(String(amount).replace(',', '.'));
-    if (!val || Number.isNaN(val) || val <= 0) return;
+    const val = parseStrictNonNegative(amount);
+    if (!val || val <= 0) {
+      setApiError('Informe um valor positivo válido para a sangria.');
+      return;
+    }
     setApiError('');
     addMovementMutation.mutate({ kind: 'WITHDRAWAL', amount: val });
   };
@@ -229,8 +251,11 @@ export function useClose(unitId, onShiftClosed) {
   };
 
   const addNf = (amount, reason, fileName = null) => {
-    const val = parseFloat(String(amount).replace(',', '.'));
-    if (!val || Number.isNaN(val) || val <= 0 || !String(reason || '').trim()) return;
+    const val = parseStrictNonNegative(amount);
+    if (!val || val <= 0 || !String(reason || '').trim()) {
+      setApiError('Informe um valor positivo e o motivo da NF avulsa.');
+      return;
+    }
     setApiError('');
     addMovementMutation.mutate({
       kind: 'FISCAL_EXPENSE',
@@ -245,12 +270,21 @@ export function useClose(unitId, onShiftClosed) {
     removeMovementMutation.mutate(id);
   };
 
-  const safeParse = (val) => parseFloat(String(val).replace(',', '.')) || 0;
+  const parsedPix = parseStrictNonNegative(counts.pix);
+  const parsedCredit = parseStrictNonNegative(counts.credit);
+  const parsedDebit = parseStrictNonNegative(counts.debit);
+  const parsedCashDrawer = parseStrictNonNegative(counts.cash);
 
-  const totalPix = safeParse(counts.pix);
-  const totalCredit = safeParse(counts.credit);
-  const totalDebit = safeParse(counts.debit);
-  const totalCashDrawer = safeParse(counts.cash);
+  const hasInvalidCounts =
+    parsedPix === null ||
+    parsedCredit === null ||
+    parsedDebit === null ||
+    parsedCashDrawer === null;
+
+  const totalPix = parsedPix ?? 0;
+  const totalCredit = parsedCredit ?? 0;
+  const totalDebit = parsedDebit ?? 0;
+  const totalCashDrawer = parsedCashDrawer ?? 0;
 
   const totalSangrias = Number(sangrias.reduce((acc, curr) => acc + curr.amount, 0).toFixed(2));
   const totalNfs = Number(nfs.reduce((acc, curr) => acc + curr.amount, 0).toFixed(2));
@@ -260,6 +294,9 @@ export function useClose(unitId, onShiftClosed) {
 
   const closeMutation = useMutation({
     mutationFn: async () => {
+      if (hasInvalidCounts) {
+        throw new Error('Os valores declarados no fechamento não podem ser negativos.');
+      }
       try {
         sessionStorage.setItem(CLOSING_SHIFT_FLAG, '1');
       } catch {
@@ -290,19 +327,28 @@ export function useClose(unitId, onShiftClosed) {
       } catch {
         // ignora se indisponível
       }
-      setApiError(err.response?.data?.error || 'Erro ao encerrar turno.');
+      setApiError(err.response?.data?.error || err.message || 'Erro ao encerrar turno.');
       setShowCloseConfirm(false);
     }
   });
 
   const handleClose = () => {
     if (!shift) return;
+    if (hasInvalidCounts) {
+      setApiError('Os valores declarados não podem ser negativos.');
+      return;
+    }
     setApiError('');
     setShowCloseConfirm(true);
   };
 
   const confirmClose = () => {
     if (closeMutation.isPending) return;
+    if (hasInvalidCounts) {
+      setApiError('Os valores declarados não podem ser negativos.');
+      setShowCloseConfirm(false);
+      return;
+    }
     closeMutation.mutate();
   };
 
