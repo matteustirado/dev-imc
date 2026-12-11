@@ -1,18 +1,43 @@
-import { createContext, useState, useEffect, useContext, useCallback, useRef } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { api } from '../services/api';
-import { socket, useConnectionStore } from '../store/connectionStore';
-import { useChatStore } from '../store/chatStore';
-import { useNotificationStore } from '../store/notificationStore';
+import {
+  createContext,
+  useState,
+  useEffect,
+  useContext,
+  useCallback,
+  useRef,
+} from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  api,
+  classifyApiError,
+  API_UNAUTHORIZED_EVENT,
+  API_TRANSIENT_ERROR_EVENT,
+  API_RECOVERED_EVENT,
+} from "../services/api";
+import { socket, useConnectionStore } from "../store/connectionStore";
+import { useChatStore } from "../store/chatStore";
+import { useNotificationStore } from "../store/notificationStore";
 
 export const AuthContext = createContext({});
 
-const AUTH_SYNC_CHANNEL = 'vortice_auth_sync';
-const AUTH_SYNC_STORAGE_KEY = 'vortice_auth_sync_event';
+const AUTH_SYNC_CHANNEL = "vortice_auth_sync";
+const AUTH_SYNC_STORAGE_KEY = "vortice_auth_sync_event";
+const CLOSING_SHIFT_FLAG = "vortice_closing_shift";
+
+function isClosingShiftInThisTab() {
+  try {
+    return sessionStorage.getItem(CLOSING_SHIFT_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function createTabId() {
   try {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    if (
+      typeof crypto !== "undefined" &&
+      typeof crypto.randomUUID === "function"
+    ) {
       return crypto.randomUUID();
     }
   } catch {
@@ -23,8 +48,8 @@ function createTabId() {
 
 function clearCustomerDisplayMirror() {
   try {
-    const channel = new BroadcastChannel('vortice_cfd_sync');
-    channel.postMessage({ type: 'CLEAR' });
+    const channel = new BroadcastChannel("vortice_cfd_sync");
+    channel.postMessage({ type: "CLEAR" });
     channel.close();
   } catch {
     return;
@@ -35,8 +60,21 @@ export const AuthProvider = ({ children }) => {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState(null);
+  const [isRetryingAuth, setIsRetryingAuth] = useState(false);
+
+  const userRef = useRef(null);
+  const authErrorRef = useRef(null);
   const tabIdRef = useRef(createTabId());
   const channelRef = useRef(null);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
+  useEffect(() => {
+    authErrorRef.current = authError;
+  }, [authError]);
 
   const purgeSessionState = useCallback(
     async ({ clearTabView = false } = {}) => {
@@ -54,11 +92,15 @@ export const AuthProvider = ({ children }) => {
 
       if (clearTabView) {
         try {
-          sessionStorage.removeItem('vortice_tab_view');
+          sessionStorage.removeItem("vortice_tab_view");
           const url = new URL(window.location.href);
-          if (url.searchParams.has('view')) {
-            url.searchParams.delete('view');
-            window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+          if (url.searchParams.has("view")) {
+            url.searchParams.delete("view");
+            window.history.replaceState(
+              null,
+              "",
+              `${url.pathname}${url.search}${url.hash}`,
+            );
           }
         } catch {
           // Ambiente sem acesso a sessionStorage/history
@@ -67,7 +109,7 @@ export const AuthProvider = ({ children }) => {
 
       clearCustomerDisplayMirror();
     },
-    [queryClient]
+    [queryClient],
   );
 
   const broadcastAuthEvent = useCallback((type, userId = null) => {
@@ -75,7 +117,7 @@ export const AuthProvider = ({ children }) => {
       type,
       userId,
       tabId: tabIdRef.current,
-      ts: Date.now()
+      ts: Date.now(),
     };
 
     try {
@@ -91,48 +133,134 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const syncFromCurrentCookie = useCallback(async () => {
-    await purgeSessionState({ clearTabView: true });
+  const verifySession = useCallback(
+    async ({ clearTabOnUserChange = false } = {}) => {
+      try {
+        const response = await api.get("/auth/me", {
+          timeout: 10000,
+          skipGlobalErrorBanner: true,
+        });
+        const nextUser = response.data.user;
+
+        if (
+          clearTabOnUserChange &&
+          userRef.current &&
+          userRef.current.id !== nextUser?.id
+        ) {
+          await purgeSessionState({ clearTabView: true });
+        }
+
+        setUser(nextUser);
+        setAuthError(null);
+        return { ok: true, user: nextUser };
+      } catch (error) {
+        const classified = classifyApiError(error);
+
+        if (classified.kind === "unauthorized") {
+          await purgeSessionState({ clearTabView: clearTabOnUserChange });
+          setUser(null);
+          setAuthError(null);
+          return { ok: false, error: classified };
+        }
+
+        setAuthError(classified);
+        return { ok: false, error: classified };
+      }
+    },
+    [purgeSessionState],
+  );
+
+  const retryAuth = useCallback(async () => {
+    setIsRetryingAuth(true);
     try {
-      const response = await api.get('/auth/me');
-      setUser(response.data.user);
-    } catch {
-      setUser(null);
+      const result = await verifySession();
+      if (result.ok) {
+        queryClient.invalidateQueries();
+        if (!socket.connected) {
+          socket.connect();
+        }
+      }
+      return result;
+    } finally {
+      setIsRetryingAuth(false);
     }
-  }, [purgeSessionState]);
+  }, [verifySession, queryClient]);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
 
   useEffect(() => {
     let active = true;
 
-    async function checkAuth() {
+    async function checkInitialAuth() {
       try {
-        const response = await api.get('/auth/me');
-        if (active) setUser(response.data.user);
-      } catch {
-        if (active) {
-          setUser(null);
-          await purgeSessionState();
-        }
+        await verifySession();
       } finally {
         if (active) setLoading(false);
       }
     }
 
-    checkAuth();
+    checkInitialAuth();
     return () => {
       active = false;
     };
-  }, [purgeSessionState]);
+  }, [verifySession]);
+
+  useEffect(() => {
+    const handleApiUnauthorized = async () => {
+      if (isClosingShiftInThisTab()) return;
+      if (!userRef.current) return;
+      await purgeSessionState();
+      setUser(null);
+      setAuthError(null);
+    };
+
+    const handleApiTransientError = (event) => {
+      if (!userRef.current) return;
+      if (event?.detail) {
+        setAuthError(event.detail);
+      }
+    };
+
+    const handleApiRecovered = () => {
+      if (userRef.current && authErrorRef.current?.retryable) {
+        setAuthError(null);
+      }
+    };
+
+    const handleOnline = () => {
+      if (authErrorRef.current?.retryable) {
+        retryAuth();
+      }
+    };
+
+    window.addEventListener(API_UNAUTHORIZED_EVENT, handleApiUnauthorized);
+    window.addEventListener(API_TRANSIENT_ERROR_EVENT, handleApiTransientError);
+    window.addEventListener(API_RECOVERED_EVENT, handleApiRecovered);
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      window.removeEventListener(API_UNAUTHORIZED_EVENT, handleApiUnauthorized);
+      window.removeEventListener(
+        API_TRANSIENT_ERROR_EVENT,
+        handleApiTransientError,
+      );
+      window.removeEventListener(API_RECOVERED_EVENT, handleApiRecovered);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [purgeSessionState, retryAuth]);
 
   useEffect(() => {
     const handleRemoteAuthEvent = async (payload) => {
       if (!payload || payload.tabId === tabIdRef.current) return;
 
-      if (payload.type === 'LOGOUT') {
+      if (payload.type === "LOGOUT") {
         await purgeSessionState({ clearTabView: true });
         setUser(null);
-      } else if (payload.type === 'LOGIN') {
-        await syncFromCurrentCookie();
+        setAuthError(null);
+      } else if (payload.type === "LOGIN") {
+        await verifySession({ clearTabOnUserChange: true });
       }
     };
 
@@ -157,47 +285,63 @@ export const AuthProvider = ({ children }) => {
       }
     };
 
-    window.addEventListener('storage', handleStorage);
+    window.addEventListener("storage", handleStorage);
 
     return () => {
-      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener("storage", handleStorage);
       if (channel) {
         channel.close();
       }
       channelRef.current = null;
     };
-  }, [purgeSessionState, syncFromCurrentCookie]);
+  }, [purgeSessionState, verifySession]);
 
   const login = async (username, password) => {
     try {
       await purgeSessionState();
-      const response = await api.post('/auth/login', { username, password });
+      const response = await api.post("/auth/login", { username, password });
       const loggedUser = response.data.user;
+      setAuthError(null);
       setUser(loggedUser);
-      broadcastAuthEvent('LOGIN', loggedUser?.id || null);
+      broadcastAuthEvent("LOGIN", loggedUser?.id || null);
       return { success: true };
     } catch (error) {
+      const classified = classifyApiError(error);
       return {
         success: false,
-        message: error.response?.data?.error || 'Erro ao conectar no servidor'
+        message: classified.message,
+        errorKind: classified.kind,
       };
     }
   };
 
   const logout = async () => {
     try {
-      await api.post('/auth/logout');
+      await api.post("/auth/logout");
     } catch {
       // Prossegue com limpeza local mesmo se a sessão já tiver expirado
     } finally {
       await purgeSessionState({ clearTabView: true });
+      setAuthError(null);
       setUser(null);
-      broadcastAuthEvent('LOGOUT', null);
+      broadcastAuthEvent("LOGOUT", null);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), loading, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: Boolean(user),
+        loading,
+        authError,
+        isRetryingAuth,
+        retryAuth,
+        clearAuthError,
+        login,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

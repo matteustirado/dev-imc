@@ -8,7 +8,20 @@ import { CustomerDisplay } from './pages/CustomerDisplay';
 import { SelfService } from './pages/SelfService';
 import { BarQueue } from './pages/BarQueue';
 import { Login } from './pages/Login';
-import { Moon, Sun, Bell, ChevronDown, Settings, MessageCircle, X } from 'lucide-react';
+import {
+  Moon,
+  Sun,
+  Bell,
+  ChevronDown,
+  Settings,
+  MessageCircle,
+  X,
+  Loader2,
+  WifiOff,
+  AlertTriangle,
+  ShieldAlert,
+  RefreshCw
+} from 'lucide-react';
 import { BugModal } from './components/suporte/BugModal';
 import { ChatModal } from './components/chat/ChatModal';
 import { NotificationPopover } from './components/notificacoes/NotificationPopover';
@@ -101,7 +114,15 @@ function getAllowedViewsForRole(role) {
 }
 
 function AppContent() {
-  const { user, logout } = useAuth();
+  const {
+    user,
+    loading,
+    authError,
+    isRetryingAuth,
+    retryAuth,
+    clearAuthError,
+    logout
+  } = useAuth();
   const queryClient = useQueryClient();
   const setConnected = useConnectionStore((state) => state.setConnected);
   const setLastError = useConnectionStore((state) => state.setLastError);
@@ -477,7 +498,106 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isModeOpen]);
 
+  if (loading) {
+    return (
+      <div className="w-full h-screen flex items-center justify-center bg-[#0e1929] p-6" data-theme="night">
+        <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl">
+          <Loader2 size={20} className="animate-spin text-accent shrink-0" />
+          <span className="text-sm font-bold tracking-tight">Verificando sessão...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user && authError) {
+    const isNetworkIssue = authError.kind === 'network' || authError.kind === 'timeout';
+    const isForbidden = authError.kind === 'forbidden';
+    const StatusIcon = isForbidden ? ShieldAlert : isNetworkIssue ? WifiOff : AlertTriangle;
+
+    return (
+      <div className="w-full h-screen flex items-center justify-center bg-[#0e1929] p-6" data-theme="night">
+        <div className="surface-glass w-full max-w-md rounded-4xl p-8 flex flex-col items-center text-center gap-4 text-white shadow-2xl">
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isForbidden ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
+            <StatusIcon size={28} strokeWidth={2.2} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <h1 className="text-xl font-black tracking-tight">{authError.title}</h1>
+            <p className="text-sm opacity-75 leading-relaxed">{authError.message}</p>
+          </div>
+          <div className="flex flex-col gap-2.5 w-full mt-2">
+            <button
+              type="button"
+              onClick={retryAuth}
+              disabled={isRetryingAuth}
+              className="btn-primary w-full h-12! rounded-2xl! text-sm! font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {isRetryingAuth ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Tentando reconectar...
+                </>
+              ) : (
+                <>
+                  <RefreshCw size={16} /> Tentar novamente
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={clearAuthError}
+              disabled={isRetryingAuth}
+              className="btn-secondary w-full h-11 rounded-2xl text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              Ir para o Login
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!user) return <Login />;
+
+  const renderTransientBanner = () => {
+    if (!authError) return null;
+    const isNetworkIssue = authError.kind === 'network' || authError.kind === 'timeout';
+    const BannerIcon = isNetworkIssue ? WifiOff : AlertTriangle;
+
+    return (
+      <div
+        role="alert"
+        className="fixed top-4 left-1/2 -translate-x-1/2 z-140 max-w-xl w-[calc(100vw-32px)] surface-solid border border-warning/50 rounded-2xl px-4 py-3 shadow-2xl flex items-center justify-between gap-3 pointer-events-auto animate-in fade-in slide-in-from-top-3"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-warning-soft text-warning flex items-center justify-center shrink-0">
+            <BannerIcon size={18} />
+          </div>
+          <div className="flex flex-col min-w-0">
+            <strong className="text-xs font-bold text-ink truncate">{authError.title}</strong>
+            <span className="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{authError.message}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={retryAuth}
+            disabled={isRetryingAuth}
+            className="h-8 px-3 rounded-xl bg-warning text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:brightness-110 disabled:opacity-60"
+          >
+            <RefreshCw size={13} className={isRetryingAuth ? 'animate-spin' : ''} />
+            <span>Reconectar</span>
+          </button>
+          <button
+            type="button"
+            onClick={clearAuthError}
+            aria-label="Dispensar aviso de conexão"
+            className="w-8 h-8 rounded-xl bg-solid-panel flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const isLockedTerminal = user.role === 'ATTENDANT' || user.role === 'BARMAN';
 
@@ -549,6 +669,7 @@ function AppContent() {
           onOpenChat={handleOpenChat}
           unreadChatCount={totalUnreadChat}
         />
+        {renderTransientBanner()}
         {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
       </div>
     );
@@ -565,6 +686,7 @@ function AppContent() {
           onOpenChat={handleOpenChat}
           unreadChatCount={totalUnreadChat}
         />
+        {renderTransientBanner()}
         {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
       </div>
     );
@@ -761,6 +883,8 @@ function AppContent() {
             />
           </div>
         </footer>
+
+        {renderTransientBanner()}
 
         {activeToast && (
           <div
