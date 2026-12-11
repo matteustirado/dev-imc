@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useMenu, MENU_GROUPS } from '../cardapio/useMenu';
@@ -70,17 +70,19 @@ export function useSelfService(unitId) {
     enabled: isAwake && !customerTab && nfcEnabled && selfServiceEnabled,
     onRead: lookupCustomer
   });
+  const nfcReaderRef = useRef(nfcReader);
+  nfcReaderRef.current = nfcReader;
 
   useEffect(() => {
     if (isAwake && !customerTab && nfcEnabled && selfServiceEnabled) {
-      nfcReader.startScanning();
+      nfcReaderRef.current.startScanning();
     } else {
-      nfcReader.stopScanning();
+      nfcReaderRef.current.stopScanning();
     }
   }, [isAwake, customerTab, nfcEnabled, selfServiceEnabled]);
 
   const handleFinish = useCallback(() => {
-    nfcReader.stopScanning();
+    nfcReaderRef.current.stopScanning();
     setLocalCart({});
     setIsCommandOpen(false);
     setIsHistoryOpen(false);
@@ -94,7 +96,7 @@ export function useSelfService(unitId) {
     setActiveGroup('Bebidas');
     setActiveCategory('Todos');
     setIsAwake(false);
-  }, [nfcReader]);
+  }, []);
 
   useEffect(() => {
     if (!isAwake) return;

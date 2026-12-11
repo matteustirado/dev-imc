@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X, ArrowLeft, Plus } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useSupport, INITIAL_TICKET_FORM } from './useSupport';
@@ -9,12 +9,15 @@ import { BugChat } from './BugChat';
 export function BugModal({ originRect, onClose, initialTab }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
   const { state, actions, mutations } = useSupport({ scope: 'unit' });
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
   const { tickets, isLoading, viewMode, formData, selectedTicket, error } = state;
 
   useEffect(() => {
     if (initialTab === 'new_bug') {
-      actions.setFormData({ ...INITIAL_TICKET_FORM, subject: 'erro' });
-      actions.setViewMode('form');
+      actionsRef.current.setFormData({ ...INITIAL_TICKET_FORM, subject: 'erro' });
+      actionsRef.current.setViewMode('form');
     }
   }, [initialTab]);
 

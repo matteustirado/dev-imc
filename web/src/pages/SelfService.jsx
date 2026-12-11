@@ -49,7 +49,7 @@ export function SelfService({ unitId, onExitDisplay }) {
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div
           className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-1000 ease-out ${isAwake ? 'opacity-30 scale-105 blur-md' : 'opacity-100 scale-100'}`}
-          style={{ backgroundImage: 'url("/assets/bg-full-logo.jpg")' }}
+          style={{ backgroundImage: 'url("/assets/bg-full-logo.webp")' }}
         />
         <div className="absolute inset-0 bg-linear-to-t from-[#030604] via-transparent to-[#030604] opacity-80" />
       </div>

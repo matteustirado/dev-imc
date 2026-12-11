@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useDragScroll } from '../checkin/useCheckIn';
@@ -109,10 +109,12 @@ export function useReturn(unitId, shiftId) {
     enabled: nfcEnabled && Boolean(selectedComanda),
     onRead: verifyAndLinkWristband
   });
+  const nfcReaderRef = useRef(nfcReader);
+  nfcReaderRef.current = nfcReader;
 
   useEffect(() => {
     if (!nfcEnabled) {
-      nfcReader.stopScanning();
+      nfcReaderRef.current.stopScanning();
       setNfcLinked(false);
       setNfcData(null);
       setNfcError('');
@@ -132,7 +134,7 @@ export function useReturn(unitId, shiftId) {
     return () => clearTimeout(timer);
   }, [confirmationData, isCardHovered, remainingMs]);
 
-  const eligibleReturns = eligibleData?.items || [];
+  const eligibleReturns = useMemo(() => eligibleData?.items || [], [eligibleData?.items]);
 
   const filteredReturns = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -170,7 +172,7 @@ export function useReturn(unitId, shiftId) {
     setNfcLinked(false);
     setNfcData(null);
     setNfcError('');
-    nfcReader.stopScanning();
+    nfcReaderRef.current.stopScanning();
     setAppliedVoucher(null);
     setVoucherError('');
     setAdditionalQuantities({});
@@ -185,7 +187,7 @@ export function useReturn(unitId, shiftId) {
     setNfcLinked(false);
     setNfcData(null);
     setNfcError('');
-    nfcReader.stopScanning();
+    nfcReaderRef.current.stopScanning();
     setSearchQuery('');
     setAppliedVoucher(null);
     setVoucherError('');
@@ -249,7 +251,10 @@ export function useReturn(unitId, shiftId) {
     ? (eligibleData?.wristbandDeposit ?? (systemState.settings?.lostCardFeeActive ? parseFloat(systemState.settings.lostCardFeeValue || 0) : 0))
     : 0;
 
-  const voucherFreeItems = appliedVoucher?.effect?.freeItems || [];
+  const voucherFreeItems = useMemo(
+    () => appliedVoucher?.effect?.freeItems || [],
+    [appliedVoucher]
+  );
 
   const freeAllowanceByProductId = useMemo(() => {
     const map = new Map();

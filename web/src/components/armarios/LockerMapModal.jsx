@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useEffect } from 'react';
+import { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { X, Search, Loader2 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useLockers, buildLockerColumns } from './useLockers';
@@ -59,7 +59,7 @@ export function LockerMapModal({
     return ['ALL', ...tiers.map((t) => t.name)];
   }, [tiers]);
 
-  const checkIsMatch = (locker) => {
+  const checkIsMatch = useCallback((locker) => {
     let match = true;
     const tierObj = tiers.find((t) => t.id === locker.tierId);
     const tierName = tierObj ? tierObj.name : (locker.tierName || '?');
@@ -73,7 +73,7 @@ export function LockerMapModal({
       if (!numMatch && !codeMatch) match = false;
     }
     return match;
-  };
+  }, [tiers, filterTier, searchQuery]);
 
   useEffect(() => {
     if (!scrollRef.current) return;
@@ -82,7 +82,7 @@ export function LockerMapModal({
       const scrollPos = matchColIndex * 110;
       scrollRef.current.scrollTo({ left: scrollPos, behavior: 'smooth' });
     }
-  }, [searchQuery, filterTier, columns]);
+  }, [columns, checkIsMatch]);
 
   return (
     <div

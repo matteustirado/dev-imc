@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Fingerprint, X, Loader2, Search, ArrowRightLeft, Smartphone } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useSystem } from '../sistemas/useSystem';
@@ -39,12 +39,14 @@ export function SwapLockerModal({ originRect, onClose }) {
     enabled: nfcEnabled && step === 'WAITING',
     onRead: handleLookup
   });
+  const nfcReaderRef = useRef(nfcReader);
+  nfcReaderRef.current = nfcReader;
 
   useEffect(() => {
     if (nfcEnabled && step === 'WAITING') {
-      nfcReader.startScanning();
+      nfcReaderRef.current.startScanning();
     } else {
-      nfcReader.stopScanning();
+      nfcReaderRef.current.stopScanning();
     }
   }, [nfcEnabled, step]);
 

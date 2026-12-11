@@ -10,6 +10,8 @@ export function ChatModal({ originRect, onClose }) {
     isOverlay: true
   });
   const { state, actions, mutations } = useChat(true);
+  const setActiveConversationIdRef = useRef(actions.setActiveConversationId);
+  setActiveConversationIdRef.current = actions.setActiveConversationId;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [draft, setDraft] = useState('');
@@ -40,7 +42,7 @@ export function ChatModal({ originRect, onClose }) {
 
   useEffect(() => {
     return () => {
-      actions.setActiveConversationId(null);
+      setActiveConversationIdRef.current(null);
     };
   }, []);
 

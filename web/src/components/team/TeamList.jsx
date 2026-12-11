@@ -3,7 +3,7 @@ import { Loader2, Shield, Edit2, Power, Trash2, Download } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import { canManageRole } from './useTeam';
-import { downloadBadgeSvg } from './TeamBadge';
+import { downloadBadgeSvg } from './badgeUtils';
 
 export function TeamList({
   activeTab,

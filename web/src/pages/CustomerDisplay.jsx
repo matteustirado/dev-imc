@@ -163,7 +163,7 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
           className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-1000 ease-out ${
             isActive ? 'opacity-90 scale-105' : 'opacity-100 scale-100'
           }`}
-          style={{ backgroundImage: `url("/assets/bg-full-logo.jpg")` }}
+          style={{ backgroundImage: `url("/assets/bg-full-logo.webp")` }}
         />
         <div className="absolute inset-0 bg-linear-to-t from-[#030604] via-transparent to-[#030604] opacity-80" />
         <div className={`absolute inset-0 transition-colors duration-1000 ${isActive ? 'bg-black/20' : 'bg-transparent'}`} />

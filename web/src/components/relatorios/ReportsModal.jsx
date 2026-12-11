@@ -1,28 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { X, Download, Calendar, Loader2, Search, Table2, RefreshCcw, Printer, AlertTriangle } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useReports, REPORTS_DATA, PERIOD_OPTIONS } from './useReports';
 import { downloadCSV, printReportPDF } from './exportUtils';
 
+function getFormattedDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function ReportsModal({ originRect, onClose }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
 
   const { state, actions } = useReports();
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+
   const { selectedReport, period, customDates, reportData, error, isGenerating } = state;
   const [searchQuery, setSearchQuery] = useState('');
 
   const listScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0, dragged: false });
 
-  const getFormattedDate = (date) => {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  const handlePeriodSelect = (optValue) => {
-    actions.setPeriod(optValue);
+  const handlePeriodSelect = useCallback((optValue) => {
+    actionsRef.current.setPeriod(optValue);
     if (optValue === 'custom') return;
 
     const today = new Date();
@@ -39,14 +42,20 @@ export function ReportsModal({ originRect, onClose }) {
       startStr = getFormattedDate(start);
     }
 
-    actions.setCustomDates({ start: startStr, end: endStr });
-  };
+    actionsRef.current.setCustomDates({ start: startStr, end: endStr });
+  }, []);
 
   useEffect(() => {
-    if (selectedReport && !selectedReport.noDate && !customDates.start && !customDates.end) {
+    if (
+      selectedReport &&
+      !selectedReport.noDate &&
+      !customDates.start &&
+      !customDates.end &&
+      period !== 'custom'
+    ) {
       handlePeriodSelect(period || '7d');
     }
-  }, [selectedReport]);
+  }, [selectedReport, customDates.start, customDates.end, period, handlePeriodSelect]);
 
   const handleDateChange = (field, value) => {
     actions.setPeriod('custom');

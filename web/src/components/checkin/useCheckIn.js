@@ -148,10 +148,12 @@ export function useCheckIn(unitId, shiftId) {
     enabled: nfcEnabled,
     onRead: verifyAndLinkWristband
   });
+  const nfcReaderRef = useRef(nfcReader);
+  nfcReaderRef.current = nfcReader;
 
   useEffect(() => {
     if (!nfcEnabled) {
-      nfcReader.stopScanning();
+      nfcReaderRef.current.stopScanning();
       setNfcLinked(false);
       setNfcData(null);
       setNfcError('');
@@ -278,7 +280,10 @@ export function useCheckIn(unitId, shiftId) {
     ? (preparedSession?.wristbandDeposit ?? (systemState.settings?.lostCardFeeActive ? parseFloat(systemState.settings.lostCardFeeValue || 0) : 0))
     : 0;
 
-  const voucherFreeItems = appliedVoucher?.effect?.freeItems || [];
+  const voucherFreeItems = useMemo(
+    () => appliedVoucher?.effect?.freeItems || [],
+    [appliedVoucher]
+  );
 
   const freeAllowanceByProductId = useMemo(() => {
     const map = new Map();
@@ -409,7 +414,7 @@ export function useCheckIn(unitId, shiftId) {
     setNfcLinked(false);
     setNfcData(null);
     setNfcError('');
-    nfcReader.stopScanning();
+    nfcReaderRef.current.stopScanning();
     setSelectedTierId(null);
     setSelectedLocker(null);
     setExpandedSection('lockers');
@@ -418,7 +423,7 @@ export function useCheckIn(unitId, shiftId) {
     setVoucherError('');
     setCompanionName('');
     setApiError(null);
-  }, [nfcReader]);
+  }, []);
 
   const startCompanionCheckIn = (childVoucher) => {
     setConfirmationData(null);

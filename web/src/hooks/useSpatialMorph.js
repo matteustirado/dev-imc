@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useCallback } from 'react';
 
 export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
   const { isOverlay = false, verticalInset = 156 } = options;
@@ -12,7 +12,7 @@ export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
   const onCloseRef = useRef(onCloseCallback);
   onCloseRef.current = onCloseCallback;
 
-  const triggerClose = () => {
+  const triggerClose = useCallback(() => {
     if (isClosing.current || !modalRef.current) {
       if (!modalRef.current) onCloseRef.current();
       return;
@@ -78,7 +78,7 @@ export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
 
       fadeOutAnim.onfinish = () => onCloseRef.current();
     }
-  };
+  }, [isOverlay, originRect]);
 
   useLayoutEffect(() => {
     if (!modalRef.current || hasMounted.current) return;
@@ -179,7 +179,7 @@ export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
 
     window.addEventListener('keydown', handleKeyDown, isOverlay);
     return () => window.removeEventListener('keydown', handleKeyDown, isOverlay);
-  }, [isOverlay]);
+  }, [isOverlay, triggerClose]);
 
   return { backdropRef, modalRef, contentRef, triggerClose };
 }
