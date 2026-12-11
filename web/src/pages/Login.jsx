@@ -4,15 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
 import { CopyrightFooter } from '../components/common/CopyrightFooter';
 
-const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
-const LOGIN_NIGHT_WALLPAPER = '/assets/wallpapers/login-night.webp';
-
-function isDaytimePeriod(date = new Date()) {
-  const hour = date.getHours();
-  return hour >= 6 && hour < 18;
-}
-
-export function Login() {
+export function Login({ isExiting = false }) {
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -20,12 +12,20 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [isDay, setIsDay] = useState(() => isDaytimePeriod());
+  const [isEntered, setIsEntered] = useState(false);
 
   useEffect(() => {
-    const syncPeriod = () => setIsDay(isDaytimePeriod());
-    const interval = setInterval(syncPeriod, 60000);
-    return () => clearInterval(interval);
+    let frame1 = 0;
+    let frame2 = 0;
+    frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        setIsEntered(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame1);
+      cancelAnimationFrame(frame2);
+    };
   }, []);
 
   const handleSubmit = async (e) => {
@@ -43,28 +43,22 @@ export function Login() {
     }
   };
 
+  const cardMotionClass = isExiting
+    ? 'opacity-0 scale-[1.04] blur-[8px] duration-300 pointer-events-none'
+    : isEntered
+      ? 'opacity-100 duration-500'
+      : 'opacity-0 scale-[0.96] blur-[6px] duration-500';
+
   return (
-    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-x-hidden bg-[#0e1929] px-4 sm:px-6 pt-5 pb-2" data-theme="night">
-
-      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
-        <div
-          className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-1000 ease-out ${
-            isDay ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
-          }`}
-          style={{ backgroundImage: `url("${LOGIN_DAY_WALLPAPER}")` }}
-        />
-        <div
-          className={`absolute inset-0 bg-cover bg-center bg-no-repeat transition-all duration-1000 ease-out ${
-            isDay ? 'opacity-0 scale-105' : 'opacity-100 scale-100'
-          }`}
-          style={{ backgroundImage: `url("${LOGIN_NIGHT_WALLPAPER}")` }}
-        />
-      </div>
-
+    <div
+      className="relative z-10 w-full h-full overflow-y-auto overflow-x-hidden flex flex-col justify-between items-center px-4 sm:px-6 pt-5 pb-2"
+      data-theme="night"
+    >
       <div className="h-4 shrink-0" aria-hidden="true" />
 
-      <div className="surface-glass w-[min(440px,calc(100vw-36px))] rounded-4xl p-8 pt-9 pb-8 flex flex-col gap-6 relative z-20 animate-in zoom-in-95 duration-500 fade-in my-auto">
-
+      <div
+        className={`surface-glass w-[min(440px,calc(100vw-36px))] rounded-4xl p-8 pt-9 pb-8 flex flex-col gap-6 relative z-20 my-auto transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${cardMotionClass}`}
+      >
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-[26px] font-bold tracking-tight leading-tight text-white">
@@ -112,17 +106,21 @@ export function Login() {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isExiting}
             className="btn-primary w-full mt-2 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer"
           >
             {isLoading && <Loader2 size={18} className="animate-spin" />}
             {isLoading ? 'Autenticando...' : 'Entrar no Sistema'}
           </button>
         </form>
-
       </div>
 
-      <CopyrightFooter tone="over-media" className="relative z-20 shrink-0 pt-2" />
+      <CopyrightFooter
+        tone="over-media"
+        className={`relative z-20 shrink-0 pt-2 transition-opacity duration-300 motion-reduce:transition-none ${
+          isExiting || !isEntered ? 'opacity-0' : 'opacity-100'
+        }`}
+      />
     </div>
   );
 }

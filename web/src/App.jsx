@@ -46,10 +46,36 @@ import { useChatStore } from './store/chatStore';
 import { useNotificationStore } from './store/notificationStore';
 import { api } from './services/api';
 
+const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
+const LOGIN_NIGHT_WALLPAPER = '/assets/wallpapers/login-night.webp';
+
 const PERSISTABLE_TERMINAL_VIEWS = ['pdv', 'autoatendimento', 'bar_soft', 'bar_prep'];
 const CUSTOMER_FACING_VIEWS = ['pdv', 'autoatendimento'];
 const TAB_VIEW_STORAGE_KEY = 'vortice_tab_view';
+const LAST_THEME_STORAGE_KEY = 'vortice_last_theme';
 const CLOSING_SHIFT_FLAG = 'vortice_closing_shift';
+
+function isDaytimePeriod(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 6 && hour < 18;
+}
+
+function readLastTheme() {
+  try {
+    const saved = localStorage.getItem(LAST_THEME_STORAGE_KEY);
+    return saved === 'day' || saved === 'night' ? saved : 'night';
+  } catch {
+    return 'night';
+  }
+}
+
+function saveLastTheme(nextTheme) {
+  try {
+    localStorage.setItem(LAST_THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    return;
+  }
+}
 
 function isClosingShiftInThisTab() {
   try {
@@ -120,6 +146,7 @@ function AppContent() {
     loading,
     authError,
     isRetryingAuth,
+    authTransition,
     retryAuth,
     clearAuthError,
     logout
@@ -144,8 +171,10 @@ function AppContent() {
   const activeViewRef = useRef(null);
 
   const [currentView, setCurrentView] = useState(() => readPersistedTabView());
-  const [theme, setTheme] = useState('night');
+  const [theme, setTheme] = useState(() => readLastTheme());
+  const [isLoginDay, setIsLoginDay] = useState(() => isDaytimePeriod());
   const [previewWallpapers, setPreviewWallpapers] = useState(null);
+  const [workspaceEntered, setWorkspaceEntered] = useState(false);
 
   const [isModeOpen, setIsModeOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -171,6 +200,45 @@ function AppContent() {
     activeViewRef.current = activeView;
   }, [activeView]);
 
+  useEffect(() => {
+    const syncPeriod = () => setIsLoginDay(isDaytimePeriod());
+    const interval = setInterval(syncPeriod, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const urls = [
+      LOGIN_DAY_WALLPAPER,
+      LOGIN_NIGHT_WALLPAPER,
+      DEFAULT_DAY_WALLPAPER,
+      DEFAULT_NIGHT_WALLPAPER
+    ];
+    urls.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setWorkspaceEntered(false);
+      return;
+    }
+
+    let frame1 = 0;
+    let frame2 = 0;
+    frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        setWorkspaceEntered(true);
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(frame1);
+      cancelAnimationFrame(frame2);
+    };
+  }, [user]);
+
   const { data: operationalSummary } = useOperational(
     user?.unitId,
     Boolean(user) && canReadOperational && !isCustomerDisplay
@@ -193,6 +261,7 @@ function AppContent() {
     if (profileData?.preferences?.preferredTheme && appliedThemeUserRef.current !== user.id) {
       appliedThemeUserRef.current = user.id;
       setTheme(profileData.preferences.preferredTheme);
+      saveLastTheme(profileData.preferences.preferredTheme);
     }
   }, [user, profileData?.preferences?.preferredTheme]);
 
@@ -499,68 +568,80 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isModeOpen]);
 
-  if (loading) {
+  if (user && activeView === 'pdv') {
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] px-6 pt-6 pb-2" data-theme="night">
-        <div className="h-4 shrink-0" aria-hidden="true" />
-        <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto">
-          <Loader2 size={20} className="animate-spin text-accent shrink-0" />
-          <span className="text-sm font-bold tracking-tight">Verificando sessão...</span>
-        </div>
-        <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
-      </div>
+      <CustomerDisplay
+        attendantName={user.name}
+        unitName={profileData?.user?.unitName}
+        onExitDisplay={() => handleSelectView(fallbackView)}
+      />
     );
   }
 
-  if (!user && authError) {
-    const isNetworkIssue = authError.kind === 'network' || authError.kind === 'timeout';
-    const isForbidden = authError.kind === 'forbidden';
-    const StatusIcon = isForbidden ? ShieldAlert : isNetworkIssue ? WifiOff : AlertTriangle;
-
+  if (user && activeView === 'autoatendimento') {
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] px-6 pt-6 pb-2" data-theme="night">
-        <div className="h-4 shrink-0" aria-hidden="true" />
-        <div className="surface-glass w-full max-w-md rounded-4xl p-8 flex flex-col items-center text-center gap-4 text-white shadow-2xl my-auto">
-          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isForbidden ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
-            <StatusIcon size={28} strokeWidth={2.2} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <h1 className="text-xl font-black tracking-tight">{authError.title}</h1>
-            <p className="text-sm opacity-75 leading-relaxed">{authError.message}</p>
-          </div>
-          <div className="flex flex-col gap-2.5 w-full mt-2">
-            <button
-              type="button"
-              onClick={retryAuth}
-              disabled={isRetryingAuth}
-              className="btn-primary w-full h-12! rounded-2xl! text-sm! font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              {isRetryingAuth ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" /> Tentando reconectar...
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={16} /> Tentar novamente
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={clearAuthError}
-              disabled={isRetryingAuth}
-              className="btn-secondary w-full h-11 rounded-2xl text-xs font-bold cursor-pointer disabled:opacity-50"
-            >
-              Ir para o Login
-            </button>
-          </div>
-        </div>
-        <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
-      </div>
+      <SelfService
+        unitId={user.unitId}
+        onExitDisplay={() => handleSelectView(fallbackView)}
+      />
     );
   }
 
-  if (!user) return <Login />;
+  const isBarTerminal = Boolean(user) && (activeView === 'bar_soft' || activeView === 'bar_prep');
+  const isLockedTerminal = user?.role === 'ATTENDANT' || user?.role === 'BARMAN';
+  const isWorkspaceVisible = workspaceEntered && authTransition !== 'exiting';
+
+  const showWorkspaceBackdrop =
+    !loading &&
+    !isBarTerminal &&
+    ((Boolean(user) && authTransition !== 'exiting') || authTransition === 'entering');
+
+  const activeDayWallpaper =
+    (previewWallpapers ? previewWallpapers.day : profileData?.preferences?.dayWallpaper) ||
+    DEFAULT_DAY_WALLPAPER;
+
+  const activeNightWallpaper =
+    (previewWallpapers ? previewWallpapers.night : profileData?.preferences?.nightWallpaper) ||
+    DEFAULT_NIGHT_WALLPAPER;
+
+  const handleToggleTheme = () => {
+    const nextTheme = theme === 'night' ? 'day' : 'night';
+    setTheme(nextTheme);
+    saveLastTheme(nextTheme);
+    updatePreferences({ preferredTheme: nextTheme }).catch(() => {});
+  };
+
+  const handleOpenBugReport = (e) => {
+    if (!canOpenSupport) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'bug', rect });
+  };
+
+  const handleOpenChat = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'chat', rect });
+  };
+
+  const handleOpenSettings = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'settings', rect });
+  };
+
+  const handleOpenHistory = (e) => {
+    if (!canReadOperational) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'history', rect });
+  };
+
+  const handleOpenPrinter = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'printer', rect });
+  };
 
   const renderTransientBanner = () => {
     if (!authError) return null;
@@ -604,99 +685,6 @@ function AppContent() {
     );
   };
 
-  const isLockedTerminal = user.role === 'ATTENDANT' || user.role === 'BARMAN';
-
-  const handleToggleTheme = () => {
-    const nextTheme = theme === 'night' ? 'day' : 'night';
-    setTheme(nextTheme);
-    updatePreferences({ preferredTheme: nextTheme }).catch(() => {});
-  };
-
-  const handleOpenBugReport = (e) => {
-    if (!canOpenSupport) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'bug', rect });
-  };
-
-  const handleOpenChat = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'chat', rect });
-  };
-
-  const handleOpenSettings = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'settings', rect });
-  };
-
-  const handleOpenHistory = (e) => {
-    if (!canReadOperational) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'history', rect });
-  };
-
-  const handleOpenPrinter = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'printer', rect });
-  };
-
-  if (activeView === 'pdv') {
-    return (
-      <CustomerDisplay
-        attendantName={user.name}
-        unitName={profileData?.user?.unitName}
-        onExitDisplay={() => handleSelectView(fallbackView)}
-      />
-    );
-  }
-
-  if (activeView === 'autoatendimento') {
-    return (
-      <SelfService
-        unitId={user.unitId}
-        onExitDisplay={() => handleSelectView(fallbackView)}
-      />
-    );
-  }
-
-  if (activeView === 'bar_soft') {
-    return (
-      <div className="w-full h-screen overflow-hidden relative" data-theme="night">
-        <BarQueue
-          station="SOFT"
-          unitId={user.unitId}
-          socket={socket}
-          onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
-          onOpenChat={handleOpenChat}
-          unreadChatCount={totalUnreadChat}
-        />
-        {renderTransientBanner()}
-        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
-      </div>
-    );
-  }
-
-  if (activeView === 'bar_prep') {
-    return (
-      <div className="w-full h-screen overflow-hidden relative" data-theme="night">
-        <BarQueue
-          station="PREP"
-          unitId={user.unitId}
-          socket={socket}
-          onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
-          onOpenChat={handleOpenChat}
-          unreadChatCount={totalUnreadChat}
-        />
-        {renderTransientBanner()}
-        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
-      </div>
-    );
-  }
-
   const getModeLabel = () => {
     if (activeView === 'pdv') return 'PDV';
     if (activeView === 'dev') return 'Desenvolvedor';
@@ -723,14 +711,6 @@ function AppContent() {
   const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
   const liveClientsCount = operationalSummary?.metrics?.activeCheckInsCount ?? 0;
 
-  const activeDayWallpaper =
-    (previewWallpapers ? previewWallpapers.day : profileData?.preferences?.dayWallpaper) ||
-    DEFAULT_DAY_WALLPAPER;
-
-  const activeNightWallpaper =
-    (previewWallpapers ? previewWallpapers.night : profileData?.preferences?.nightWallpaper) ||
-    DEFAULT_NIGHT_WALLPAPER;
-
   const chatAriaLabel =
     totalUnreadChat > 0
       ? `Chat Interno (${totalUnreadChat} ${totalUnreadChat === 1 ? 'mensagem não lida' : 'mensagens não lidas'})`
@@ -741,223 +721,387 @@ function AppContent() {
       ? `Notificações (${totalUnreadNotif} ${totalUnreadNotif === 1 ? 'não lida' : 'não lidas'})`
       : 'Notificações';
 
+  const shellMotionClass = isWorkspaceVisible
+    ? 'opacity-100 duration-500'
+    : authTransition === 'exiting'
+      ? 'opacity-0 scale-[0.975] blur-[8px] duration-300'
+      : 'opacity-0 scale-[0.975] blur-[6px] duration-500';
+
+  const isAuthErrorNetwork = authError?.kind === 'network' || authError?.kind === 'timeout';
+  const isAuthErrorForbidden = authError?.kind === 'forbidden';
+  const AuthErrorIcon = isAuthErrorForbidden ? ShieldAlert : isAuthErrorNetwork ? WifiOff : AlertTriangle;
+
   return (
-    <div className="w-full h-screen overflow-hidden relative" data-theme={theme}>
-      <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929]">
+    <div
+      className="w-full h-screen overflow-hidden relative bg-[#0e1929]"
+      data-theme={user && !isBarTerminal ? theme : 'night'}
+    >
+      {/* Palco único e persistente de wallpapers — elimina piscadas entre Login e Painel */}
+      <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929] pointer-events-none">
         <div
-          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out ${theme === 'night' ? 'opacity-0 scale-105' : 'opacity-100 scale-100'}`}
-          style={{ backgroundImage: `linear-gradient(180deg, rgba(11, 40, 74, 0.16) 0%, rgba(11, 40, 74, 0.04) 48%, rgba(12, 29, 14, 0.24) 100%), url("${activeDayWallpaper}")` }}
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out motion-reduce:transition-none ${
+            !showWorkspaceBackdrop && isLoginDay ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+          }`}
+          style={{ backgroundImage: `url("${LOGIN_DAY_WALLPAPER}")` }}
         />
         <div
-          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out ${theme === 'night' ? 'opacity-100 scale-100' : 'opacity-0 scale-105'}`}
-          style={{ backgroundImage: `linear-gradient(180deg, rgba(5, 9, 20, 0.34) 0%, rgba(6, 12, 28, 0.16) 52%, rgba(4, 7, 16, 0.42) 100%), url("${activeNightWallpaper}")` }}
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out motion-reduce:transition-none ${
+            !showWorkspaceBackdrop && !isLoginDay ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+          }`}
+          style={{ backgroundImage: `url("${LOGIN_NIGHT_WALLPAPER}")` }}
+        />
+        <div
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out motion-reduce:transition-none ${
+            showWorkspaceBackdrop && theme !== 'night' ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+          }`}
+          style={{
+            backgroundImage: `linear-gradient(180deg, rgba(11, 40, 74, 0.16) 0%, rgba(11, 40, 74, 0.04) 48%, rgba(12, 29, 14, 0.24) 100%), url("${activeDayWallpaper}")`
+          }}
+        />
+        <div
+          className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out motion-reduce:transition-none ${
+            showWorkspaceBackdrop && theme === 'night' ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+          }`}
+          style={{
+            backgroundImage: `linear-gradient(180deg, rgba(5, 9, 20, 0.34) 0%, rgba(6, 12, 28, 0.16) 52%, rgba(4, 7, 16, 0.42) 100%), url("${activeNightWallpaper}")`
+          }}
         />
       </div>
 
-      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8">
-
-        <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
-
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
-              <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
-              <button type="button" role="switch" aria-checked={theme === 'night'} aria-label="Alternar tema Dia e Noite" onClick={handleToggleTheme} className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'}`}>
-                <div className={`w-5.5 h-5.5 bg-white rounded-full flex items-center justify-center text-black shadow-md transition-transform ${theme === 'night' ? 'translate-x-5.5' : 'translate-x-0'}`}>
-                  {theme === 'night' ? <Moon size={12} strokeWidth={2.5} aria-hidden="true" /> : <Sun size={12} strokeWidth={2.5} aria-hidden="true" />}
-                </div>
+      {loading ? (
+        <div className="relative z-10 w-full h-full flex flex-col items-center justify-between px-6 pt-6 pb-2">
+          <div className="h-4 shrink-0" aria-hidden="true" />
+          <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto animate-in fade-in duration-300">
+            <Loader2 size={20} className="animate-spin text-accent shrink-0" />
+            <span className="text-sm font-bold tracking-tight">Verificando sessão...</span>
+          </div>
+          <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
+        </div>
+      ) : !user && authError ? (
+        <div className="relative z-10 w-full h-full flex flex-col items-center justify-between px-6 pt-6 pb-2">
+          <div className="h-4 shrink-0" aria-hidden="true" />
+          <div className="surface-glass w-full max-w-md rounded-4xl p-8 flex flex-col items-center text-center gap-4 text-white shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-300">
+            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isAuthErrorForbidden ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
+              <AuthErrorIcon size={28} strokeWidth={2.2} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <h1 className="text-xl font-black tracking-tight">{authError.title}</h1>
+              <p className="text-sm opacity-75 leading-relaxed">{authError.message}</p>
+            </div>
+            <div className="flex flex-col gap-2.5 w-full mt-2">
+              <button
+                type="button"
+                onClick={retryAuth}
+                disabled={isRetryingAuth}
+                className="btn-primary w-full h-12! rounded-2xl! text-sm! font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {isRetryingAuth ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" /> Tentando reconectar...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw size={16} /> Tentar novamente
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={clearAuthError}
+                disabled={isRetryingAuth}
+                className="btn-secondary w-full h-11 rounded-2xl text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Ir para o Login
               </button>
             </div>
-            <button
-              type="button"
-              onClick={handleOpenSettings}
-              className="relative z-30 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
-              title="Configurações Pessoais"
-              aria-label="Configurações Pessoais"
-            >
-              <Settings size={18} strokeWidth={2.2} aria-hidden="true" />
-            </button>
           </div>
-
-          <div className="relative z-30 pointer-events-auto flex items-center justify-center flex-1 min-w-0 px-2">
-            <UserShiftMenu />
-          </div>
-
-          <nav className="flex items-center gap-2 shrink-0">
-            {canSwitchMode && MODE_ITEMS.length > 1 && (
-              <div className="relative z-30 pointer-events-auto hidden md:block" ref={dropdownRef}>
-                <button type="button" onClick={() => setIsModeOpen(!isModeOpen)} className="surface-glass h-11 pl-5 pr-4 rounded-full flex items-center gap-2 font-bold text-sm transition-all cursor-pointer active:scale-95">
-                  <span>{getModeLabel()}</span>
-                  <ChevronDown size={14} aria-hidden="true" className={`transition-transform duration-200 ${isModeOpen ? 'rotate-180' : ''}`} />
-                </button>
-
-                {isModeOpen && (
-                  <div className="absolute top-14 right-0 w-60 surface-glass rounded-2xl flex flex-col p-2 animate-in fade-in zoom-in-95 duration-200 shadow-2xl origin-top-right">
-                    {terminalModes.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => { handleSelectView(item.id); setIsModeOpen(false); }}
-                        className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${activeView === item.id ? 'bg-accent text-white' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                    {terminalModes.length > 0 && mainModes.length > 0 && (
-                      <div className="h-px bg-white/10 my-1 mx-2" />
-                    )}
-                    {mainModes.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => { handleSelectView(item.id); setIsModeOpen(false); }}
-                        className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${activeView === item.id ? 'bg-accent text-white' : 'opacity-70 hover:bg-white/10 hover:opacity-100'}`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setIsNotifOpen((prev) => !prev)}
-              className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
-              title="Notificações"
-              aria-label={notifAriaLabel}
-            >
-              <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
-              {totalUnreadNotif > 0 && (
-                <span aria-hidden="true" className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
-              )}
-            </button>
-          </nav>
-        </header>
-
-        <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
-          {activeView === 'operacional' ? (
-            <Operational unitId={user.unitId} currentView={activeView} />
-          ) : activeView === 'consumo' ? (
-            <Consumption unitId={user.unitId} currentView={activeView} />
-          ) : (
-            <Dashboard unitId={user.unitId} currentView={activeView} />
-          )}
-        </main>
-
-        <footer className={`relative min-h-11 items-center justify-between pointer-events-none shrink-0 px-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
-          <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenChat}
-              className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
-              title="Chat Interno"
-              aria-label={chatAriaLabel}
-            >
-              <MessageCircle size={18} aria-hidden="true" />
-              {totalUnreadChat > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md"
-                >
-                  {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
-                </span>
-              )}
-            </button>
-          </div>
-
-          <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
-            <button
-              type="button"
-              onClick={handleOpenHistory}
-              className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
-              title="Clientes Presentes · Clique para ver histórico"
-              aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
-            >
-              <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
-              <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
-            </button>
-          </div>
-
-          <div className="relative z-30 pointer-events-auto shrink-0">
-            <FooterSystemStatus
-              health={health}
-              canOpenSupport={canOpenSupport}
-              onOpenBugReport={handleOpenBugReport}
-              onOpenPrinter={handleOpenPrinter}
+          <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
+        </div>
+      ) : !user ? (
+        <Login isExiting={authTransition === 'entering'} />
+      ) : isBarTerminal ? (
+        <>
+          <div
+            className={`relative z-10 w-full h-full transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              isWorkspaceVisible
+                ? 'opacity-100 duration-500'
+                : 'opacity-0 scale-[0.985] blur-[6px] duration-300'
+            }`}
+          >
+            <BarQueue
+              station={activeView === 'bar_prep' ? 'PREP' : 'SOFT'}
+              unitId={user.unitId}
+              socket={socket}
+              onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
+              onOpenChat={handleOpenChat}
+              unreadChatCount={totalUnreadChat}
             />
           </div>
-        </footer>
-
-        {renderTransientBanner()}
-
-        {activeToast && (
+          {renderTransientBanner()}
+          {globalModal?.id === 'chat' && (
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+          )}
+        </>
+      ) : (
+        <>
           <div
-            onClick={() => {
-              clearToast();
-              setIsNotifOpen(true);
-            }}
-            className="fixed top-20 left-1/2 -translate-x-1/2 z-130 max-w-md w-[calc(100vw-32px)] surface-solid border border-accent/40 rounded-2xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3 cursor-pointer pointer-events-auto animate-in fade-in slide-in-from-top-3"
+            className={`absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${shellMotionClass}`}
           >
-            <div className="flex flex-col min-w-0">
-              <strong className="text-xs font-bold text-ink truncate">{activeToast.title}</strong>
-              <span className="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{activeToast.body}</span>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
+            <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
+
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
+                  <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={theme === 'night'}
+                    aria-label="Alternar tema Dia e Noite"
+                    onClick={handleToggleTheme}
+                    className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${
+                      theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'
+                    }`}
+                  >
+                    <div
+                      className={`w-5.5 h-5.5 bg-white rounded-full flex items-center justify-center text-black shadow-md transition-transform ${
+                        theme === 'night' ? 'translate-x-5.5' : 'translate-x-0'
+                      }`}
+                    >
+                      {theme === 'night' ? (
+                        <Moon size={12} strokeWidth={2.5} aria-hidden="true" />
+                      ) : (
+                        <Sun size={12} strokeWidth={2.5} aria-hidden="true" />
+                      )}
+                    </div>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleOpenSettings}
+                  className="relative z-30 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+                  title="Configurações Pessoais"
+                  aria-label="Configurações Pessoais"
+                >
+                  <Settings size={18} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="relative z-30 pointer-events-auto flex items-center justify-center flex-1 min-w-0 px-2">
+                <UserShiftMenu />
+              </div>
+
+              <nav className="flex items-center gap-2 shrink-0">
+                {canSwitchMode && MODE_ITEMS.length > 1 && (
+                  <div className="relative z-30 pointer-events-auto hidden md:block" ref={dropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => setIsModeOpen(!isModeOpen)}
+                      className="surface-glass h-11 pl-5 pr-4 rounded-full flex items-center gap-2 font-bold text-sm transition-all cursor-pointer active:scale-95"
+                    >
+                      <span>{getModeLabel()}</span>
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className={`transition-transform duration-200 ${isModeOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+
+                    {isModeOpen && (
+                      <div className="absolute top-14 right-0 w-60 surface-glass rounded-2xl flex flex-col p-2 animate-in fade-in zoom-in-95 duration-200 shadow-2xl origin-top-right">
+                        {terminalModes.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectView(item.id);
+                              setIsModeOpen(false);
+                            }}
+                            className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                              activeView === item.id
+                                ? 'bg-accent text-white'
+                                : 'opacity-70 hover:bg-white/10 hover:opacity-100'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                        {terminalModes.length > 0 && mainModes.length > 0 && (
+                          <div className="h-px bg-white/10 my-1 mx-2" />
+                        )}
+                        {mainModes.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectView(item.id);
+                              setIsModeOpen(false);
+                            }}
+                            className={`w-full text-left px-4 py-3 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                              activeView === item.id
+                                ? 'bg-accent text-white'
+                                : 'opacity-70 hover:bg-white/10 hover:opacity-100'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsNotifOpen((prev) => !prev)}
+                  className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+                  title="Notificações"
+                  aria-label={notifAriaLabel}
+                >
+                  <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
+                  {totalUnreadNotif > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]"
+                    />
+                  )}
+                </button>
+              </nav>
+            </header>
+
+            <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
+              {activeView === 'operacional' ? (
+                <Operational unitId={user.unitId} currentView={activeView} />
+              ) : activeView === 'consumo' ? (
+                <Consumption unitId={user.unitId} currentView={activeView} />
+              ) : (
+                <Dashboard unitId={user.unitId} currentView={activeView} />
+              )}
+            </main>
+
+            <footer className={`relative min-h-11 items-center justify-between pointer-events-none shrink-0 px-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
+              <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleOpenChat}
+                  className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+                  title="Chat Interno"
+                  aria-label={chatAriaLabel}
+                >
+                  <MessageCircle size={18} aria-hidden="true" />
+                  {totalUnreadChat > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md"
+                    >
+                      {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
+                <button
+                  type="button"
+                  onClick={handleOpenHistory}
+                  className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
+                  title="Clientes Presentes · Clique para ver histórico"
+                  aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
+                >
+                  <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+                  <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
+                </button>
+              </div>
+
+              <div className="relative z-30 pointer-events-auto shrink-0">
+                <FooterSystemStatus
+                  health={health}
+                  canOpenSupport={canOpenSupport}
+                  onOpenBugReport={handleOpenBugReport}
+                  onOpenPrinter={handleOpenPrinter}
+                />
+              </div>
+            </footer>
+          </div>
+
+          <CopyrightFooter
+            tone="over-media"
+            className={`absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 transition-opacity duration-500 motion-reduce:transition-none ${
+              isWorkspaceVisible ? 'opacity-100' : 'opacity-0'
+            } ${activeView === 'consumo' ? 'hidden lg:block' : 'block'}`}
+          />
+
+          {renderTransientBanner()}
+
+          {activeToast && (
+            <div
+              onClick={() => {
                 clearToast();
+                setIsNotifOpen(true);
               }}
-              aria-label="Fechar aviso"
-              className="w-6 h-6 rounded-full bg-solid-panel flex items-center justify-center text-ink-muted hover:text-ink shrink-0 cursor-pointer"
+              className="fixed top-20 left-1/2 -translate-x-1/2 z-130 max-w-md w-[calc(100vw-32px)] surface-solid border border-accent/40 rounded-2xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3 cursor-pointer pointer-events-auto animate-in fade-in slide-in-from-top-3"
             >
-              <X size={12} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+              <div className="flex flex-col min-w-0">
+                <strong className="text-xs font-bold text-ink truncate">{activeToast.title}</strong>
+                <span className="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{activeToast.body}</span>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  clearToast();
+                }}
+                aria-label="Fechar aviso"
+                className="w-6 h-6 rounded-full bg-solid-panel flex items-center justify-center text-ink-muted hover:text-ink shrink-0 cursor-pointer"
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
-        {devPingBanner && (
-          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-130 px-5 py-2.5 rounded-full bg-accent text-white text-xs font-bold shadow-2xl animate-in fade-in slide-in-from-top-3 pointer-events-auto">
-            {devPingBanner}
-          </div>
-        )}
+          {devPingBanner && (
+            <div className="fixed top-20 left-1/2 -translate-x-1/2 z-130 px-5 py-2.5 rounded-full bg-accent text-white text-xs font-bold shadow-2xl animate-in fade-in slide-in-from-top-3 pointer-events-auto">
+              {devPingBanner}
+            </div>
+          )}
 
-        <NotificationPopover isOpen={isNotifOpen} onClose={() => setIsNotifOpen(false)} />
+          <NotificationPopover isOpen={isNotifOpen} onClose={() => setIsNotifOpen(false)} />
 
-        {globalModal?.id === 'bug' && canOpenSupport && <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
-        {globalModal?.id === 'chat' && <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />}
-        {globalModal?.id === 'history' && canReadOperational && (
-          <HistoryModal
-            originRect={globalModal.rect}
-            isOverlay={true}
-            onClose={() => setGlobalModal(null)}
-          />
-        )}
-        {globalModal?.id === 'printer' && (
-          <PrinterModal
-            originRect={globalModal.rect}
-            onClose={() => setGlobalModal(null)}
-          />
-        )}
-        {globalModal?.id === 'settings' && (
-          <SettingsModal
-            originRect={globalModal.rect}
-            onClose={() => {
-              setPreviewWallpapers(null);
-              setGlobalModal(null);
-            }}
-            currentTheme={theme}
-            onThemeChange={setTheme}
-            onPreviewWallpapers={setPreviewWallpapers}
-          />
-        )}
-      </div>
-
-      <CopyrightFooter
-        tone="over-media"
-        className={`absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 ${activeView === 'consumo' ? 'hidden lg:block' : 'block'}`}
-      />
+          {globalModal?.id === 'bug' && canOpenSupport && (
+            <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+          )}
+          {globalModal?.id === 'chat' && (
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+          )}
+          {globalModal?.id === 'history' && canReadOperational && (
+            <HistoryModal
+              originRect={globalModal.rect}
+              isOverlay={true}
+              onClose={() => setGlobalModal(null)}
+            />
+          )}
+          {globalModal?.id === 'printer' && (
+            <PrinterModal
+              originRect={globalModal.rect}
+              onClose={() => setGlobalModal(null)}
+            />
+          )}
+          {globalModal?.id === 'settings' && (
+            <SettingsModal
+              originRect={globalModal.rect}
+              onClose={() => {
+                setPreviewWallpapers(null);
+                setGlobalModal(null);
+              }}
+              currentTheme={theme}
+              onThemeChange={(nextTheme) => {
+                setTheme(nextTheme);
+                saveLastTheme(nextTheme);
+              }}
+              onPreviewWallpapers={setPreviewWallpapers}
+            />
+          )}
+        </>
+      )}
     </div>
   );
 }
