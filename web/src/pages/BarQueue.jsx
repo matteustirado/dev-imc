@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useBarQueue } from '../components/bar/useBarQueue';
 import { BarQueueCard } from '../components/bar/BarQueueCard';
 import { BarRecipeModal } from '../components/bar/BarRecipeModal';
+import { CopyrightFooter } from '../components/common/CopyrightFooter';
 
 export function BarQueue({ station = 'SOFT', unitId, socket, onExitDisplay, onOpenChat, unreadChatCount = 0 }) {
   const { logout } = useAuth();
@@ -16,7 +17,7 @@ export function BarQueue({ station = 'SOFT', unitId, socket, onExitDisplay, onOp
     <div className="w-full h-screen overflow-hidden relative flex flex-col bg-[#080d14] text-white" data-theme="night">
       <div className="fixed inset-0 z-0 pointer-events-none bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.12)_0%,transparent_55%)]" />
 
-      <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-5 md:p-7 gap-5 min-h-0">
+      <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto p-5 md:p-7 pb-3 md:pb-4 gap-5 min-h-0">
         <header className="surface-solid rounded-3xl px-6 py-4 flex items-center justify-between gap-4 border border-solid-border-strong shrink-0 shadow-xl">
           <div className="flex items-center gap-4 min-w-0">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isPrep ? 'bg-accent/20 text-accent' : 'bg-emerald-500/20 text-emerald-400'}`}>
@@ -106,7 +107,7 @@ export function BarQueue({ station = 'SOFT', unitId, socket, onExitDisplay, onOp
           </div>
         )}
 
-        <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-6">
+        <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2">
           {state.isLoading ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-3 text-accent">
               <Loader2 size={36} className="animate-spin" />
@@ -140,6 +141,8 @@ export function BarQueue({ station = 'SOFT', unitId, socket, onExitDisplay, onOp
             </div>
           )}
         </main>
+
+        <CopyrightFooter tone="subtle" className="shrink-0 pt-1" />
       </div>
 
       {isPrep && selectedRecipeItem && (

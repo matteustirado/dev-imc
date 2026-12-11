@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
+import { CopyrightFooter } from '../components/common/CopyrightFooter';
 
 const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
 const LOGIN_NIGHT_WALLPAPER = '/assets/wallpapers/login-night.webp';
@@ -43,7 +44,7 @@ export function Login() {
   };
 
   return (
-    <div className="w-full h-screen flex flex-col items-center justify-center relative overflow-hidden bg-[#0e1929]" data-theme="night">
+    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-x-hidden bg-[#0e1929] px-4 py-5" data-theme="night">
 
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div
@@ -60,7 +61,9 @@ export function Login() {
         />
       </div>
 
-      <div className="surface-glass w-[min(440px,calc(100vw-36px))] rounded-4xl p-8 pt-9 pb-8 flex flex-col gap-6 relative z-20 animate-in zoom-in-95 duration-500 fade-in">
+      <div className="h-4 shrink-0" aria-hidden="true" />
+
+      <div className="surface-glass w-[min(440px,calc(100vw-36px))] rounded-4xl p-8 pt-9 pb-8 flex flex-col gap-6 relative z-20 animate-in zoom-in-95 duration-500 fade-in my-auto">
 
         <div className="flex items-center justify-between">
           <div>
@@ -118,6 +121,8 @@ export function Login() {
         </form>
 
       </div>
+
+      <CopyrightFooter tone="over-media" className="relative z-20 shrink-0 pt-5" />
     </div>
   );
 }
