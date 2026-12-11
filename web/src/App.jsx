@@ -501,7 +501,7 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-2" data-theme="night">
+      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] px-6 pt-6 pb-2" data-theme="night">
         <div className="h-4 shrink-0" aria-hidden="true" />
         <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto">
           <Loader2 size={20} className="animate-spin text-accent shrink-0" />
@@ -518,7 +518,7 @@ function AppContent() {
     const StatusIcon = isForbidden ? ShieldAlert : isNetworkIssue ? WifiOff : AlertTriangle;
 
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-2" data-theme="night">
+      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] px-6 pt-6 pb-2" data-theme="night">
         <div className="h-4 shrink-0" aria-hidden="true" />
         <div className="surface-glass w-full max-w-md rounded-4xl p-8 flex flex-col items-center text-center gap-4 text-white shadow-2xl my-auto">
           <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isForbidden ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
@@ -754,7 +754,7 @@ function AppContent() {
         />
       </div>
 
-      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none p-4 md:p-6 pb-1.5">
+      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8">
 
         <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
 
@@ -845,53 +845,49 @@ function AppContent() {
           )}
         </main>
 
-        <div className={`shrink-0 flex-col gap-1 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
-          <footer className="relative min-h-11 flex items-center justify-between pointer-events-none px-2">
-            <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleOpenChat}
-                className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
-                title="Chat Interno"
-                aria-label={chatAriaLabel}
-              >
-                <MessageCircle size={18} aria-hidden="true" />
-                {totalUnreadChat > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md"
-                  >
-                    {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
-                  </span>
-                )}
-              </button>
-            </div>
+        <footer className={`relative min-h-11 items-center justify-between pointer-events-none shrink-0 px-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
+          <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenChat}
+              className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+              title="Chat Interno"
+              aria-label={chatAriaLabel}
+            >
+              <MessageCircle size={18} aria-hidden="true" />
+              {totalUnreadChat > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md"
+                >
+                  {totalUnreadChat > 99 ? '99+' : totalUnreadChat}
+                </span>
+              )}
+            </button>
+          </div>
 
-            <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
-              <button
-                type="button"
-                onClick={handleOpenHistory}
-                className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
-                title="Clientes Presentes · Clique para ver histórico"
-                aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
-              >
-                <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
-                <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
-              </button>
-            </div>
+          <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
+            <button
+              type="button"
+              onClick={handleOpenHistory}
+              className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
+              title="Clientes Presentes · Clique para ver histórico"
+              aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
+            >
+              <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+              <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
+            </button>
+          </div>
 
-            <div className="relative z-30 pointer-events-auto shrink-0">
-              <FooterSystemStatus
-                health={health}
-                canOpenSupport={canOpenSupport}
-                onOpenBugReport={handleOpenBugReport}
-                onOpenPrinter={handleOpenPrinter}
-              />
-            </div>
-          </footer>
-
-          <CopyrightFooter tone="over-media" className="pr-2" />
-        </div>
+          <div className="relative z-30 pointer-events-auto shrink-0">
+            <FooterSystemStatus
+              health={health}
+              canOpenSupport={canOpenSupport}
+              onOpenBugReport={handleOpenBugReport}
+              onOpenPrinter={handleOpenPrinter}
+            />
+          </div>
+        </footer>
 
         {renderTransientBanner()}
 
@@ -957,6 +953,11 @@ function AppContent() {
           />
         )}
       </div>
+
+      <CopyrightFooter
+        tone="over-media"
+        className={`absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 ${activeView === 'consumo' ? 'hidden lg:block' : 'block'}`}
+      />
     </div>
   );
 }
