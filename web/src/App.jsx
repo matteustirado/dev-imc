@@ -501,13 +501,13 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-4" data-theme="night">
+      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-2" data-theme="night">
         <div className="h-4 shrink-0" aria-hidden="true" />
         <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto">
           <Loader2 size={20} className="animate-spin text-accent shrink-0" />
           <span className="text-sm font-bold tracking-tight">Verificando sessão...</span>
         </div>
-        <CopyrightFooter tone="over-media" className="shrink-0 pt-4" />
+        <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
       </div>
     );
   }
@@ -518,7 +518,7 @@ function AppContent() {
     const StatusIcon = isForbidden ? ShieldAlert : isNetworkIssue ? WifiOff : AlertTriangle;
 
     return (
-      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-4" data-theme="night">
+      <div className="w-full h-screen flex flex-col items-center justify-between bg-[#0e1929] p-6 pb-2" data-theme="night">
         <div className="h-4 shrink-0" aria-hidden="true" />
         <div className="surface-glass w-full max-w-md rounded-4xl p-8 flex flex-col items-center text-center gap-4 text-white shadow-2xl my-auto">
           <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${isForbidden ? 'bg-danger-soft text-danger' : 'bg-warning-soft text-warning'}`}>
@@ -555,7 +555,7 @@ function AppContent() {
             </button>
           </div>
         </div>
-        <CopyrightFooter tone="over-media" className="shrink-0 pt-4" />
+        <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
       </div>
     );
   }
@@ -754,7 +754,7 @@ function AppContent() {
         />
       </div>
 
-      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none p-4 md:p-6 pb-3">
+      <div className="absolute inset-0 z-10 flex flex-col justify-between pointer-events-none p-4 md:p-6 pb-1.5">
 
         <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
 
@@ -845,7 +845,7 @@ function AppContent() {
           )}
         </main>
 
-        <div className={`shrink-0 flex-col gap-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
+        <div className={`shrink-0 flex-col gap-1 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
           <footer className="relative min-h-11 flex items-center justify-between pointer-events-none px-2">
             <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
               <button
@@ -890,7 +890,7 @@ function AppContent() {
             </div>
           </footer>
 
-          <CopyrightFooter tone="over-media" />
+          <CopyrightFooter tone="over-media" className="pr-2" />
         </div>
 
         {renderTransientBanner()}

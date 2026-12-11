@@ -44,7 +44,7 @@ export function Login() {
   };
 
   return (
-    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-x-hidden bg-[#0e1929] px-4 py-5" data-theme="night">
+    <div className="w-full min-h-screen flex flex-col justify-between items-center relative overflow-x-hidden bg-[#0e1929] px-4 sm:px-6 pt-5 pb-2" data-theme="night">
 
       <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <div
@@ -122,7 +122,7 @@ export function Login() {
 
       </div>
 
-      <CopyrightFooter tone="over-media" className="relative z-20 shrink-0 pt-5" />
+      <CopyrightFooter tone="over-media" className="relative z-20 shrink-0 pt-2" />
     </div>
   );
 }
