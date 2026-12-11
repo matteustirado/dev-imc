@@ -175,6 +175,7 @@ function AppContent() {
   const [isLoginDay, setIsLoginDay] = useState(() => isDaytimePeriod());
   const [previewWallpapers, setPreviewWallpapers] = useState(null);
   const [workspaceEntered, setWorkspaceEntered] = useState(false);
+  const [showLoadingOverlay, setShowLoadingOverlay] = useState(false);
 
   const [isModeOpen, setIsModeOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -205,6 +206,15 @@ function AppContent() {
     const interval = setInterval(syncPeriod, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (!loading) {
+      setShowLoadingOverlay(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoadingOverlay(true), 300);
+    return () => clearTimeout(timer);
+  }, [loading]);
 
   useEffect(() => {
     const urls = [
@@ -771,11 +781,20 @@ function AppContent() {
       {loading ? (
         <div className="relative z-10 w-full h-full flex flex-col items-center justify-between px-6 pt-6 pb-2">
           <div className="h-4 shrink-0" aria-hidden="true" />
-          <div className="surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto animate-in fade-in duration-300">
+          <div
+            className={`surface-glass rounded-3xl px-8 py-6 flex items-center gap-3.5 text-white shadow-2xl my-auto transition-all duration-300 motion-reduce:transition-none ${
+              showLoadingOverlay ? 'opacity-100 scale-100' : 'opacity-0 scale-95 pointer-events-none'
+            }`}
+          >
             <Loader2 size={20} className="animate-spin text-accent shrink-0" />
             <span className="text-sm font-bold tracking-tight">Verificando sessão...</span>
           </div>
-          <CopyrightFooter tone="over-media" className="shrink-0 pt-2" />
+          <CopyrightFooter
+            tone="over-media"
+            className={`shrink-0 pt-2 transition-opacity duration-300 motion-reduce:transition-none ${
+              showLoadingOverlay ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
         </div>
       ) : !user && authError ? (
         <div className="relative z-10 w-full h-full flex flex-col items-center justify-between px-6 pt-6 pb-2">

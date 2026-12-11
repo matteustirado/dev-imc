@@ -59,7 +59,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
   const [isRetryingAuth, setIsRetryingAuth] = useState(false);
-  const [authTransition, setAuthTransition] = useState('idle'); // 'idle' | 'entering' | 'exiting'
+  const [authTransition, setAuthTransition] = useState('idle');
 
   const userRef = useRef(null);
   const authErrorRef = useRef(null);
@@ -95,8 +95,9 @@ export const AuthProvider = ({ children }) => {
           const url = new URL(window.location.href);
           if (url.searchParams.has('view')) {
             url.searchParams.delete('view');
-            window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
           }
+          const nextPath = url.pathname === '/dashboard' ? '/' : url.pathname;
+          window.history.replaceState(null, '', `${nextPath}${url.search}${url.hash}`);
         } catch {
           // Ambiente sem acesso a sessionStorage/history
         }
@@ -141,6 +142,16 @@ export const AuthProvider = ({ children }) => {
           await purgeSessionState({ clearTabView: true });
         }
 
+        if (nextUser?.role && !['ATTENDANT', 'BARMAN'].includes(nextUser.role)) {
+          await queryClient.prefetchQuery({
+            queryKey: ['current-shift'],
+            queryFn: async () => {
+              const res = await api.get('/shifts/current', { skipGlobalErrorBanner: true });
+              return res.data.shift;
+            }
+          }).catch(() => {});
+        }
+
         setUser(nextUser);
         setAuthError(null);
         return { ok: true, user: nextUser };
@@ -158,7 +169,7 @@ export const AuthProvider = ({ children }) => {
         return { ok: false, error: classified };
       }
     },
-    [purgeSessionState]
+    [purgeSessionState, queryClient]
   );
 
   const retryAuth = useCallback(async () => {
@@ -289,8 +300,25 @@ export const AuthProvider = ({ children }) => {
       await purgeSessionState();
       const response = await api.post('/auth/login', { username, password });
       const loggedUser = response.data.user;
+      const shouldPrefetchShift =
+        loggedUser?.role && !['ATTENDANT', 'BARMAN'].includes(loggedUser.role);
+
       setAuthTransition('entering');
-      await waitForTransition(320);
+      await Promise.allSettled([
+        waitForTransition(320),
+        ...(shouldPrefetchShift
+          ? [
+              queryClient.prefetchQuery({
+                queryKey: ['current-shift'],
+                queryFn: async () => {
+                  const res = await api.get('/shifts/current', { skipGlobalErrorBanner: true });
+                  return res.data.shift;
+                }
+              })
+            ]
+          : [])
+      ]);
+
       setAuthError(null);
       setUser(loggedUser);
       broadcastAuthEvent('LOGIN', loggedUser?.id || null);
@@ -305,7 +333,7 @@ export const AuthProvider = ({ children }) => {
         errorKind: classified.kind
       };
     }
-  }, [purgeSessionState, broadcastAuthEvent]);
+  }, [purgeSessionState, broadcastAuthEvent, queryClient]);
 
   const logout = useCallback(async (options) => {
     if (isLoggingOutRef.current) return;

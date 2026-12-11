@@ -73,8 +73,8 @@ export function UserShiftMenu() {
 
   const handleLogout = async (e) => {
     e.stopPropagation();
+    setIsOpen(false);
     await logout();
-    window.location.href = '/';
   };
 
   const roleLabels = {
@@ -127,7 +127,7 @@ export function UserShiftMenu() {
         <button
           type="button"
           onClick={handleLogout}
-          className="w-7 h-7 flex items-center justify-center rounded-full opacity-60 hover:text-red-400 hover:bg-red-400/10 hover:opacity-100 transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded-full opacity-60 hover:text-red-400 hover:bg-red-400/10 hover:opacity-100 transition-colors cursor-pointer"
           title="Sair do Sistema"
         >
           <LogOut size={14} strokeWidth={2.5} />
