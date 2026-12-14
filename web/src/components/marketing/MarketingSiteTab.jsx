@@ -14,6 +14,7 @@ import {
   Check
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -205,11 +206,22 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-5">
+      <MarketingModalHeaderActions>
+        <button
+          type="button"
+          disabled={saveConfigMutation.isPending}
+          onClick={handleSave}
+          className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+        >
+          {saveConfigMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+          <span>Publicar Alterações</span>
+        </button>
+      </MarketingModalHeaderActions>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+      <div className="bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
         <div
           {...tabsDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing"
         >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -219,28 +231,18 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`h-10 px-4 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 border transition-all cursor-pointer ${
+                className={`h-10 px-4 rounded-xl text-[13px] font-bold flex items-center gap-2 shrink-0 border transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-accent text-white border-accent shadow-sm'
-                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
+                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
                 }`}
               >
-                <Icon size={14} strokeWidth={isActive ? 2.5 : 2} />
+                <Icon size={15} strokeWidth={isActive ? 2.5 : 2} />
                 <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
-
-        <button
-          type="button"
-          disabled={saveConfigMutation.isPending}
-          onClick={handleSave}
-          className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 shadow-sm"
-        >
-          {saveConfigMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-          <span>Publicar Alterações</span>
-        </button>
       </div>
 
       {saveError && (

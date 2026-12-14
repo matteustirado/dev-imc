@@ -10,9 +10,11 @@ import {
   Loader2,
   Check,
   Inbox,
-  MessageSquare
+  MessageSquare,
+  Reply
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { MarketingModalHeaderActions } from './MarketingSectionModal';
 
 const CONTACT_STATUS_OPTIONS = [
   { value: 'RECEIVED', label: 'Recebido', badge: 'bg-accent-soft text-accent border-accent/30' },
@@ -121,6 +123,18 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-5 relative">
+      {activeMessage && (
+        <MarketingModalHeaderActions>
+          <a
+            href={`mailto:${activeMessage.email}?subject=${encodeURIComponent(`Re: ${activeMessage.topic} [${activeMessage.protocol}]`)}`}
+            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 whitespace-nowrap"
+          >
+            <Reply size={15} />
+            <span>Responder E-mail</span>
+          </a>
+        </MarketingModalHeaderActions>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
         <div
           {...filterBarDrag.dragProps}
@@ -131,8 +145,8 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
             onClick={() => setStatusFilter('ALL')}
             className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
               statusFilter === 'ALL'
-                ? 'bg-accent text-white border-accent shadow-sm'
-                : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
+                ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
             }`}
           >
             Todas ({counts.ALL || 0})
@@ -144,8 +158,8 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
               onClick={() => setStatusFilter(opt.value)}
               className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
                 statusFilter === opt.value
-                  ? 'bg-accent text-white border-accent shadow-sm'
-                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
+                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                  : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
               }`}
             >
               {opt.label} ({counts[opt.value] || 0})
@@ -204,7 +218,7 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
                   onClick={() => handleSelectMessage(msg)}
                   className={`list-card p-4 px-5 flex items-start justify-between gap-4 cursor-pointer transition-all border ${
                     isSelected
-                      ? 'border-accent bg-accent/12 shadow-md'
+                      ? 'border-(--color-ink)! bg-(--color-solid-panel)! shadow-md ring-1 ring-(--color-ink)/20'
                       : 'border-solid-border hover:border-solid-border-strong'
                   }`}
                 >
@@ -304,8 +318,8 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
                       onClick={() => handleStatusUpdate(opt.value)}
                       className={`h-9 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all disabled:opacity-50 ${
                         activeMessage.status === opt.value
-                          ? 'bg-accent text-white border-accent shadow-sm'
-                          : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:text-ink'
+                          ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                          : 'bg-(--color-solid-panel)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                       }`}
                     >
                       {opt.label}

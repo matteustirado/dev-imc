@@ -12,6 +12,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 
 const WEEKDAY_BUTTONS = [
@@ -141,9 +142,36 @@ export function MarketingCouponsTab({ couponsData }) {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-5">
+      {activeCoupon && draft && (
+        <MarketingModalHeaderActions>
+          <button
+            type="button"
+            onClick={() => setDraft((prev) => ({ ...prev, publishOnSite: !prev.publishOnSite }))}
+            className={`h-10 px-4 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors whitespace-nowrap ${
+              draft.publishOnSite
+                ? 'bg-success-soft border-success/40 text-success'
+                : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+            }`}
+          >
+            {draft.publishOnSite ? <Globe size={14} /> : <EyeOff size={14} />}
+            <span>{draft.publishOnSite ? 'Publicado no Site' : 'Oculto do Site'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={updateCouponMutation.isPending}
+            onClick={handleSave}
+            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          >
+            {updateCouponMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+            <span>Salvar Cupom</span>
+          </button>
+        </MarketingModalHeaderActions>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3.5 shrink-0 shadow-sm">
         <div className="text-xs font-semibold text-ink-muted px-1 leading-relaxed">
-          Puxado automaticamente dos <strong className="text-ink">Vouchers do Vórtice</strong>. Ative aqui quais campanhas ficam disponíveis para resgate nominal no site.
+          Puxado automaticamente dos <strong className="text-ink">Vouchers do Vórtice</strong>. Ative no topo quais campanhas ficam disponíveis para resgate nominal no site.
         </div>
 
         <div className="relative w-full sm:w-68 shrink-0">
@@ -209,7 +237,7 @@ export function MarketingCouponsTab({ couponsData }) {
                   onClick={() => handleSelectCoupon(coupon)}
                   className={`list-card p-4 flex flex-col gap-2.5 cursor-pointer transition-all border ${
                     isSelected
-                      ? 'border-accent bg-accent/12 shadow-md'
+                      ? 'border-(--color-ink)! bg-(--color-solid-panel)! shadow-md ring-1 ring-(--color-ink)/20'
                       : 'border-solid-border hover:border-solid-border-strong'
                   } ${!coupon.isActive ? 'opacity-60' : ''}`}
                 >
@@ -249,38 +277,11 @@ export function MarketingCouponsTab({ couponsData }) {
               {...detailDrag.dragProps}
               className="surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-12 shadow-lg cursor-grab active:cursor-grabbing"
             >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-solid-border pb-4">
-                <div className="min-w-0">
-                  <span className="text-[11px] font-mono font-bold uppercase text-accent">
-                    {activeCoupon.code || 'AUTO'} · {activeCoupon.appliesTo}
-                  </span>
-                  <h3 className="text-lg font-black text-ink truncate mt-0.5">{activeCoupon.name}</h3>
-                </div>
-
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDraft((prev) => ({ ...prev, publishOnSite: !prev.publishOnSite }))}
-                    className={`h-10 px-4 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
-                      draft.publishOnSite
-                        ? 'bg-success-soft border-success/40 text-success'
-                        : 'bg-solid-panel border-solid-border-strong text-ink-muted'
-                    }`}
-                  >
-                    {draft.publishOnSite ? <Globe size={14} /> : <EyeOff size={14} />}
-                    <span>{draft.publishOnSite ? 'Publicado no Site' : 'Oculto do Site'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={updateCouponMutation.isPending}
-                    onClick={handleSave}
-                    className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
-                  >
-                    {updateCouponMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                    <span>Salvar</span>
-                  </button>
-                </div>
+              <div className="border-b border-solid-border pb-4">
+                <span className="text-[11px] font-mono font-bold uppercase text-accent">
+                  {activeCoupon.code || 'AUTO'} · {activeCoupon.appliesTo}
+                </span>
+                <h3 className="text-lg font-black text-ink truncate mt-0.5">{activeCoupon.name}</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -308,10 +309,10 @@ export function MarketingCouponsTab({ couponsData }) {
                           key={w.day}
                           type="button"
                           onClick={() => toggleWeekday(w.day)}
-                          className={`h-11 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                          className={`h-11 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
                             active
-                              ? 'bg-accent text-white border-accent shadow-xs'
-                              : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:text-ink'
+                              ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                              : 'bg-(--color-solid-panel)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                           }`}
                         >
                           {w.label}
@@ -337,7 +338,7 @@ export function MarketingCouponsTab({ couponsData }) {
                     <button
                       type="button"
                       onClick={addSpecificDate}
-                      className="h-9 px-3.5 rounded-xl bg-accent text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="btn-primary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus size={13} /> Adicionar
                     </button>

@@ -1,6 +1,15 @@
-import { useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Globe, Layers, Newspaper, Ticket, Mail } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+
+const ModalHeaderActionsContext = createContext(null);
+
+export function MarketingModalHeaderActions({ children }) {
+  const slot = useContext(ModalHeaderActionsContext);
+  if (!slot) return null;
+  return createPortal(children, slot);
+}
 
 const SECTION_META = {
   site: {
@@ -43,6 +52,7 @@ export function MarketingSectionModal({
   children
 }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
+  const [headerSlot, setHeaderSlot] = useState(null);
   const meta = SECTION_META[sectionId] || SECTION_META.site;
   const Icon = meta.icon;
 
@@ -98,16 +108,22 @@ export function MarketingSectionModal({
               </div>
             </div>
 
-            {rightMeta && (
-              <div className="hidden md:flex items-center gap-5 border-l border-current/10 pl-6 shrink-0">
-                {rightMeta}
-              </div>
-            )}
+            <div className="flex items-center gap-4 shrink-0">
+              <div ref={setHeaderSlot} className="flex items-center gap-2.5 shrink-0" />
+
+              {rightMeta && (
+                <div className="hidden lg:flex items-center gap-5 border-l border-current/10 pl-5 shrink-0">
+                  {rightMeta}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex-1 min-h-0 p-5 md:p-7 flex flex-col overflow-hidden">
-            {children}
-          </div>
+          <ModalHeaderActionsContext.Provider value={headerSlot}>
+            <div className="flex-1 min-h-0 p-5 md:p-7 flex flex-col overflow-hidden">
+              {children}
+            </div>
+          </ModalHeaderActionsContext.Provider>
         </div>
       </div>
     </div>

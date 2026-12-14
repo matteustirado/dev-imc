@@ -110,10 +110,10 @@ export function LocalizedInput({
                   key={lang.key}
                   type="button"
                   onClick={() => setActiveLang(lang.key)}
-                  className={`h-6 px-2.5 rounded-lg text-[10.5px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`h-6.5 px-2.5 rounded-lg text-[10.5px] font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
                     isSelected
-                      ? 'bg-accent text-white shadow-[0_3px_10px_rgba(0,122,255,0.4)] ring-1 ring-white/20'
-                      : 'text-ink-muted hover:text-ink hover:bg-solid-card'
+                      ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                      : 'bg-transparent border-transparent text-(--color-ink-muted)! hover:text-(--color-ink)! hover:bg-(--color-solid-card)!'
                   }`}
                 >
                   <span>{lang.label}</span>
@@ -121,7 +121,7 @@ export function LocalizedInput({
                     className={`w-1.5 h-1.5 rounded-full ${
                       isFilled
                         ? isSelected
-                          ? 'bg-white'
+                          ? 'bg-emerald-500'
                           : 'bg-emerald-400'
                         : 'bg-current opacity-25'
                     }`}
@@ -136,9 +136,9 @@ export function LocalizedInput({
             disabled={!normalized.pt.trim() || isTranslating}
             onClick={() => runTranslate(true)}
             title="Gerar tradução automática em EN e ES a partir do Português"
-            className="h-8 px-2.5 rounded-xl bg-accent/15 border border-accent/35 hover:bg-accent hover:text-white text-accent text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-35"
+            className="h-8 px-2.5 rounded-xl bg-(--color-solid-card)! border border-(--color-solid-border-strong)! hover:border-(--color-ink)! text-(--color-ink)! text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-35"
           >
-            {isTranslating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            {isTranslating ? <Loader2 size={12} className="animate-spin text-accent" /> : <Sparkles size={12} className="text-accent" />}
             <span>Traduzir</span>
           </button>
         </div>

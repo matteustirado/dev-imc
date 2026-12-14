@@ -25,6 +25,7 @@ import {
   X
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
 
@@ -279,35 +280,25 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
 
     return (
       <div className="flex-1 flex flex-col min-h-0 gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMode('list')}
-              className="btn-secondary w-10 h-10 p-0 rounded-xl flex items-center justify-center cursor-pointer shrink-0"
-            >
-              <ArrowLeft size={16} />
-            </button>
-            <div className="min-w-0">
-              <strong className="text-sm font-bold text-ink block truncate">
-                {form.id ? 'Editar Publicação' : 'Nova Publicação'}
-              </strong>
-              <span className="text-xs text-ink-muted block truncate">
-                Kit editorial com 10 tipos de blocos e tradução automática PT → EN / ES
-              </span>
-            </div>
-          </div>
-
+        <MarketingModalHeaderActions>
+          <button
+            type="button"
+            onClick={() => setMode('list')}
+            className="btn-secondary h-10! px-4! rounded-xl! shadow-sm text-[13px]! font-bold flex items-center gap-2 cursor-pointer bg-solid-card! border-solid-border-strong! whitespace-nowrap"
+          >
+            <ArrowLeft size={15} />
+            <span>Voltar</span>
+          </button>
           <button
             type="button"
             disabled={savePostMutation.isPending}
             onClick={handleSave}
-            className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 shadow-sm"
+            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
-            {savePostMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+            {savePostMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             <span>Salvar Publicação</span>
           </button>
-        </div>
+        </MarketingModalHeaderActions>
 
         {error && (
           <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
@@ -321,7 +312,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
         >
           <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <h3 className="text-sm font-bold text-ink border-b border-solid-border pb-4">
-              Informações Principais & Capa
+              {form.id ? 'Editar Publicação' : 'Nova Publicação'} · Informações Principais & Capa
             </h3>
 
             <LocalizedInput
@@ -451,7 +442,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                       key={bt.type}
                       type="button"
                       onClick={() => addBlock(bt.type)}
-                      className="h-9 px-3 rounded-xl bg-solid-panel border border-solid-border-strong hover:border-accent hover:bg-accent/10 text-xs font-bold text-ink flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className="h-9 px-3 rounded-xl bg-solid-panel border border-solid-border-strong hover:border-(--color-ink)! text-xs font-bold text-ink flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Icon size={13} className="text-accent" />
                       <span>+ {bt.label}</span>
@@ -514,10 +505,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                                 key={lvl}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, level: lvl }))}
-                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                                   block.level === lvl
-                                    ? 'bg-accent text-white border-accent'
-                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                                 }`}
                               >
                                 H{lvl}
@@ -638,10 +629,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                               <button
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, ordered: false }))}
-                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                                   !block.ordered
-                                    ? 'bg-accent text-white border-accent'
-                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                                 }`}
                               >
                                 Tópicos
@@ -649,10 +640,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                               <button
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, ordered: true }))}
-                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                                   block.ordered
-                                    ? 'bg-accent text-white border-accent'
-                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                                 }`}
                               >
                                 Numerada
@@ -734,10 +725,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                                 key={t.id}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, tone: t.id }))}
-                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                                   block.tone === t.id
-                                    ? 'bg-accent text-white border-accent'
-                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                                 }`}
                               >
                                 {t.label}
@@ -832,10 +823,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                                 key={v.id}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, variant: v.id }))}
-                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
                                   block.variant === v.id
-                                    ? 'bg-accent text-white border-accent'
-                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
                                 }`}
                               >
                                 {v.label}
@@ -880,6 +871,17 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-5 relative">
+      <MarketingModalHeaderActions>
+        <button
+          type="button"
+          onClick={handleCreateNew}
+          className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+        >
+          <Plus size={16} />
+          <span>Nova Publicação</span>
+        </button>
+      </MarketingModalHeaderActions>
+
       <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
         <div
           {...filterBarDrag.dragProps}
@@ -895,10 +897,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
               key={tab.value}
               type="button"
               onClick={() => setStatusFilter(tab.value)}
-              className={`h-10 px-3.5 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
+              className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
                 statusFilter === tab.value
-                  ? 'bg-accent text-white border-accent shadow-sm'
-                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
+                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                  : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
               }`}
             >
               {tab.label} ({tab.count || 0})
@@ -914,8 +916,8 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
               onClick={() => setCategoryFilter(cat.value)}
               className={`h-9 px-3 rounded-xl text-[11.5px] font-bold shrink-0 border cursor-pointer transition-all ${
                 categoryFilter === cat.value
-                  ? 'bg-accent text-white border-accent shadow-sm'
-                  : 'bg-solid-card border-solid-border text-ink-muted hover:text-ink'
+                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                  : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
               }`}
             >
               {cat.label}
@@ -923,34 +925,24 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
           ))}
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-56">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar publicação..."
-              className="pos-input w-full h-10! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)!"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={handleCreateNew}
-            className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
-          >
-            <Plus size={14} /> Nova Publicação
-          </button>
+        <div className="relative w-full sm:w-64 shrink-0">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar publicação..."
+            className="pos-input w-full h-10! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)!"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 
