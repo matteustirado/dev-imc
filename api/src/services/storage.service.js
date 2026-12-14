@@ -41,29 +41,139 @@ const SAFE_PRIVATE_PDF_KEY_REGEX = /^private-resumes\/[a-zA-Z0-9_-]{1,64}\/[a-f0
 const DATA_IMAGE_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
 const LOCAL_PRIVATE_ROOT = path.resolve(process.cwd(), '.local-storage');
 
-let cachedClient = null;
+let cachedLegacyClient = null;
+let cachedIpanemaClient = null;
 
-export function isR2MediaConfigured() {
+function getR2Endpoint() {
+  const explicit = String(process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '');
+  if (explicit) return explicit;
+  const accountId = String(process.env.R2_ACCOUNT_ID || '').trim();
+  return accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '';
+}
+
+function getPublicBaseUrl() {
+  return String(process.env.R2_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+}
+
+function isLegacyR2Configured() {
   return Boolean(
-    process.env.R2_ACCOUNT_ID &&
+    getR2Endpoint() &&
     process.env.R2_MEDIA_ACCESS_KEY_ID &&
     process.env.R2_MEDIA_SECRET_ACCESS_KEY &&
     process.env.R2_MEDIA_BUCKET
   );
 }
 
-function getR2Client() {
-  if (!cachedClient) {
-    cachedClient = new S3Client({
+function isIpanemaCredentialsConfigured() {
+  return Boolean(
+    getR2Endpoint() &&
+    process.env.R2_ACCESS_KEY_ID &&
+    process.env.R2_SECRET_ACCESS_KEY
+  );
+}
+
+function isIpanemaPublicConfigured() {
+  return Boolean(isIpanemaCredentialsConfigured() && process.env.R2_PUBLIC_BUCKET);
+}
+
+function isIpanemaPrivateConfigured() {
+  return Boolean(isIpanemaCredentialsConfigured() && process.env.R2_PRIVATE_BUCKET);
+}
+
+export function isR2MediaConfigured() {
+  return isLegacyR2Configured() || isIpanemaPublicConfigured() || isIpanemaPrivateConfigured();
+}
+
+function getLegacyR2Client() {
+  if (!cachedLegacyClient) {
+    cachedLegacyClient = new S3Client({
       region: 'auto',
-      endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint: getR2Endpoint(),
       credentials: {
         accessKeyId: process.env.R2_MEDIA_ACCESS_KEY_ID,
         secretAccessKey: process.env.R2_MEDIA_SECRET_ACCESS_KEY
       }
     });
   }
-  return cachedClient;
+  return cachedLegacyClient;
+}
+
+function getIpanemaR2Client() {
+  if (!cachedIpanemaClient) {
+    cachedIpanemaClient = new S3Client({
+      region: 'auto',
+      endpoint: getR2Endpoint(),
+      credentials: {
+        accessKeyId: process.env.R2_ACCESS_KEY_ID,
+        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
+      }
+    });
+  }
+  return cachedIpanemaClient;
+}
+
+function getTargetForFolder(folder) {
+  if (PUBLIC_MEDIA_FOLDERS.has(folder)) {
+    if (isIpanemaPublicConfigured()) {
+      return {
+        client: getIpanemaR2Client(),
+        bucket: process.env.R2_PUBLIC_BUCKET,
+        isPublicBucket: true
+      };
+    }
+    if (isLegacyR2Configured()) {
+      return {
+        client: getLegacyR2Client(),
+        bucket: process.env.R2_MEDIA_BUCKET,
+        isPublicBucket: false
+      };
+    }
+    return null;
+  }
+
+  if (isLegacyR2Configured()) {
+    return {
+      client: getLegacyR2Client(),
+      bucket: process.env.R2_MEDIA_BUCKET,
+      isPublicBucket: false
+    };
+  }
+  if (isIpanemaPrivateConfigured()) {
+    return {
+      client: getIpanemaR2Client(),
+      bucket: process.env.R2_PRIVATE_BUCKET,
+      isPublicBucket: false
+    };
+  }
+  return null;
+}
+
+function getPrivateResumeTarget() {
+  if (isIpanemaPrivateConfigured()) {
+    return {
+      client: getIpanemaR2Client(),
+      bucket: process.env.R2_PRIVATE_BUCKET
+    };
+  }
+  if (isLegacyR2Configured()) {
+    return {
+      client: getLegacyR2Client(),
+      bucket: process.env.R2_MEDIA_BUCKET
+    };
+  }
+  return null;
+}
+
+function isNotFoundError(error) {
+  return error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404;
+}
+
+function buildStoredMediaValue(key, target) {
+  const publicBase = getPublicBaseUrl();
+  if (target?.isPublicBucket && publicBase) {
+    return `${publicBase}/${key}`;
+  }
+  return `/api/media/${key}`;
 }
 
 export function resolvePublicMediaUrl(req, value) {
@@ -75,8 +185,8 @@ export function resolvePublicMediaUrl(req, value) {
   }
 
   if (trimmed.startsWith('/api/media/')) {
-    const publicBase = String(process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
-    if (publicBase) return `${publicBase}${trimmed}`;
+    const publicApiBase = String(process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+    if (publicApiBase) return `${publicApiBase}${trimmed}`;
     if (req) {
       const proto = req.headers?.['x-forwarded-proto']?.split(',')[0]?.trim() || req.protocol || 'https';
       const host = req.get?.('host');
@@ -90,14 +200,20 @@ export function resolvePublicMediaUrl(req, value) {
 export function extractMediaKey(value, expectedUnitId = null) {
   if (!value || typeof value !== 'string') return null;
   let trimmed = value.trim();
+  let rawKey = null;
 
-  const mediaIdx = trimmed.indexOf('/api/media/');
-  if (mediaIdx !== -1) {
-    trimmed = trimmed.slice(mediaIdx);
+  const publicBase = getPublicBaseUrl();
+  if (publicBase && trimmed.startsWith(`${publicBase}/`)) {
+    rawKey = trimmed.slice(publicBase.length + 1);
+  } else {
+    const mediaIdx = trimmed.indexOf('/api/media/');
+    if (mediaIdx !== -1) {
+      trimmed = trimmed.slice(mediaIdx);
+    }
+    if (!trimmed.startsWith('/api/media/')) return null;
+    rawKey = trimmed.slice('/api/media/'.length);
   }
-  if (!trimmed.startsWith('/api/media/')) return null;
 
-  const rawKey = trimmed.slice('/api/media/'.length);
   const parts = rawKey.split('/');
   if (parts.length !== 3) return null;
 
@@ -118,30 +234,56 @@ export function extractMediaKey(value, expectedUnitId = null) {
 }
 
 export async function deleteMediaKey(key) {
-  if (!key || !isR2MediaConfigured()) return;
+  if (!key) return;
+  const folder = key.split('/')[0];
+  const target = folder === 'private-resumes'
+    ? getPrivateResumeTarget()
+    : getTargetForFolder(folder);
+
+  if (!target) return;
+
   try {
-    await getR2Client().send(
+    await target.client.send(
       new DeleteObjectCommand({
-        Bucket: process.env.R2_MEDIA_BUCKET,
+        Bucket: target.bucket,
         Key: key
       })
     );
   } catch (error) {
-    console.error(`[R2 Media] Erro ao remover objeto ${key}:`, error.message);
+    console.error(`[R2 Media] Erro ao remover objeto ${key} de ${target.bucket}:`, error.message);
   }
 }
 
 export async function getMediaObject(key) {
-  if (!isR2MediaConfigured()) {
+  const folder = key.split('/')[0];
+  const target = getTargetForFolder(folder);
+
+  if (!target) {
     throw { status: 503, message: 'Armazenamento de mídia não configurado.' };
   }
 
-  return getR2Client().send(
-    new GetObjectCommand({
-      Bucket: process.env.R2_MEDIA_BUCKET,
-      Key: key
-    })
-  );
+  try {
+    return await target.client.send(
+      new GetObjectCommand({
+        Bucket: target.bucket,
+        Key: key
+      })
+    );
+  } catch (error) {
+    if (
+      isNotFoundError(error) &&
+      isLegacyR2Configured() &&
+      target.bucket !== process.env.R2_MEDIA_BUCKET
+    ) {
+      return getLegacyR2Client().send(
+        new GetObjectCommand({
+          Bucket: process.env.R2_MEDIA_BUCKET,
+          Key: key
+        })
+      );
+    }
+    throw error;
+  }
 }
 
 export async function uploadProcessedWebp({ buffer, unitId, folder }) {
@@ -149,7 +291,8 @@ export async function uploadProcessedWebp({ buffer, unitId, folder }) {
     throw { status: 400, code: 'INVALID_STORAGE_TARGET', message: 'Destino de mídia inválido.' };
   }
 
-  if (!isR2MediaConfigured()) {
+  const target = getTargetForFolder(folder);
+  if (!target) {
     return {
       value: `data:image/webp;base64,${buffer.toString('base64')}`,
       uploadedKey: null
@@ -161,9 +304,9 @@ export async function uploadProcessedWebp({ buffer, unitId, folder }) {
     ? 'public, max-age=31536000, immutable'
     : 'private, max-age=31536000, immutable';
 
-  await getR2Client().send(
+  await target.client.send(
     new PutObjectCommand({
-      Bucket: process.env.R2_MEDIA_BUCKET,
+      Bucket: target.bucket,
       Key: key,
       Body: buffer,
       ContentType: 'image/webp',
@@ -172,7 +315,7 @@ export async function uploadProcessedWebp({ buffer, unitId, folder }) {
   );
 
   return {
-    value: `/api/media/${key}`,
+    value: buildStoredMediaValue(key, target),
     uploadedKey: key
   };
 }
@@ -183,11 +326,12 @@ export async function uploadPrivateResume({ buffer, unitId }) {
   }
 
   const key = `private-resumes/${unitId}/${crypto.randomUUID()}.pdf`;
+  const target = getPrivateResumeTarget();
 
-  if (isR2MediaConfigured()) {
-    await getR2Client().send(
+  if (target) {
+    await target.client.send(
       new PutObjectCommand({
-        Bucket: process.env.R2_MEDIA_BUCKET,
+        Bucket: target.bucket,
         Key: key,
         Body: buffer,
         ContentType: 'application/pdf',
@@ -220,14 +364,32 @@ export async function getPrivateResumeObject(key, expectedUnitId = null) {
     throw { status: 403, message: 'Acesso negado a este currículo.' };
   }
 
-  if (isR2MediaConfigured()) {
-    const obj = await getR2Client().send(
-      new GetObjectCommand({
-        Bucket: process.env.R2_MEDIA_BUCKET,
-        Key: key
-      })
-    );
-    return { kind: 'stream', body: obj.Body, contentLength: obj.ContentLength || null };
+  const target = getPrivateResumeTarget();
+  if (target) {
+    try {
+      const obj = await target.client.send(
+        new GetObjectCommand({
+          Bucket: target.bucket,
+          Key: key
+        })
+      );
+      return { kind: 'stream', body: obj.Body, contentLength: obj.ContentLength || null };
+    } catch (error) {
+      if (
+        isNotFoundError(error) &&
+        isLegacyR2Configured() &&
+        target.bucket !== process.env.R2_MEDIA_BUCKET
+      ) {
+        const legacyObj = await getLegacyR2Client().send(
+          new GetObjectCommand({
+            Bucket: process.env.R2_MEDIA_BUCKET,
+            Key: key
+          })
+        );
+        return { kind: 'stream', body: legacyObj.Body, contentLength: legacyObj.ContentLength || null };
+      }
+      throw error;
+    }
   }
 
   const localPath = path.join(LOCAL_PRIVATE_ROOT, key);
@@ -237,7 +399,8 @@ export async function getPrivateResumeObject(key, expectedUnitId = null) {
 
 export async function deletePrivateResumeKey(key) {
   if (!key || !SAFE_PRIVATE_PDF_KEY_REGEX.test(key)) return;
-  if (isR2MediaConfigured()) {
+  const target = getPrivateResumeTarget();
+  if (target) {
     await deleteMediaKey(key);
     return;
   }
@@ -264,14 +427,16 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
   }
 
   const trimmed = String(incoming).trim();
+  const publicBase = getPublicBaseUrl();
 
-  if (trimmed.startsWith('/api/media/')) {
+  if (trimmed.startsWith('/api/media/') || (publicBase && trimmed.startsWith(`${publicBase}/`))) {
     const incomingKey = extractMediaKey(trimmed, unitId);
     if (!incomingKey) {
       throw { status: 400, message: 'Referência de imagem inválida para esta unidade.' };
     }
+    const isPublicUrl = Boolean(publicBase && trimmed.startsWith(`${publicBase}/`));
     return {
-      value: `/api/media/${incomingKey}`,
+      value: isPublicUrl ? `${publicBase}/${incomingKey}` : `/api/media/${incomingKey}`,
       uploadedKey: null,
       oldKeyToDelete: existingKey && existingKey !== incomingKey ? existingKey : null
     };
@@ -302,7 +467,8 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
     throw { status: 413, message: 'A imagem excede o limite máximo de 5 MB.' };
   }
 
-  if (!isR2MediaConfigured()) {
+  const target = getTargetForFolder(folder);
+  if (!target) {
     return {
       value: trimmed,
       uploadedKey: null,
@@ -315,9 +481,9 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
     ? 'public, max-age=31536000, immutable'
     : 'private, max-age=31536000, immutable';
 
-  await getR2Client().send(
+  await target.client.send(
     new PutObjectCommand({
-      Bucket: process.env.R2_MEDIA_BUCKET,
+      Bucket: target.bucket,
       Key: key,
       Body: buffer,
       ContentType: normalizedMime,
@@ -326,7 +492,7 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
   );
 
   return {
-    value: `/api/media/${key}`,
+    value: buildStoredMediaValue(key, target),
     uploadedKey: key,
     oldKeyToDelete: existingKey
   };
