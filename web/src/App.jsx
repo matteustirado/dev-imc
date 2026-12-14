@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Dashboard } from './pages/Dashboard';
 import { Operational } from './pages/Operational';
 import { Consumption } from './pages/Consumption';
+import { Marketing } from './pages/Marketing';
 import { CustomerDisplay } from './pages/CustomerDisplay';
 import { SelfService } from './pages/SelfService';
 import { BarQueue } from './pages/BarQueue';
@@ -45,6 +46,12 @@ import { socket, useConnectionStore } from './store/connectionStore';
 import { useChatStore } from './store/chatStore';
 import { useNotificationStore } from './store/notificationStore';
 import { api } from './services/api';
+import {
+  resolveEffectiveRole,
+  getDefaultViewForUser,
+  getAllowedViewsForUser,
+  isLockedDirectTerminal
+} from './utils/rbac';
 
 const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
 const LOGIN_NIGHT_WALLPAPER = '/assets/wallpapers/login-night.webp';
@@ -119,27 +126,6 @@ function writePersistedTabView(view) {
   }
 }
 
-function getDefaultViewForRole(role) {
-  if (role === 'ATTENDANT') return 'bar_soft';
-  if (role === 'BARMAN') return 'bar_prep';
-  if (role === 'RECEPTION') return 'operacional';
-  if (role === 'DEVELOPER') return 'dev';
-  return 'admin';
-}
-
-function getAllowedViewsForRole(role) {
-  if (role === 'ATTENDANT') return ['bar_soft'];
-  if (role === 'BARMAN') return ['bar_prep'];
-  if (role === 'RECEPTION') return ['operacional', 'pdv'];
-  if (role === 'SUPERVISOR' || role === 'ADMIN') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
-  }
-  if (role === 'DEVELOPER') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin', 'dev'];
-  }
-  return [];
-}
-
 function AppContent() {
   const {
     user,
@@ -183,11 +169,12 @@ function AppContent() {
   const [globalModal, setGlobalModal] = useState(null);
   const [devPingBanner, setDevPingBanner] = useState(null);
 
-  const allowedViews = useMemo(() => getAllowedViewsForRole(user?.role), [user?.role]);
-  const fallbackView = useMemo(() => getDefaultViewForRole(user?.role), [user?.role]);
-  const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
-  const canOpenSupport = user?.role !== 'ADMIN';
-  const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
+  const effectiveRole = useMemo(() => resolveEffectiveRole(user), [user]);
+  const allowedViews = useMemo(() => getAllowedViewsForUser(user), [user]);
+  const fallbackView = useMemo(() => getDefaultViewForUser(user), [user]);
+  const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
+  const canOpenSupport = effectiveRole !== 'ADMIN';
+  const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
   const handleSelectView = useCallback((nextView) => {
     setCurrentView(nextView);
@@ -336,6 +323,13 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
       queryClient.invalidateQueries({ queryKey: ['team'] });
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['recruitment'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-site-config'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-posts'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-coupons'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-contacts'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
@@ -405,6 +399,7 @@ function AppContent() {
     const invalidateVouchers = () => {
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
       queryClient.invalidateQueries({ queryKey: ['automaticPromotions'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-coupons'] });
     };
 
     const invalidateTeam = () => {
@@ -425,6 +420,19 @@ function AppContent() {
     const invalidateSupport = () => {
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
       queryClient.invalidateQueries({ queryKey: ['dev-overview'] });
+    };
+
+    const invalidateClients = () => {
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
+      queryClient.invalidateQueries({ queryKey: ['client-detail'] });
+    };
+
+    const invalidateRecruitment = () => {
+      queryClient.invalidateQueries({ queryKey: ['recruitment'] });
+    };
+
+    const invalidateSiteContacts = () => {
+      queryClient.invalidateQueries({ queryKey: ['marketing-contacts'] });
     };
 
     const handlePresenceUpdated = (payload) => {
@@ -502,6 +510,9 @@ function AppContent() {
     socket.on('lost_found_updated', invalidateLostFound);
     socket.on('cash_movements_updated', invalidateClose);
     socket.on('support_updated', invalidateSupport);
+    socket.on('clients_updated', invalidateClients);
+    socket.on('recruitment_updated', invalidateRecruitment);
+    socket.on('site_contact_updated', invalidateSiteContacts);
     socket.on('presence_updated', handlePresenceUpdated);
     socket.on('chat_message', handleChatMessage);
     socket.on('chat_read', handleChatRead);
@@ -533,6 +544,9 @@ function AppContent() {
       socket.off('lost_found_updated', invalidateLostFound);
       socket.off('cash_movements_updated', invalidateClose);
       socket.off('support_updated', invalidateSupport);
+      socket.off('clients_updated', invalidateClients);
+      socket.off('recruitment_updated', invalidateRecruitment);
+      socket.off('site_contact_updated', invalidateSiteContacts);
       socket.off('presence_updated', handlePresenceUpdated);
       socket.off('chat_message', handleChatMessage);
       socket.off('chat_read', handleChatRead);
@@ -598,7 +612,7 @@ function AppContent() {
   }
 
   const isBarTerminal = Boolean(user) && (activeView === 'bar_soft' || activeView === 'bar_prep');
-  const isLockedTerminal = user?.role === 'ATTENDANT' || user?.role === 'BARMAN';
+  const isLockedTerminal = isLockedDirectTerminal(user);
   const isWorkspaceVisible = workspaceEntered && authTransition !== 'exiting';
 
   const showWorkspaceBackdrop =
@@ -698,6 +712,7 @@ function AppContent() {
   const getModeLabel = () => {
     if (activeView === 'pdv') return 'PDV';
     if (activeView === 'dev') return 'Desenvolvedor';
+    if (activeView === 'marketing') return 'Marketing';
     if (activeView === 'operacional') return 'Operacional';
     if (activeView === 'consumo') return 'Consumo';
     if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
@@ -714,6 +729,7 @@ function AppContent() {
     { id: 'consumo', label: 'Consumo', group: 'main' },
     { id: 'operacional', label: 'Operacional', group: 'main' },
     { id: 'admin', label: 'Administração', group: 'main' },
+    { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dev', label: 'Desenvolvedor', group: 'main' }
   ].filter((item) => allowedViews.includes(item.id));
 
@@ -746,7 +762,6 @@ function AppContent() {
       className="w-full h-screen overflow-hidden relative bg-[#0e1929]"
       data-theme={user && !isBarTerminal ? theme : 'night'}
     >
-      {/* Palco único e persistente de wallpapers — elimina piscadas entre Login e Painel */}
       <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929] pointer-events-none">
         <div
           className={`absolute -inset-3 bg-cover bg-center bg-no-repeat transition-all duration-700 ease-out motion-reduce:transition-none ${
@@ -988,7 +1003,9 @@ function AppContent() {
             </header>
 
             <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
-              {activeView === 'operacional' ? (
+              {activeView === 'marketing' ? (
+                <Marketing unitId={user.unitId} />
+              ) : activeView === 'operacional' ? (
                 <Operational unitId={user.unitId} currentView={activeView} />
               ) : activeView === 'consumo' ? (
                 <Consumption unitId={user.unitId} currentView={activeView} />
@@ -1018,18 +1035,20 @@ function AppContent() {
                 </button>
               </div>
 
-              <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
-                <button
-                  type="button"
-                  onClick={handleOpenHistory}
-                  className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
-                  title="Clientes Presentes · Clique para ver histórico"
-                  aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
-                >
-                  <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
-                  <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
-                </button>
-              </div>
+              {canReadOperational && activeView !== 'marketing' && (
+                <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
+                  <button
+                    type="button"
+                    onClick={handleOpenHistory}
+                    className="surface-glass h-11 px-6 rounded-full flex items-center gap-2.5 cursor-pointer hover:bg-white/10 transition-colors active:scale-95"
+                    title="Clientes Presentes · Clique para ver histórico"
+                    aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
+                  >
+                    <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+                    <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
+                  </button>
+                </div>
+              )}
 
               <div className="relative z-30 pointer-events-auto shrink-0">
                 <FooterSystemStatus

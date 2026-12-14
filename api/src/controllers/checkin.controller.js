@@ -5,6 +5,7 @@ import {
   createCompanionChildVoucher
 } from '../services/voucherEngine.service.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
+import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
 const MONTH_LETTERS = ['J', 'F', 'R', 'B', 'M', 'U', 'L', 'A', 'S', 'O', 'N', 'D'];
 const MASK_PRIME = 67349;
@@ -266,6 +267,7 @@ export const createCheckin = async (req, res) => {
     shiftId,
     voucherCode,
     companionName,
+    clientAccountId: requestedClientAccountId,
     items = []
   } = req.body;
 
@@ -395,6 +397,8 @@ export const createCheckin = async (req, res) => {
       const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
       let appliedVoucher = null;
+      let matchedClientClaim = null;
+      let resolvedClientAccountId = requestedClientAccountId ? String(requestedClientAccountId).trim() : null;
       let voucherEffect = null;
       let entryDiscount = 0;
       let checkInType = 'STANDARD';
@@ -411,6 +415,11 @@ export const createCheckin = async (req, res) => {
                 product: true
               }
             },
+            issuedClientClaim: {
+              include: {
+                client: { select: { id: true, isBlocked: true } }
+              }
+            },
             _count: {
               select: { couponRedemptionRecords: true }
             }
@@ -422,6 +431,17 @@ export const createCheckin = async (req, res) => {
           throw { status: 400, message: eligibility.reason };
         }
 
+        if (voucher.issuedClientClaim) {
+          if (voucher.issuedClientClaim.status !== 'ACTIVE') {
+            throw { status: 400, message: 'Este cupom nominal já foi utilizado ou cancelado.' };
+          }
+          if (voucher.issuedClientClaim.client?.isBlocked) {
+            throw { status: 403, message: 'A conta de cliente vinculada a este cupom está bloqueada.' };
+          }
+          matchedClientClaim = voucher.issuedClientClaim;
+          resolvedClientAccountId = voucher.issuedClientClaim.clientId;
+        }
+
         if (voucher.benefitType === 'free_item') {
           for (const bi of voucher.couponBenefitItemRecords) {
             freeAllowanceMap.set(bi.productId, bi.quantity);
@@ -429,6 +449,18 @@ export const createCheckin = async (req, res) => {
         }
 
         appliedVoucher = voucher;
+      }
+
+      if (resolvedClientAccountId && !matchedClientClaim) {
+        const clientAcc = await tx.clientAccount.findFirst({
+          where: { id: resolvedClientAccountId, unitId },
+          select: { id: true, isBlocked: true }
+        });
+        if (!clientAcc) {
+          resolvedClientAccountId = null;
+        } else if (clientAcc.isBlocked) {
+          throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
+        }
       }
 
       const orderLines = [];
@@ -511,6 +543,7 @@ export const createCheckin = async (req, res) => {
         data: {
           comandaCode: clientCode,
           playerId: player.id,
+          clientAccountId: resolvedClientAccountId,
           wristbandId: wristband?.id || null,
           lockerId: locker.id,
           shiftId: activeShift.id,
@@ -577,6 +610,13 @@ export const createCheckin = async (req, res) => {
           await tx.coupon.update({
             where: { id: appliedVoucher.id },
             data: { isUsed: true }
+          });
+        }
+
+        if (matchedClientClaim) {
+          await tx.clientVoucherClaim.update({
+            where: { id: matchedClientClaim.id },
+            data: { status: 'USED', usedAt: now }
           });
         }
 
@@ -691,6 +731,8 @@ export const createCheckin = async (req, res) => {
         throw err;
       }
     }
+
+    invalidatePublicSiteCache();
 
     const io = req.app.get('io');
     if (io) {

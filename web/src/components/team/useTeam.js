@@ -1,32 +1,22 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
+import {
+  ROLE_LEVELS as CENTRAL_ROLE_LEVELS,
+  STAFF_ROLE_OPTIONS,
+  resolveEffectiveRole
+} from '../../utils/rbac';
 
-export const ROLE_LEVELS = {
-  NONE: 0,
-  ATTENDANT: 1,
-  BARMAN: 1,
-  RECEPTION: 2,
-  SUPERVISOR: 3,
-  ADMIN: 4,
-  DEVELOPER: 5
-};
+export const ROLE_LEVELS = CENTRAL_ROLE_LEVELS;
 
-export const ROLE_OPTIONS = [
-  { value: 'NONE', label: 'Sem Acesso ao Sistema', short: 'Sem Acesso' },
-  { value: 'ATTENDANT', label: 'Nível 1 - Atendente (Soft)', short: 'Nível 1 · Soft' },
-  { value: 'BARMAN', label: 'Nível 1 - Barman (Preparo)', short: 'Nível 1 · Barman' },
-  { value: 'RECEPTION', label: 'Nível 2 - Recepção (Operacional)', short: 'Nível 2 · Recepção' },
-  { value: 'SUPERVISOR', label: 'Nível 3 - Supervisor', short: 'Nível 3 · Supervisor' },
-  { value: 'ADMIN', label: 'Nível 4 - Gerente', short: 'Nível 4 · Gerente' },
-  { value: 'DEVELOPER', label: 'Nível 5 - DEV', short: 'Nível 5 · DEV' }
-];
+export const ROLE_OPTIONS = STAFF_ROLE_OPTIONS;
 
 export const SECTOR_POSITIONS = {
   'Recepção': ['Recepcionista', 'Atendente', 'Supervisor'],
-  'Bar': ['Atendente', 'Barman', 'Chef de Bar', 'Supervisor'],
+  'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
+  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador'],
   'Gerência': []
 };
 
@@ -39,13 +29,16 @@ export const SHIFT_OPTIONS = [
   { value: 'Turno 2 (13:00 às 23:00)', label: 'Turno 2 · 13h às 23h' },
   { value: 'Turno 3 (19:00 às 05:00)', label: 'Turno 3 · 19h às 05h' },
   { value: 'Turno 4 (23:00 às 09:00)', label: 'Turno 4 · 23h às 09h' },
-  { value: 'Integral', label: 'Integral (Gerência)' }
+  { value: 'Integral', label: 'Integral (Gerência / Marketing)' }
 ];
 
-export function canManageRole(actorRole, targetRole) {
-  if (actorRole === 'DEVELOPER') return true;
-  const actorLvl = ROLE_LEVELS[actorRole] ?? 0;
-  const targetLvl = ROLE_LEVELS[targetRole] ?? 0;
+export function canManageRole(actorRoleOrUser, targetRole, targetPosition = null) {
+  const actorEffective = resolveEffectiveRole(actorRoleOrUser);
+  if (actorEffective === 'DEVELOPER') return true;
+  if (actorEffective === 'MARKETING') return false;
+  const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
+  const actorLvl = ROLE_LEVELS[actorEffective] ?? 1;
+  const targetLvl = ROLE_LEVELS[targetEffective] ?? 1;
   return actorLvl > targetLvl;
 }
 
@@ -61,15 +54,12 @@ export function getDefaultRoleForPosition(sector, position, actorRole) {
 
   let suggested = 'RECEPTION';
   if (sector === 'Gerência') suggested = 'ADMIN';
+  else if (sector === 'Marketing') suggested = 'MARKETING';
   else if (position === 'Supervisor') suggested = 'SUPERVISOR';
-  else if (sector === 'Bar') {
-    if (position === 'Atendente') suggested = 'ATTENDANT';
-    else suggested = 'BARMAN';
-  } else if (sector === 'Recepção') {
-    suggested = 'RECEPTION';
-  }
+  else if (sector === 'Bar') suggested = 'CONSUMPTION';
+  else if (sector === 'Recepção') suggested = 'RECEPTION';
 
-  if (canManageRole(actorRole, suggested)) return suggested;
+  if (canManageRole(actorRole, suggested, position)) return suggested;
   return 'RECEPTION';
 }
 

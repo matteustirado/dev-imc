@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react';
-import { X, ArrowLeft, UserPlus, CalendarPlus } from 'lucide-react';
+import { X, ArrowLeft, UserPlus, CalendarPlus, Briefcase } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
 import {
   useTeam,
   INITIAL_FIXED_FORM,
@@ -15,17 +16,21 @@ import {
   generateHash,
   validateCPF
 } from './useTeam';
+import { useRecruitment } from './useRecruitment';
 import { TeamList } from './TeamList';
 import { TeamForm } from './TeamForm';
 import { TeamBadge } from './TeamBadge';
 import { TeamFreelaForm } from './TeamFreelaForm';
+import { TeamRecruitment } from './TeamRecruitment';
 
 export function TeamModal({ originRect, onClose }) {
   const { user: currentUser } = useAuth();
-  const actorRole = currentUser?.role || 'RECEPTION';
+  const actorRole = resolveEffectiveRole(currentUser);
+  const canAccessRecruitment = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(actorRole);
 
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
   const { state, actions, mutations } = useTeam();
+  const recruitment = useRecruitment(canAccessRecruitment);
   const { activeTab, viewMode, formData, error, fixedMembers, freelaMembers, isLoading } = state;
 
   const assignableRoleOptions = useMemo(() => {
@@ -38,6 +43,7 @@ export function TeamModal({ originRect, onClose }) {
   const assignableSectorOptions = useMemo(() => {
     return SECTOR_OPTIONS.filter((sector) => {
       if (sector === 'Gerência' && !canManageRole(actorRole, 'ADMIN')) return false;
+      if (sector === 'Marketing' && !canManageRole(actorRole, 'MARKETING')) return false;
       return true;
     });
   }, [actorRole]);
@@ -45,12 +51,14 @@ export function TeamModal({ originRect, onClose }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
-        if (viewMode === 'form') {
+        if (viewMode === 'form' || viewMode === 'recruitment') {
           e.preventDefault();
           e.stopPropagation();
           e.stopImmediatePropagation();
           actions.setViewMode('list');
-          actions.setFormData(INITIAL_FIXED_FORM);
+          if (viewMode === 'form') {
+            actions.setFormData(INITIAL_FIXED_FORM);
+          }
         } else {
           e.stopPropagation();
           triggerClose();
@@ -62,7 +70,7 @@ export function TeamModal({ originRect, onClose }) {
   }, [viewMode, triggerClose, actions]);
 
   const handleEditFixed = (member) => {
-    if (!canManageRole(actorRole, member.role)) return;
+    if (!canManageRole(actorRole, member.role, member.position)) return;
     actions.setActiveTab('FIXED');
     actions.setFormData({ ...INITIAL_FIXED_FORM, ...member, password: '' });
     actions.setError('');
@@ -88,6 +96,11 @@ export function TeamModal({ originRect, onClose }) {
     actions.setFormData(INITIAL_FREELA_FORM);
     actions.setError('');
     actions.setViewMode('form');
+  };
+
+  const handleOpenRecruitment = () => {
+    actions.setError('');
+    actions.setViewMode('recruitment');
   };
 
   const handleSaveFixed = (e) => {
@@ -134,11 +147,22 @@ export function TeamModal({ originRect, onClose }) {
   };
 
   const isFormActive = viewMode === 'form';
-  const headerTitle = !isFormActive
-    ? 'Gestão de Equipes'
-    : formData.id
-      ? `Editar ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`
-      : `Novo ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`;
+  const isRecruitmentActive = viewMode === 'recruitment';
+  const isSubView = isFormActive || isRecruitmentActive;
+
+  const headerTitle = isRecruitmentActive
+    ? 'Recrutamento · Trabalhe Conosco'
+    : !isFormActive
+      ? 'Gestão de Equipes'
+      : formData.id
+        ? `Editar ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`
+        : `Novo ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`;
+
+  const headerSubtitle = isRecruitmentActive
+    ? 'Currículos e candidaturas recebidas pelo site institucional filtrados por categoria'
+    : 'Gestão de acessos, contratos, crachás e freelancers';
+
+  const pendingApplicationsCount = recruitment.counts?.RECEIVED || 0;
 
   return (
     <div
@@ -153,27 +177,42 @@ export function TeamModal({ originRect, onClose }) {
       >
         <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.04)_0%,transparent_60%)] relative" style={{ opacity: 0 }}>
 
-          <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0">
-            <div className="flex items-center gap-5">
-              {isFormActive ? (
-                <button type="button" onClick={() => actions.setViewMode('list')} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer">
+          <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 gap-4">
+            <div className="flex items-center gap-5 min-w-0">
+              {isSubView ? (
+                <button type="button" onClick={() => actions.setViewMode('list')} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0">
                   <ArrowLeft size={18} strokeWidth={2.5} />
                 </button>
               ) : (
-                <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer">
+                <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0">
                   <X size={18} strokeWidth={2.5} />
                 </button>
               )}
 
               <div className="flex flex-col min-w-0">
                 <h1 className="text-xl font-bold tracking-tight leading-tight truncate">{headerTitle}</h1>
-                <p className="text-xs opacity-60 mt-0.5">Gestão de acessos, contratos, crachás e freelancers</p>
+                <p className="text-xs opacity-60 mt-0.5 truncate">{headerSubtitle}</p>
               </div>
             </div>
 
-            <div className="flex items-center gap-4">
-              {!isFormActive && (
+            <div className="flex items-center gap-4 shrink-0">
+              {!isSubView && (
                 <div className="flex items-center gap-2">
+                  {canAccessRecruitment && (
+                    <button
+                      type="button"
+                      onClick={handleOpenRecruitment}
+                      className="btn-secondary h-10! px-4! rounded-xl! shadow-sm text-[13px]! whitespace-nowrap bg-solid-card! border-solid-border-strong! relative"
+                    >
+                      <Briefcase size={16} />
+                      <span>Recrutamento</span>
+                      {pendingApplicationsCount > 0 && (
+                        <span className="ml-1 min-w-5 h-5 px-1.5 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums">
+                          {pendingApplicationsCount > 99 ? '99+' : pendingApplicationsCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
                   <button type="button" onClick={handleCreateFreela} className="btn-secondary h-10! px-4! rounded-xl! shadow-sm text-[13px]! whitespace-nowrap bg-solid-card! border-solid-border-strong!">
                     <CalendarPlus size={16} /> Solicitar Freela
                   </button>
@@ -182,17 +221,21 @@ export function TeamModal({ originRect, onClose }) {
                   </button>
                 </div>
               )}
-              <div className="hidden md:flex flex-col items-end border-l border-current/10 pl-6">
-                <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Equipe Ativa</span>
+              <div className="hidden lg:flex flex-col items-end border-l border-current/10 pl-6">
+                <span className="text-xs font-semibold uppercase tracking-wider opacity-60">
+                  {isRecruitmentActive ? 'Candidaturas' : 'Equipe Ativa'}
+                </span>
                 <span className="text-sm font-bold text-accent tabular">
-                  {fixedMembers.filter((m) => m.isActive).length} Fixos
+                  {isRecruitmentActive
+                    ? `${recruitment.counts?.ALL || 0} Total`
+                    : `${fixedMembers.filter((m) => m.isActive).length} Fixos`}
                 </span>
               </div>
             </div>
           </div>
 
           <div className="flex-1 min-h-0 relative">
-            <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${!isFormActive ? 'translate-x-0 opacity-100 z-10' : '-translate-x-8 opacity-0 pointer-events-none'}`}>
+            <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${!isSubView ? 'translate-x-0 opacity-100 z-10' : '-translate-x-8 opacity-0 pointer-events-none'}`}>
               <TeamList
                 activeTab={activeTab}
                 setActiveTab={actions.setActiveTab}
@@ -206,7 +249,6 @@ export function TeamModal({ originRect, onClose }) {
                 isTogglePending={mutations.toggleMutation.isPending}
                 onDelete={(id) => mutations.deleteMutation.mutate({ id, type: activeTab })}
                 isDeletePending={mutations.deleteMutation.isPending}
-                roleOptions={ROLE_OPTIONS}
               />
             </div>
 
@@ -235,6 +277,10 @@ export function TeamModal({ originRect, onClose }) {
                   sectorOptions={SECTOR_OPTIONS}
                 />
               )}
+            </div>
+
+            <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${isRecruitmentActive ? 'translate-x-0 opacity-100 z-20' : 'translate-x-8 opacity-0 pointer-events-none'}`}>
+              {isRecruitmentActive && <TeamRecruitment recruitment={recruitment} />}
             </div>
           </div>
 

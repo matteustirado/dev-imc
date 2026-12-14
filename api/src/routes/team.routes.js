@@ -8,6 +8,12 @@ import {
   toggleFreelaMember,
   deleteFreelaMember
 } from '../controllers/team.controller.js';
+import {
+  getRecruitmentApplications,
+  updateRecruitmentApplication,
+  downloadApplicationResume,
+  deleteRecruitmentApplication
+} from '../controllers/recruitment.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -23,5 +29,10 @@ router.delete('/fixed/:id', deleteFixedMember);
 router.post('/freela', saveFreelaMember);
 router.patch('/freela/:id/toggle', toggleFreelaMember);
 router.delete('/freela/:id', deleteFreelaMember);
+
+router.get('/recruitment', getRecruitmentApplications);
+router.patch('/recruitment/:id', updateRecruitmentApplication);
+router.get('/recruitment/:id/resume', downloadApplicationResume);
+router.delete('/recruitment/:id', deleteRecruitmentApplication);
 
 export default router;

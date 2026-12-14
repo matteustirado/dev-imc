@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Loader2, Shield, Edit2, Power, Trash2, Download } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
+import { getRoleShortBadge } from '../../utils/rbac';
 import { canManageRole } from './useTeam';
 import { downloadBadgeSvg } from './badgeUtils';
 
@@ -17,8 +18,7 @@ export function TeamList({
   onToggle,
   isTogglePending,
   onDelete,
-  isDeletePending,
-  roleOptions
+  isDeletePending
 }) {
   const [memberToDelete, setMemberToDelete] = useState(null);
   const { state: systemState } = useSystem();
@@ -63,7 +63,7 @@ export function TeamList({
         </div>
       )}
 
-      <div className="grid grid-cols-[2fr_1.5fr_1.1fr_0.9fr_1.1fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
+      <div className="grid grid-cols-[2fr_1.5fr_1.2fr_0.9fr_1.1fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
         <span>{isFixed ? 'Colaborador' : 'Freelancer'}</span>
         <span>{isFixed ? 'Setor & Cargo' : 'Data & Horário'}</span>
         <span className="text-center">{isFixed ? 'Permissão' : 'Valor Diária'}</span>
@@ -84,11 +84,11 @@ export function TeamList({
             </div>
           ) : members?.map((member) => {
             const isSelf = isFixed && member.id === actorId;
-            const allowedToManage = !isFixed || canManageRole(actorRole, member.role);
-            const roleMeta = roleOptions.find((r) => r.value === member.role);
+            const allowedToManage = !isFixed || canManageRole(actorRole, member.role, member.position);
+            const roleBadge = getRoleShortBadge(member.role, member.position);
 
             return (
-              <div key={member.id} className={`list-card grid grid-cols-[2fr_1.5fr_1.1fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3 group ${!member.isActive ? 'opacity-60 grayscale hover:grayscale-0' : ''}`}>
+              <div key={member.id} className={`list-card grid grid-cols-[2fr_1.5fr_1.2fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3 group ${!member.isActive ? 'opacity-60 grayscale hover:grayscale-0' : ''}`}>
 
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-solid-panel border border-solid-border-strong flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
@@ -123,7 +123,7 @@ export function TeamList({
                   {isFixed ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-solid-panel border border-solid-border text-[10.5px] font-bold text-ink-muted whitespace-nowrap">
                       <Shield size={12} className={member.role === 'NONE' ? 'opacity-40' : 'text-accent'} />
-                      {roleMeta?.short || member.role}
+                      {roleBadge}
                     </span>
                   ) : (
                     <span className="text-sm font-black text-ink tabular-nums">{formatCurrency(member.dailyRate)}</span>

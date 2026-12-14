@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, ShoppingCart, RotateCcw, Archive, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
@@ -17,7 +18,10 @@ import { useOperational } from '../components/operacional/useOperational';
 
 export function Operational({ unitId, currentView }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isDeveloper = user?.role === 'DEVELOPER';
   const [activeModalConfig, setActiveModalConfig] = useState(null);
+  const [showDevOpenShift, setShowDevOpenShift] = useState(false);
 
   const { data: shiftData, refetch: refetchShift, isLoading: isLoadingShift } = useQuery({
     queryKey: ['current-shift'],
@@ -29,7 +33,7 @@ export function Operational({ unitId, currentView }) {
   });
 
   const isShiftOpen = Boolean(shiftData);
-  const { data: summary, isLoading: isLoadingSummary } = useOperational(unitId, isShiftOpen);
+  const { data: summary, isLoading: isLoadingSummary } = useOperational(unitId, isShiftOpen || isDeveloper);
 
   const lockersScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
@@ -38,11 +42,16 @@ export function Operational({ unitId, currentView }) {
     if (openedShift) {
       queryClient.setQueryData(['current-shift'], openedShift);
     }
+    setShowDevOpenShift(false);
     refetchShift();
   };
 
   const handleOpenModal = (id, e, tab = null) => {
     if (e && e.stopPropagation) e.stopPropagation();
+    if (id === 'fechamento' && !isShiftOpen && isDeveloper) {
+      setShowDevOpenShift(true);
+      return;
+    }
     const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
     setActiveModalConfig({ id, rect, tab });
   };
@@ -52,6 +61,11 @@ export function Operational({ unitId, currentView }) {
   const handleQuickSwitch = (moduleId) => {
     if (!moduleId) {
       handleCloseModal();
+      return;
+    }
+    if (moduleId === 'fechamento' && !isShiftOpen && isDeveloper) {
+      handleCloseModal();
+      setShowDevOpenShift(true);
       return;
     }
     setActiveModalConfig({ id: moduleId, rect: null, tab: null });
@@ -81,9 +95,9 @@ export function Operational({ unitId, currentView }) {
     lockersScrollRef.current.scrollTop = drag.current.scrollTop - walk;
   };
 
-  if (isLoadingShift) return null;
+  if (isLoadingShift && !isDeveloper) return null;
 
-  if (!isShiftOpen) {
+  if (!isShiftOpen && !isDeveloper) {
     return (
       <div className="w-full h-full flex items-center justify-center pointer-events-auto">
         <OpenShiftModal onSuccess={handleShiftOpened} />
@@ -95,7 +109,7 @@ export function Operational({ unitId, currentView }) {
   const pricing = summary?.pricing || {};
   const lockersByTier = summary?.lockersByTier || [];
   const recentHistory = summary?.recentHistory || [];
-  const shiftShortCode = summary?.shift?.shortCode || shiftData.id.slice(0, 8).toUpperCase();
+  const shiftShortCode = summary?.shift?.shortCode || (shiftData?.id ? shiftData.id.slice(0, 8).toUpperCase() : 'DEV');
 
   return (
     <>
@@ -121,7 +135,9 @@ export function Operational({ unitId, currentView }) {
               <div className="flex items-start justify-between gap-3 w-full shrink-0">
                 <div className="min-w-0">
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Painel Operacional</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Status do turno #{shiftShortCode} e controle de fluxo</p>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">
+                    {isShiftOpen ? `Status do turno #${shiftShortCode} e controle de fluxo` : 'Visualização livre no modo DEV (sem turno aberto)'}
+                  </p>
                 </div>
                 <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                   <Users size={14} strokeWidth={2.5} />
@@ -166,7 +182,9 @@ export function Operational({ unitId, currentView }) {
               </button>
               <button type="button" onClick={(e) => handleOpenModal('fechamento', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <Archive size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
-                <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Fechar Caixa</span>
+                <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">
+                  {isShiftOpen ? 'Fechar Caixa' : 'Abrir Caixa'}
+                </span>
               </button>
             </div>
           </div>
@@ -265,6 +283,17 @@ export function Operational({ unitId, currentView }) {
       </StageReveal>
 
       <div className="contents pointer-events-auto">
+        {showDevOpenShift && !isShiftOpen && (
+          <div
+            className="fixed inset-0 z-70 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md"
+            onClick={() => setShowDevOpenShift(false)}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+              <OpenShiftModal onSuccess={handleShiftOpened} />
+            </div>
+          </div>
+        )}
+
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

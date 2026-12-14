@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
-import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw } from 'lucide-react';
+import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw, Info } from 'lucide-react';
 import { useNfcReader } from '../../hooks/useNfcReader';
+import { resolveConsumptionProfile } from '../../utils/rbac';
 import {
   DEFAULT_SHIFT,
   validateCPF,
@@ -132,17 +133,22 @@ export function TeamForm({
   const isPositionDisabled = availablePositions.length === 0;
   const forcedNoAccess = isNoSystemAccessPosition(formData.sector, formData.position);
   const hasSystemAccess = !forcedNoAccess && formData.role !== 'NONE';
+  const consumptionProfile =
+    formData.role === 'CONSUMPTION'
+      ? resolveConsumptionProfile('CONSUMPTION', formData.position)
+      : null;
 
   const handleSectorChange = (newSector) => {
     const newPositions = sectorPositions[newSector] || [];
     const nextPosition = newPositions.length > 0 ? newPositions[0] : '';
     const nextRole = getDefaultRoleForPosition(newSector, nextPosition, actorRole);
+    const shouldBeIntegral = newSector === 'Gerência' || newSector === 'Marketing';
     setFormData((prev) => ({
       ...prev,
       sector: newSector,
       position: nextPosition,
       role: nextRole,
-      shift: newSector === 'Gerência' ? 'Integral' : (prev.shift === 'Integral' ? DEFAULT_SHIFT : prev.shift)
+      shift: shouldBeIntegral ? 'Integral' : (prev.shift === 'Integral' ? DEFAULT_SHIFT : prev.shift)
     }));
   };
 
@@ -153,6 +159,30 @@ export function TeamForm({
       position: newPosition,
       role: nextRole
     }));
+  };
+
+  const handleRoleChange = (newRole) => {
+    setFormData((prev) => {
+      if (newRole === 'CONSUMPTION' && prev.sector !== 'Bar') {
+        return {
+          ...prev,
+          role: newRole,
+          sector: 'Bar',
+          position: 'Atendente'
+        };
+      }
+      if (newRole === 'MARKETING' && prev.sector !== 'Marketing') {
+        const mktPositions = sectorPositions['Marketing'] || [];
+        return {
+          ...prev,
+          role: newRole,
+          sector: 'Marketing',
+          position: mktPositions[0] || '',
+          shift: 'Integral'
+        };
+      }
+      return { ...prev, role: newRole };
+    });
   };
 
   const handlePhotoUpload = (e) => {
@@ -350,7 +380,7 @@ export function TeamForm({
             <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border-strong flex items-center gap-3 text-xs font-semibold text-ink-muted">
               <Lock size={16} className="text-warning shrink-0" />
               <span>
-                No setor de <strong>{formData.sector}</strong>, apenas o cargo <strong>Supervisor</strong> possui acesso ao sistema. Este colaborador será cadastrado apenas com identificação e crachá.
+                No setor de <strong>{formData.sector}</strong>, apenas o cargo <strong>Supervisor</strong> possui acesso ao sistema. Este colaborador será cadastrado no Nível 1 (Sem Sistema) apenas com crachá.
               </span>
             </div>
           ) : (
@@ -360,7 +390,7 @@ export function TeamForm({
                   label="Nível de Acesso (Sistema)"
                   value={formData.role}
                   options={roleOptions}
-                  onChange={(v) => setFormData({ ...formData, role: v })}
+                  onChange={handleRoleChange}
                 />
                 {hasSystemAccess && (
                   <div className="flex flex-col gap-1.5">
@@ -376,6 +406,16 @@ export function TeamForm({
                   </div>
                 )}
               </div>
+
+              {consumptionProfile && (
+                <div className="p-3.5 rounded-2xl bg-accent-soft/40 border border-accent/25 flex items-center gap-3 text-xs font-semibold text-ink">
+                  <Info size={16} className="text-accent shrink-0" />
+                  <span>
+                    Roteamento automático pelo cargo <strong>{formData.position || 'Atendente'}</strong>:{' '}
+                    <strong>{consumptionProfile.label}</strong>.
+                  </span>
+                </div>
+              )}
 
               {hasSystemAccess && (
                 <div className="flex flex-col gap-1.5 md:w-1/2">

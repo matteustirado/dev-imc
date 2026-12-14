@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Lock, RotateCcw, Archive, Replace } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { resolveEffectiveRole } from '../utils/rbac';
 
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { formatCurrency } from '../components/checkin/useCheckIn';
@@ -12,6 +13,7 @@ import { ReturnModal } from '../components/retorno/ReturnModal';
 import { BlockReturnsModal } from '../components/retorno/BlockReturnsModal';
 import { CloseModal } from '../components/fechamento/CloseModal';
 import { TeamModal } from '../components/team/TeamModal';
+import { ClientsModal } from '../components/clientes/ClientsModal';
 import { MenuModal } from '../components/cardapio/MenuModal';
 import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
 import { SwapLockerModal } from '../components/armarios/SwapLockerModal';
@@ -30,12 +32,15 @@ import { useOperational } from '../components/operacional/useOperational';
 export function Dashboard({ unitId, currentView }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const userRole = user?.role || 'RECEPTION';
-  const canAccessReports = userRole === 'ADMIN' || userRole === 'DEVELOPER';
-  const canAccessSystems = userRole === 'ADMIN' || userRole === 'DEVELOPER';
-  const canAccessSupportDev = userRole === 'DEVELOPER' && currentView === 'dev';
+  const effectiveRole = resolveEffectiveRole(user);
+  const isDeveloper = user?.role === 'DEVELOPER';
+  const canAccessClients = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
+  const canAccessReports = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
+  const canAccessSystems = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
+  const canAccessSupportDev = isDeveloper && currentView === 'dev';
 
   const [activeModalConfig, setActiveModalConfig] = useState(null);
+  const [showDevOpenShift, setShowDevOpenShift] = useState(false);
 
   const { data: shiftData, refetch: refetchShift, isLoading } = useQuery({
     queryKey: ['current-shift'],
@@ -47,20 +52,26 @@ export function Dashboard({ unitId, currentView }) {
   });
 
   const isShiftOpen = Boolean(shiftData);
-  const { data: summary } = useOperational(unitId, isShiftOpen);
+  const { data: summary } = useOperational(unitId, isShiftOpen || isDeveloper);
 
   const handleShiftOpened = (openedShift) => {
     if (openedShift) {
       queryClient.setQueryData(['current-shift'], openedShift);
     }
+    setShowDevOpenShift(false);
     refetchShift();
   };
 
   const handleOpenModal = (id, e, tab = null) => {
     if (e && e.stopPropagation) e.stopPropagation();
+    if (id === 'clientes' && !canAccessClients) return;
     if (id === 'relatorios' && !canAccessReports) return;
     if (id === 'sistemas' && !canAccessSystems) return;
     if (id === 'suporte_dev' && !canAccessSupportDev) return;
+    if (id === 'fechamento' && !isShiftOpen && isDeveloper) {
+      setShowDevOpenShift(true);
+      return;
+    }
     const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
     setActiveModalConfig({ id, rect, tab });
   };
@@ -73,7 +84,8 @@ export function Dashboard({ unitId, currentView }) {
     { id: 'cupons', title: 'Vouchers', desc: 'Descontos e regras', active: true },
     { id: 'ap', title: 'A&P', desc: 'Achados e perdidos', active: true },
     { id: 'estoque', title: 'Estoque', desc: 'Inventário e compras', active: true },
-    { id: 'team', title: 'Equipe', desc: 'Escala & Operadores', active: true },
+    { id: 'team', title: 'Equipe', desc: 'Escala & Recrutamento', active: true },
+    ...(canAccessClients ? [{ id: 'clientes', title: 'Clientes', desc: 'Contas do portal & suporte', active: true }] : []),
     ...(canAccessReports ? [{ id: 'relatorios', title: 'Relatórios', desc: 'DRE e exportações', active: true }] : []),
     ...(canAccessSystems ? [{ id: 'sistemas', title: 'Sistemas', desc: 'Configurações globais', active: true }] : []),
     ...(canAccessSupportDev ? [{ id: 'suporte_dev', title: 'Suporte DEV', desc: 'Console e Ferramentas', active: true }] : [])
@@ -82,7 +94,7 @@ export function Dashboard({ unitId, currentView }) {
   const getActiveGroup = () => {
     if (!activeModalConfig) return null;
     if (['checkin', 'checkout', 'retorno', 'fechamento', 'swap_locker', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
-    if (['team', 'armarios', 'cardapio', 'estoque', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
+    if (['team', 'clientes', 'armarios', 'cardapio', 'estoque', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
     return null;
   };
 
@@ -91,15 +103,21 @@ export function Dashboard({ unitId, currentView }) {
       handleCloseModal();
       return;
     }
+    if (moduleId === 'clientes' && !canAccessClients) return;
     if (moduleId === 'relatorios' && !canAccessReports) return;
     if (moduleId === 'sistemas' && !canAccessSystems) return;
     if (moduleId === 'suporte_dev' && !canAccessSupportDev) return;
+    if (moduleId === 'fechamento' && !isShiftOpen && isDeveloper) {
+      handleCloseModal();
+      setShowDevOpenShift(true);
+      return;
+    }
     setActiveModalConfig({ id: moduleId, rect: null, tab: null });
   };
 
-  if (isLoading) return null;
+  if (isLoading && !isDeveloper) return null;
 
-  if (!isShiftOpen) {
+  if (!isShiftOpen && !isDeveloper) {
     return (
       <div className="w-full h-full flex items-center justify-center pointer-events-auto">
         <OpenShiftModal onSuccess={handleShiftOpened} />
@@ -197,23 +215,35 @@ export function Dashboard({ unitId, currentView }) {
             <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
               <div className="flex items-start justify-between gap-3 w-full shrink-0">
                 <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Fechar Caixa</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">Encerramento de Turno</p>
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">
+                    {isShiftOpen ? 'Fechar Caixa' : 'Abrir Caixa'}
+                  </h2>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 md:mt-1 leading-snug">
+                    {isShiftOpen ? 'Encerramento de Turno' : 'Opcional no modo DEV'}
+                  </p>
                 </div>
                 <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0"><Archive size={14} strokeWidth={2.5} /></span>
               </div>
 
               <div className="flex-1 flex items-center justify-between w-full mt-3 md:mt-2 gap-2">
                 <span className="text-[13px] font-semibold opacity-70 shrink-0">Status</span>
-                <span className="text-[13px] font-bold tabular tracking-tight text-right text-emerald-400">
-                  Aberto (#{shiftData.id.slice(0, 8).toUpperCase()})
+                <span className={`text-[13px] font-bold tabular tracking-tight text-right ${isShiftOpen ? 'text-emerald-400' : 'text-amber-400'}`}>
+                  {isShiftOpen ? `Aberto (#${shiftData.id.slice(0, 8).toUpperCase()})` : 'Fechado (DEV)'}
                 </span>
               </div>
             </div>
 
             <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'sangria')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer">Sangria</button>
-              <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'nf')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">Lançar NF</button>
+              {isShiftOpen ? (
+                <>
+                  <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'sangria')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer">Sangria</button>
+                  <button type="button" onClick={(e) => handleOpenModal('fechamento', e, 'nf')} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">Lançar NF</button>
+                </>
+              ) : (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setShowDevOpenShift(true); }} className="flex-1 flex items-center justify-center gap-1.5 px-4 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+                  Abrir Turno para Testes
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -222,6 +252,17 @@ export function Dashboard({ unitId, currentView }) {
       </StageReveal>
 
       <div className="contents pointer-events-auto">
+        {showDevOpenShift && !isShiftOpen && (
+          <div
+            className="fixed inset-0 z-70 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md"
+            onClick={() => setShowDevOpenShift(false)}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+              <OpenShiftModal onSuccess={handleShiftOpened} />
+            </div>
+          </div>
+        )}
+
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'swap_locker' && <SwapLockerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
@@ -231,6 +272,7 @@ export function Dashboard({ unitId, currentView }) {
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'team' && <TeamModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'clientes' && canAccessClients && <ClientsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'estoque' && <StockModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

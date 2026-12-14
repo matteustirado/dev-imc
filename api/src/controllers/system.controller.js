@@ -7,6 +7,7 @@ import {
   parseDecimalInput,
   parseWeekdaysField
 } from '../services/pricing.service.js';
+import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
 function formatRulesSnapshot(settings, rules) {
   return JSON.stringify({
@@ -253,6 +254,8 @@ export const updateSystemSettings = async (req, res) => {
     if (logoSync?.oldKeyToDelete) {
       await deleteMediaKey(logoSync.oldKeyToDelete);
     }
+
+    invalidatePublicSiteCache();
 
     const nextSnapshot = formatRulesSnapshot(settingsPayload, rulesToCreate);
     const pricingChanged = prevSnapshot !== nextSnapshot;

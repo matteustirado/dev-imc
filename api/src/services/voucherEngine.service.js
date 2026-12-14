@@ -20,6 +20,16 @@ export const NUM_TO_WEEKDAY = {
   7: 'DOM'
 };
 
+const INTL_SHORT_TO_ISO = {
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+  Sun: 7
+};
+
 export function parseTimeToMinutes(timeStr) {
   if (!timeStr || typeof timeStr !== 'string' || !timeStr.includes(':')) return null;
   const [h, m] = timeStr.split(':').map((n) => parseInt(n, 10));
@@ -34,23 +44,44 @@ export function formatMinutesToTime(minutes) {
   return `${h}:${m}`;
 }
 
-function getIsoWeekday(date) {
-  const day = date.getDay();
-  return day === 0 ? 7 : day;
+function getZonedNowParts(date = new Date(), timeZone = 'America/Sao_Paulo') {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    });
+    const parts = Object.fromEntries(formatter.formatToParts(date).map((p) => [p.type, p.value]));
+    const hour = Number(parts.hour) % 24;
+    const minute = Number(parts.minute);
+    return {
+      dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+      isoWeekday: INTL_SHORT_TO_ISO[parts.weekday] || 1,
+      minutes: hour * 60 + minute
+    };
+  } catch {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const day = date.getDay();
+    return {
+      dateStr: `${y}-${m}-${d}`,
+      isoWeekday: day === 0 ? 7 : day,
+      minutes: date.getHours() * 60 + date.getMinutes()
+    };
+  }
 }
 
-function toDateOnlyString(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-export function isWithinTimeWindow(nowDate, startsAtMinute, endsAtMinute) {
+export function isWithinTimeWindow(nowDate, startsAtMinute, endsAtMinute, timeZone = 'America/Sao_Paulo') {
   if (startsAtMinute === null || startsAtMinute === undefined || endsAtMinute === null || endsAtMinute === undefined) {
     return true;
   }
-  const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+  const { minutes: nowMinutes } = getZonedNowParts(nowDate, timeZone);
   if (startsAtMinute <= endsAtMinute) {
     return nowMinutes >= startsAtMinute && nowMinutes <= endsAtMinute;
   }
@@ -89,7 +120,18 @@ export async function checkVoucherEligibility(voucher, now = new Date(), txClien
     }
   }
 
-  const todayStr = toDateOnlyString(now);
+  const { dateStr: todayStr, isoWeekday } = getZonedNowParts(now);
+
+  if (voucher.validityType === 'individual' && voucher.startsOn) {
+    const startStr = new Date(voucher.startsOn).toISOString().split('T')[0];
+    const endStr = voucher.endsOn ? new Date(voucher.endsOn).toISOString().split('T')[0] : startStr;
+    if (todayStr < startStr) {
+      return { valid: false, reason: `Este cupom nominal é válido apenas em ${startStr.split('-').reverse().join('/')}.` };
+    }
+    if (todayStr > endStr) {
+      return { valid: false, reason: 'A data de validade deste cupom nominal já passou.' };
+    }
+  }
 
   if (voucher.validityType === 'pontual' && voucher.startsOn) {
     const startStr = new Date(voucher.startsOn).toISOString().split('T')[0];
@@ -115,7 +157,7 @@ export async function checkVoucherEligibility(voucher, now = new Date(), txClien
 
   if (voucher.validityType === 'semanal') {
     const allowedDays = (voucher.weekDays || []).map((w) => w.weekday);
-    if (allowedDays.length > 0 && !allowedDays.includes(getIsoWeekday(now))) {
+    if (allowedDays.length > 0 && !allowedDays.includes(isoWeekday)) {
       return { valid: false, reason: 'Este voucher não é válido hoje.' };
     }
   }

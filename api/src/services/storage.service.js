@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
 import {
   S3Client,
   PutObjectCommand,
@@ -13,7 +15,15 @@ export const ALLOWED_MEDIA_FOLDERS = new Set([
   'team',
   'lost-found',
   'support',
-  'wallpapers'
+  'wallpapers',
+  'site',
+  'clients'
+]);
+
+export const PUBLIC_MEDIA_FOLDERS = new Set([
+  'branding',
+  'site',
+  'clients'
 ]);
 
 const MIME_TO_EXT = {
@@ -27,7 +37,9 @@ const MIME_TO_EXT = {
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const SAFE_UNIT_REGEX = /^[a-zA-Z0-9_-]{1,64}$/;
 const SAFE_FILENAME_REGEX = /^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/;
+const SAFE_PRIVATE_PDF_KEY_REGEX = /^private-resumes\/[a-zA-Z0-9_-]{1,64}\/[a-f0-9-]{36}\.pdf$/;
 const DATA_IMAGE_REGEX = /^data:(image\/(?:jpeg|jpg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
+const LOCAL_PRIVATE_ROOT = path.resolve(process.cwd(), '.local-storage');
 
 let cachedClient = null;
 
@@ -54,9 +66,35 @@ function getR2Client() {
   return cachedClient;
 }
 
+export function resolvePublicMediaUrl(req, value) {
+  if (!value || typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+
+  if (trimmed.startsWith('/api/media/')) {
+    const publicBase = String(process.env.PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+    if (publicBase) return `${publicBase}${trimmed}`;
+    if (req) {
+      const proto = req.headers?.['x-forwarded-proto']?.split(',')[0]?.trim() || req.protocol || 'https';
+      const host = req.get?.('host');
+      if (host) return `${proto}://${host}${trimmed}`;
+    }
+  }
+
+  return trimmed;
+}
+
 export function extractMediaKey(value, expectedUnitId = null) {
   if (!value || typeof value !== 'string') return null;
-  const trimmed = value.trim();
+  let trimmed = value.trim();
+
+  const mediaIdx = trimmed.indexOf('/api/media/');
+  if (mediaIdx !== -1) {
+    trimmed = trimmed.slice(mediaIdx);
+  }
   if (!trimmed.startsWith('/api/media/')) return null;
 
   const rawKey = trimmed.slice('/api/media/'.length);
@@ -104,6 +142,110 @@ export async function getMediaObject(key) {
       Key: key
     })
   );
+}
+
+export async function uploadProcessedWebp({ buffer, unitId, folder }) {
+  if (!ALLOWED_MEDIA_FOLDERS.has(folder) || !SAFE_UNIT_REGEX.test(String(unitId || ''))) {
+    throw { status: 400, code: 'INVALID_STORAGE_TARGET', message: 'Destino de mídia inválido.' };
+  }
+
+  if (!isR2MediaConfigured()) {
+    return {
+      value: `data:image/webp;base64,${buffer.toString('base64')}`,
+      uploadedKey: null
+    };
+  }
+
+  const key = `${folder}/${unitId}/${crypto.randomUUID()}.webp`;
+  const cacheControl = PUBLIC_MEDIA_FOLDERS.has(folder)
+    ? 'public, max-age=31536000, immutable'
+    : 'private, max-age=31536000, immutable';
+
+  await getR2Client().send(
+    new PutObjectCommand({
+      Bucket: process.env.R2_MEDIA_BUCKET,
+      Key: key,
+      Body: buffer,
+      ContentType: 'image/webp',
+      CacheControl: cacheControl
+    })
+  );
+
+  return {
+    value: `/api/media/${key}`,
+    uploadedKey: key
+  };
+}
+
+export async function uploadPrivateResume({ buffer, unitId }) {
+  if (!SAFE_UNIT_REGEX.test(String(unitId || ''))) {
+    throw { status: 400, code: 'INVALID_UNIT', message: 'Unidade inválida.' };
+  }
+
+  const key = `private-resumes/${unitId}/${crypto.randomUUID()}.pdf`;
+
+  if (isR2MediaConfigured()) {
+    await getR2Client().send(
+      new PutObjectCommand({
+        Bucket: process.env.R2_MEDIA_BUCKET,
+        Key: key,
+        Body: buffer,
+        ContentType: 'application/pdf',
+        ContentDisposition: 'attachment',
+        CacheControl: 'private, no-store'
+      })
+    );
+    return { key, storedInR2: true };
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw {
+      status: 503,
+      code: 'STORAGE_UNAVAILABLE',
+      message: 'Armazenamento seguro de currículos não configurado.'
+    };
+  }
+
+  const localPath = path.join(LOCAL_PRIVATE_ROOT, key);
+  await fs.mkdir(path.dirname(localPath), { recursive: true });
+  await fs.writeFile(localPath, buffer);
+  return { key, storedInR2: false };
+}
+
+export async function getPrivateResumeObject(key, expectedUnitId = null) {
+  if (!key || !SAFE_PRIVATE_PDF_KEY_REGEX.test(key)) {
+    throw { status: 400, message: 'Referência de currículo inválida.' };
+  }
+  if (expectedUnitId && !key.startsWith(`private-resumes/${expectedUnitId}/`)) {
+    throw { status: 403, message: 'Acesso negado a este currículo.' };
+  }
+
+  if (isR2MediaConfigured()) {
+    const obj = await getR2Client().send(
+      new GetObjectCommand({
+        Bucket: process.env.R2_MEDIA_BUCKET,
+        Key: key
+      })
+    );
+    return { kind: 'stream', body: obj.Body, contentLength: obj.ContentLength || null };
+  }
+
+  const localPath = path.join(LOCAL_PRIVATE_ROOT, key);
+  const buffer = await fs.readFile(localPath);
+  return { kind: 'buffer', body: buffer, contentLength: buffer.length };
+}
+
+export async function deletePrivateResumeKey(key) {
+  if (!key || !SAFE_PRIVATE_PDF_KEY_REGEX.test(key)) return;
+  if (isR2MediaConfigured()) {
+    await deleteMediaKey(key);
+    return;
+  }
+  try {
+    await fs.unlink(path.join(LOCAL_PRIVATE_ROOT, key));
+  } catch {
+    return;
+  }
 }
 
 export async function syncImageField({ incoming, existing = null, unitId, folder }) {
@@ -169,10 +311,9 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
   }
 
   const key = `${folder}/${unitId}/${crypto.randomUUID()}.${ext}`;
-  const cacheControl =
-    folder === 'branding'
-      ? 'public, max-age=31536000, immutable'
-      : 'private, max-age=31536000, immutable';
+  const cacheControl = PUBLIC_MEDIA_FOLDERS.has(folder)
+    ? 'public, max-age=31536000, immutable'
+    : 'private, max-age=31536000, immutable';
 
   await getR2Client().send(
     new PutObjectCommand({

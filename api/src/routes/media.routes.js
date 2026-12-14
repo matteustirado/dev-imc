@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import { requireAuth } from '../middlewares/authMiddleware.js';
-import { ALLOWED_MEDIA_FOLDERS, getMediaObject } from '../services/storage.service.js';
+import {
+  ALLOWED_MEDIA_FOLDERS,
+  PUBLIC_MEDIA_FOLDERS,
+  getMediaObject
+} from '../services/storage.service.js';
 
 const router = Router();
 
@@ -9,7 +13,7 @@ const SAFE_FILENAME_REGEX = /^[a-f0-9-]{36}\.(jpg|png|webp|gif)$/;
 
 const requireMediaAccess = (req, res, next) => {
   const { folder, unitId } = req.params;
-  if (folder === 'branding') {
+  if (PUBLIC_MEDIA_FOLDERS.has(folder)) {
     return next();
   }
 
@@ -43,7 +47,7 @@ router.get('/:folder/:unitId/:filename', requireMediaAccess, async (req, res) =>
     }
     res.setHeader(
       'Cache-Control',
-      folder === 'branding'
+      PUBLIC_MEDIA_FOLDERS.has(folder)
         ? 'public, max-age=31536000, immutable'
         : 'private, max-age=31536000, immutable'
     );

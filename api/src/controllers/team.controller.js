@@ -5,24 +5,26 @@ import {
   extractMediaKey,
   deleteMediaKey
 } from '../services/storage.service.js';
+import { ROLE_LEVELS, resolveEffectiveRole } from '../utils/rbac.js';
 
-const ROLE_LEVEL = {
-  NONE: 0,
-  ATTENDANT: 1,
-  BARMAN: 1,
-  RECEPTION: 2,
-  SUPERVISOR: 3,
-  ADMIN: 4,
-  DEVELOPER: 5
-};
+const STAFF_ROLES = new Set([
+  'NONE',
+  'CONSUMPTION',
+  'RECEPTION',
+  'SUPERVISOR',
+  'MARKETING',
+  'ADMIN',
+  'DEVELOPER'
+]);
 
-const VALID_SECTORS = ['Recepção', 'Bar', 'Limpeza', 'Segurança', 'Gerência'];
+const VALID_SECTORS = ['Recepção', 'Bar', 'Limpeza', 'Segurança', 'Marketing', 'Gerência'];
 
 const SECTOR_POSITIONS = {
   'Recepção': ['Recepcionista', 'Atendente', 'Supervisor'],
-  'Bar': ['Atendente', 'Barman', 'Chef de Bar', 'Supervisor'],
+  'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
+  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador'],
   'Gerência': []
 };
 
@@ -47,14 +49,31 @@ function normalizeShift(rawShift, sector = '') {
   const clean = String(rawShift || '').trim();
   if (VALID_SHIFTS.includes(clean)) return clean;
   if (LEGACY_SHIFT_MAP[clean]) return LEGACY_SHIFT_MAP[clean];
-  if (sector === 'Gerência') return 'Integral';
+  if (sector === 'Gerência' || sector === 'Marketing') return 'Integral';
   return DEFAULT_SHIFT;
 }
 
-function canActorManageRole(actorRole, targetRole) {
-  if (actorRole === 'DEVELOPER') return true;
-  const actorLvl = ROLE_LEVEL[actorRole] ?? 0;
-  const targetLvl = ROLE_LEVEL[targetRole] ?? 0;
+function normalizePosition(sector, rawPosition) {
+  const clean = String(rawPosition || '').trim();
+  const normalized = clean === 'Chef de Bar' ? 'Chefe de Bar' : clean;
+  const allowedPositions = SECTOR_POSITIONS[sector] || [];
+  if (allowedPositions.length === 0) return '';
+  return allowedPositions.includes(normalized) ? normalized : allowedPositions[0];
+}
+
+function normalizeIncomingRole(rawRole) {
+  if (rawRole === 'ATTENDANT' || rawRole === 'BARMAN') return 'CONSUMPTION';
+  return STAFF_ROLES.has(rawRole) ? rawRole : 'RECEPTION';
+}
+
+function canActorManageRole(actor, targetRole, targetPosition = null) {
+  const actorEffective = actor?.effectiveRole || resolveEffectiveRole(actor?.role, actor?.position);
+  if (actorEffective === 'DEVELOPER') return true;
+  if (actorEffective === 'MARKETING') return false;
+
+  const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
+  const actorLvl = ROLE_LEVELS[actorEffective] ?? 1;
+  const targetLvl = ROLE_LEVELS[targetEffective] ?? 1;
   return actorLvl > targetLvl;
 }
 
@@ -104,7 +123,25 @@ function formatBrDate(dateValue) {
 function formatFixedMember(user) {
   const profile = user.staffProfile;
   const isInternalUsername = String(user.username || '').startsWith('noaccess_');
-  const sector = profile?.sector || (user.role === 'ADMIN' ? 'Gerência' : 'Recepção');
+  const isLegacyAttendant = user.role === 'ATTENDANT';
+  const isLegacyBarman = user.role === 'BARMAN';
+  const normalizedRole = isLegacyAttendant || isLegacyBarman ? 'CONSUMPTION' : user.role;
+
+  const fallbackSector =
+    normalizedRole === 'ADMIN'
+      ? 'Gerência'
+      : normalizedRole === 'MARKETING'
+        ? 'Marketing'
+        : normalizedRole === 'CONSUMPTION'
+          ? 'Bar'
+          : 'Recepção';
+
+  const sector = profile?.sector || fallbackSector;
+  const rawPosition =
+    profile?.position ||
+    (isLegacyAttendant ? 'Atendente' : isLegacyBarman ? 'Barman' : '');
+  const position = rawPosition === 'Chef de Bar' ? 'Chefe de Bar' : rawPosition;
+
   return {
     id: user.id,
     name: user.name,
@@ -116,9 +153,9 @@ function formatFixedMember(user) {
     emergencyName: profile?.emergencyName || '',
     emergencyPhone: profile?.emergencyPhone || '',
     username: isInternalUsername ? '' : user.username,
-    role: user.role,
+    role: normalizedRole,
     sector,
-    position: profile?.position || '',
+    position,
     shift: normalizeShift(profile?.schedule, sector),
     nfcHash: user.badgeKey || '',
     avatarBase64: profile?.avatarBase64 || null,
@@ -179,17 +216,19 @@ export const saveFixedMember = async (req, res) => {
       return res.status(400).json({ error: 'O nome completo do colaborador é obrigatório.' });
     }
 
-    const sector = VALID_SECTORS.includes(data.sector) ? data.sector : 'Recepção';
-    const allowedPositions = SECTOR_POSITIONS[sector] || [];
-    const position = allowedPositions.length > 0
-      ? (allowedPositions.includes(data.position) ? data.position : allowedPositions[0])
-      : '';
+    let sector = VALID_SECTORS.includes(data.sector) ? data.sector : 'Recepção';
+    let position = normalizePosition(sector, data.position);
+    const forcedNoAccess = isNoSystemAccessPosition(sector, position);
+    const requestedRole = forcedNoAccess ? 'NONE' : normalizeIncomingRole(data.role);
+
+    if (requestedRole === 'CONSUMPTION' && sector !== 'Bar') {
+      sector = 'Bar';
+      position = normalizePosition('Bar', data.position);
+    }
+
     const schedule = normalizeShift(data.shift, sector);
 
-    const forcedNoAccess = isNoSystemAccessPosition(sector, position);
-    const requestedRole = forcedNoAccess ? 'NONE' : (ROLE_LEVEL[data.role] !== undefined ? data.role : 'RECEPTION');
-
-    if (!canActorManageRole(actor.role, requestedRole)) {
+    if (!canActorManageRole(actor, requestedRole, position)) {
       return res.status(403).json({
         error: 'Você não tem permissão para atribuir este nível de acesso.'
       });
@@ -205,7 +244,7 @@ export const saveFixedMember = async (req, res) => {
         return res.status(404).json({ error: 'Colaborador não encontrado nesta unidade.' });
       }
 
-      if (!canActorManageRole(actor.role, existing.role)) {
+      if (!canActorManageRole(actor, existing.role, existing.staffProfile?.position)) {
         return res.status(403).json({
           error: 'Você não tem permissão para editar este nível de colaborador.'
         });
@@ -303,10 +342,14 @@ export const saveFixedMember = async (req, res) => {
 
       await deleteMediaKey(avatarSync.oldKeyToDelete);
 
+      const positionChanged = (existing.staffProfile?.position || '') !== (position || '');
       const io = req.app.get('io');
       if (io) {
         io.emit('team_updated', { unitId });
-        if (io.disconnectUser && (existing.role !== requestedRole || Boolean(hashedPassword))) {
+        if (
+          io.disconnectUser &&
+          (existing.role !== requestedRole || Boolean(hashedPassword) || (requestedRole === 'CONSUMPTION' && positionChanged))
+        ) {
           io.disconnectUser(existing.id, 'CREDENTIALS_OR_ROLE_CHANGED');
         }
       }
@@ -424,12 +467,15 @@ export const toggleFixedMember = async (req, res) => {
       return res.status(400).json({ error: 'Você não pode bloquear o próprio usuário.' });
     }
 
-    const existing = await prisma.user.findFirst({ where: { id, unitId } });
+    const existing = await prisma.user.findFirst({
+      where: { id, unitId },
+      include: { staffProfile: { select: { position: true } } }
+    });
     if (!existing) {
       return res.status(404).json({ error: 'Colaborador não encontrado.' });
     }
 
-    if (!canActorManageRole(actor.role, existing.role)) {
+    if (!canActorManageRole(actor, existing.role, existing.staffProfile?.position)) {
       return res.status(403).json({
         error: 'Você não tem permissão para bloquear ou desbloquear este colaborador.'
       });
@@ -478,7 +524,7 @@ export const deleteFixedMember = async (req, res) => {
     const existing = await prisma.user.findFirst({
       where: { id, unitId },
       include: {
-        staffProfile: { select: { avatarBase64: true } },
+        staffProfile: { select: { avatarBase64: true, position: true } },
         _count: {
           select: {
             openedShifts: true,
@@ -497,7 +543,7 @@ export const deleteFixedMember = async (req, res) => {
       return res.status(404).json({ error: 'Colaborador não encontrado.' });
     }
 
-    if (!canActorManageRole(actor.role, existing.role)) {
+    if (!canActorManageRole(actor, existing.role, existing.staffProfile?.position)) {
       return res.status(403).json({
         error: 'Você não tem permissão para excluir este colaborador.'
       });

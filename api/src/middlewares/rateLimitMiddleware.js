@@ -57,3 +57,56 @@ export const sensitiveLookupLimiter = rateLimit({
     error: 'Muitas consultas em sequência. Aguarde alguns segundos.'
   }
 });
+
+export const publicReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    code: 'RATE_LIMITED',
+    message: 'Muitas requisições em sequência. Tente novamente em instantes.',
+    details: {}
+  }
+});
+
+export const publicContactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    code: 'RATE_LIMITED',
+    message: 'Limite de envios atingido. Aguarde 15 minutos para enviar uma nova mensagem.',
+    details: {}
+  }
+});
+
+export const publicCareersLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    code: 'RATE_LIMITED',
+    message: 'Limite de envios de currículo atingido. Aguarde 15 minutos e tente novamente.',
+    details: {}
+  }
+});
+
+export const clientAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    code: 'RATE_LIMITED',
+    message: 'Muitas tentativas em sequência. Aguarde 15 minutos e tente novamente.',
+    details: {}
+  }
+});

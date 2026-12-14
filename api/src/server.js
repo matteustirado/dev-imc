@@ -9,6 +9,12 @@ import { initializeSocketServer } from './sockets/socketManager.js';
 import { noStoreCache } from './middlewares/authMiddleware.js';
 import mediaRoutes from './routes/media.routes.js';
 import authRoutes from './routes/authRoutes.js';
+import publicSiteRoutes from './routes/publicSite.routes.js';
+import clientAuthRoutes from './routes/clientAuth.routes.js';
+import clientAccountRoutes from './routes/clientAccount.routes.js';
+import clientVouchersRoutes from './routes/clientVouchers.routes.js';
+import clientsRoutes from './routes/clients.routes.js';
+import marketingRoutes from './routes/marketing.routes.js';
 import checkinRoutes from './routes/checkin.routes.js';
 import shiftRoutes from './routes/shift.routes.js';
 import systemRoutes from './routes/system.routes.js';
@@ -38,10 +44,17 @@ if (isProd && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
   process.exit(1);
 }
 
-const allowedOrigins = String(process.env.FRONTEND_URL || 'http://localhost:5173')
+const rawOrigins = [
+  process.env.FRONTEND_URL || 'http://localhost:5173',
+  process.env.SITE_URL || (!isProd ? 'http://localhost:5174' : ''),
+  process.env.CORS_ALLOWED_ORIGINS || ''
+]
+  .join(',')
   .split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+
+const allowedOrigins = Array.from(new Set(rawOrigins));
 
 const corsOptions = {
   origin(origin, callback) {
@@ -49,7 +62,8 @@ const corsOptions = {
     if (allowedOrigins.includes(origin)) return callback(null, true);
     return callback(new Error('Origem bloqueada pela política CORS.'));
   },
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language'],
   credentials: true
 };
 
@@ -81,6 +95,12 @@ const rawIo = new Server(server, {
 const io = initializeSocketServer(rawIo);
 app.set('io', io);
 
+app.use('/api/public', publicSiteRoutes);
+app.use('/api/client-auth', defaultJson, clientAuthRoutes);
+app.use('/api/client-account', clientAccountRoutes);
+app.use('/api/client', defaultJson, clientVouchersRoutes);
+app.use('/api/marketing', marketingRoutes);
+
 app.use('/api/system', mediaJson, systemRoutes);
 app.use('/api/stock', mediaJson, stockRoutes);
 app.use('/api/catalog', mediaJson, catalogRoutes);
@@ -91,6 +111,7 @@ app.use('/api/profile', mediaJson, profileRoutes);
 
 app.use('/api/health', defaultJson, healthRoutes);
 app.use('/api/auth', defaultJson, authRoutes);
+app.use('/api/clients', defaultJson, clientsRoutes);
 app.use('/api/checkin', defaultJson, checkinRoutes);
 app.use('/api/shifts', defaultJson, shiftRoutes);
 app.use('/api/lockers', defaultJson, lockersRoutes);

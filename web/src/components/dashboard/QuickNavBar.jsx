@@ -10,11 +10,13 @@ import {
   Inbox,
   Package,
   Users,
+  UserCheck,
   PieChart,
   Settings,
   Terminal
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
 
 const OPERATION_ITEMS = [
   { id: 'checkin', label: 'Check-in', icon: UserPlus },
@@ -25,10 +27,11 @@ const OPERATION_ITEMS = [
 
 export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }) {
   const { user } = useAuth();
-  const userRole = user?.role || 'RECEPTION';
-  const canAccessReports = userRole === 'ADMIN' || userRole === 'DEVELOPER';
-  const canAccessSystems = userRole === 'ADMIN' || userRole === 'DEVELOPER';
-  const canAccessSupportDev = userRole === 'DEVELOPER' && currentView === 'dev';
+  const effectiveRole = resolveEffectiveRole(user);
+  const canAccessClients = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
+  const canAccessReports = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
+  const canAccessSystems = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
+  const canAccessSupportDev = user?.role === 'DEVELOPER' && currentView === 'dev';
 
   const [visibleGroup, setVisibleGroup] = useState(activeGroup);
   const [isExiting, setIsExiting] = useState(false);
@@ -62,7 +65,8 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }
     { id: 'cupons', label: 'Vouchers & Regras', icon: Ticket },
     { id: 'ap', label: 'Achados e Perdidos', icon: Inbox },
     { id: 'estoque', label: 'Estoque & Compras', icon: Package },
-    { id: 'team', label: 'Equipe & Escala', icon: Users },
+    { id: 'team', label: 'Equipe & Recrutamento', icon: Users },
+    ...(canAccessClients ? [{ id: 'clientes', label: 'Clientes do Portal', icon: UserCheck }] : []),
     ...(canAccessReports ? [{ id: 'relatorios', label: 'Relatórios Financeiros', icon: PieChart }] : []),
     ...(canAccessSystems ? [{ id: 'sistemas', label: 'Sistemas & Config', icon: Settings }] : []),
     ...(canAccessSupportDev ? [{ id: 'suporte_dev', label: 'Console DEV', icon: Terminal }] : [])

@@ -1,6 +1,13 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
+import {
+  hasRoleAccess,
+  isStaffPortalRole,
+  resolveAccessLevel,
+  resolveConsumptionProfile,
+  resolveEffectiveRole
+} from '../utils/rbac.js';
 
 export function getAuthCookieOptions() {
   return {
@@ -47,6 +54,11 @@ export const requireAuth = async (req, res, next) => {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
+    if (decoded.scope && decoded.scope !== 'STAFF') {
+      res.clearCookie('token', getAuthCookieOptions());
+      return res.status(401).json({ error: 'Token incompatível com o painel interno.' });
+    }
+
     const user = await prisma.user.findUnique({
       where: { id: decoded.id },
       select: {
@@ -56,11 +68,16 @@ export const requireAuth = async (req, res, next) => {
         role: true,
         unitId: true,
         isActive: true,
-        password: true
+        password: true,
+        staffProfile: {
+          select: {
+            position: true
+          }
+        }
       }
     });
 
-    if (!user || !user.isActive || user.role === 'NONE') {
+    if (!user || !user.isActive || !isStaffPortalRole(user.role)) {
       res.clearCookie('token', getAuthCookieOptions());
       return res.status(401).json({ error: 'Usuário inativo ou sem permissão de acesso ao sistema.' });
     }
@@ -93,11 +110,20 @@ export const requireAuth = async (req, res, next) => {
       }
     }
 
+    const position = user.staffProfile?.position || null;
+    const consumptionProfile = resolveConsumptionProfile(user.role, position);
+    const effectiveRole = resolveEffectiveRole(user.role, position);
+
     req.user = {
       id: user.id,
       username: user.username,
       name: user.name,
       role: user.role,
+      effectiveRole,
+      accessLevel: resolveAccessLevel(user.role),
+      position,
+      consumptionStation: consumptionProfile.station,
+      isBarChief: consumptionProfile.isBarChief,
       unitId: user.unitId,
       isActive: user.isActive
     };
@@ -112,7 +138,7 @@ export const requireAuth = async (req, res, next) => {
 export const requireRole = (allowedRoles) => {
   const roles = Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles];
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    if (!req.user || !hasRoleAccess(req.user, roles)) {
       return res.status(403).json({
         error: 'Permissão negada para esta ação.'
       });

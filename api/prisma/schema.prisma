@@ -7,11 +7,11 @@ datasource db {
 }
 
 model Unit {
-  id                        String               @id @default(uuid())
+  id                        String                  @id @default(uuid())
   name                      String
-  timezone                  String               @default("America/Sao_Paulo")
-  isActive                  Boolean              @default(true)
-  createdAt                 DateTime             @default(now())
+  timezone                  String                  @default("America/Sao_Paulo")
+  isActive                  Boolean                 @default(true)
+  createdAt                 DateTime                @default(now())
 
   wristbandRecords          Wristband[]
   categoryRecords           Category[]
@@ -34,6 +34,13 @@ model Unit {
   users                     User[]
   shifts                    Shift[]
   lockers                   Locker[]
+  clientAccounts            ClientAccount[]
+  archivedClientAccounts    ArchivedClientAccount[]
+  siteConfig                SiteConfig?
+  sitePosts                 SitePost[]
+  siteContactMessages       SiteContactMessage[]
+  careerApplications        CareerApplication[]
+  clientVoucherClaims       ClientVoucherClaim[]
 }
 
 model User {
@@ -69,6 +76,12 @@ model User {
   createdNotifications   Notification[]          @relation("NotificationCreator")
   confirmedNotifications Notification[]          @relation("NotificationConfirmer")
   notificationRecipients NotificationRecipient[]
+  blockedClients         ClientAccount[]         @relation("ClientBlocker")
+  archivedClients        ArchivedClientAccount[] @relation("ClientArchiver")
+  updatedSiteConfigs     SiteConfig[]            @relation("SiteConfigUpdater")
+  authoredSitePosts      SitePost[]              @relation("SitePostAuthor")
+  handledContactMessages SiteContactMessage[]    @relation("ContactHandler")
+  reviewedCareers        CareerApplication[]     @relation("CareerReviewer")
 }
 
 model UserPreference {
@@ -85,10 +98,12 @@ model UserPreference {
 
 enum Role {
   NONE
+  CONSUMPTION
   ATTENDANT
   BARMAN
   RECEPTION
   SUPERVISOR
+  MARKETING
   ADMIN
   DEVELOPER
 }
@@ -180,6 +195,7 @@ model CheckIn {
   id                      String             @id @default(uuid())
   comandaCode             String             @unique @db.VarChar(8)
   playerId                String
+  clientAccountId         String?
   wristbandId             String?
   lockerId                String?
   shiftId                 String
@@ -195,6 +211,7 @@ model CheckIn {
   checkoutAt              DateTime?
 
   player                  Player             @relation(fields: [playerId], references: [id])
+  clientAccount           ClientAccount?     @relation(fields: [clientAccountId], references: [id], onDelete: SetNull)
   wristband               Wristband?         @relation(fields: [wristbandId], references: [id])
   locker                  Locker?            @relation(fields: [lockerId], references: [id])
   shift                   Shift              @relation(fields: [shiftId], references: [id])
@@ -206,6 +223,7 @@ model CheckIn {
   couponRedemptionRecords CouponRedemption[]
 
   @@index([comandaCode])
+  @@index([clientAccountId])
 }
 
 enum CheckInType {
@@ -347,40 +365,47 @@ enum VoucherTarget {
 }
 
 model Coupon {
-  id                       String              @id @default(uuid())
-  code                     String?             @unique
+  id                       String               @id @default(uuid())
+  code                     String?              @unique
   name                     String?
   unitId                   String?
-  triggerMode              VoucherTriggerMode  @default(CODE)
-  appliesTo                VoucherTarget       @default(ENTRY)
-  value                    Decimal             @default(0) @db.Decimal(10, 2)
+  triggerMode              VoucherTriggerMode   @default(CODE)
+  appliesTo                VoucherTarget        @default(ENTRY)
+  value                    Decimal              @default(0) @db.Decimal(10, 2)
   validityType             String?
   benefitType              String?
   usageLimit               Int?
-  startsOn                 DateTime?           @db.Date
-  endsOn                   DateTime?           @db.Date
+  startsOn                 DateTime?            @db.Date
+  endsOn                   DateTime?            @db.Date
   startsAtMinute           Int?
   endsAtMinute             Int?
   rules                    Json?
+  publishOnSite            Boolean              @default(false)
+  siteDailyLimit           Int?
+  siteMeta                 Json?
   parentCouponId           String?
   linkedCheckInId          String?
   reservedForName          String?
-  isUsed                   Boolean             @default(false)
-  isActive                 Boolean             @default(true)
+  isUsed                   Boolean              @default(false)
+  isActive                 Boolean              @default(true)
   validUntil               DateTime?
-  createdAt                DateTime            @default(now())
+  createdAt                DateTime             @default(now())
 
-  unit                     Unit?               @relation(fields: [unitId], references: [id])
-  parentCoupon             Coupon?             @relation("VoucherHierarchy", fields: [parentCouponId], references: [id], onDelete: SetNull)
-  childCoupons             Coupon[]            @relation("VoucherHierarchy")
+  unit                     Unit?                @relation(fields: [unitId], references: [id])
+  parentCoupon             Coupon?              @relation("VoucherHierarchy", fields: [parentCouponId], references: [id], onDelete: SetNull)
+  childCoupons             Coupon[]             @relation("VoucherHierarchy")
   weekDays                 CouponWeekday[]
   couponBenefitItemRecords CouponBenefitItem[]
   couponRedemptionRecords  CouponRedemption[]
   checkIns                 CheckIn[]
+  sitePosts                SitePost[]
+  campaignClaims           ClientVoucherClaim[] @relation("CampaignClaims")
+  issuedClientClaim        ClientVoucherClaim?  @relation("IssuedClientVoucher")
 
   @@index([unitId])
   @@index([parentCouponId])
   @@index([linkedCheckInId])
+  @@index([publishOnSite, isActive])
 }
 
 model Incident {
@@ -1039,4 +1064,222 @@ model CouponWeekday {
   coupon   Coupon   @relation(fields: [couponId], references: [id], onDelete: Cascade)
 
   @@id([couponId, weekday])
+}
+
+model ClientAccount {
+  id                String               @id @default(uuid())
+  unitId            String
+  fullName          String
+  username          String               @unique
+  email             String               @unique
+  password          String
+  cpf               String?              @unique
+  isForeigner       Boolean              @default(false)
+  birthDate         DateTime             @db.Date
+  ddi               String               @default("+55")
+  phone             String
+  fullPhone         String
+  avatarUrl         String?              @db.LongText
+  isBlocked         Boolean              @default(false)
+  blockReason       String?              @db.Text
+  blockedAt         DateTime?
+  blockedById       String?
+  passwordChangedAt DateTime             @default(now())
+  lastLoginAt       DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  unit              Unit                 @relation(fields: [unitId], references: [id])
+  blockedBy         User?                @relation("ClientBlocker", fields: [blockedById], references: [id], onDelete: SetNull)
+  voucherClaims     ClientVoucherClaim[]
+  checkIns          CheckIn[]
+
+  @@index([unitId])
+  @@index([isBlocked])
+  @@index([fullName])
+}
+
+model ArchivedClientAccount {
+  id                String   @id @default(uuid())
+  originalClientId  String
+  unitId            String
+  fullName          String
+  username          String
+  email             String
+  cpf               String?
+  isForeigner       Boolean  @default(false)
+  birthDate         DateTime @db.Date
+  ddi               String
+  phone             String
+  fullPhone         String
+  deletedBy         String
+  deletedByUserId   String?
+  reason            String?  @db.Text
+  metadata          Json?
+  originalCreatedAt DateTime
+  archivedAt        DateTime @default(now())
+
+  unit              Unit     @relation(fields: [unitId], references: [id])
+  deletedByUser     User?    @relation("ClientArchiver", fields: [deletedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([unitId, archivedAt])
+  @@index([originalClientId])
+  @@index([username])
+  @@index([email])
+}
+
+enum ClientVoucherClaimStatus {
+  ACTIVE
+  USED
+  EXPIRED
+  CANCELLED
+}
+
+model ClientVoucherClaim {
+  id               String                   @id @default(uuid())
+  unitId           String
+  campaignCouponId String
+  issuedCouponId   String?                  @unique
+  clientId         String
+  code             String                   @unique
+  eventDate        DateTime                 @db.Date
+  status           ClientVoucherClaimStatus @default(ACTIVE)
+  snapshot         Json
+  issuedAt         DateTime                 @default(now())
+  usedAt           DateTime?
+
+  unit             Unit                     @relation(fields: [unitId], references: [id])
+  campaignCoupon   Coupon                   @relation("CampaignClaims", fields: [campaignCouponId], references: [id], onDelete: Cascade)
+  issuedCoupon     Coupon?                  @relation("IssuedClientVoucher", fields: [issuedCouponId], references: [id], onDelete: SetNull)
+  client           ClientAccount            @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignCouponId, clientId, eventDate])
+  @@index([unitId, eventDate])
+  @@index([clientId, eventDate])
+  @@index([campaignCouponId, eventDate])
+}
+
+model SiteConfig {
+  id               String   @id @default(uuid())
+  unitId           String   @unique
+  occupancyVisible Boolean  @default(true)
+  media            Json?
+  legal            Json?
+  heroSlides       Json?
+  spaces           Json?
+  socialLinks      Json?
+  location         Json?
+  updatedById      String?
+  updatedAt        DateTime @updatedAt
+
+  unit             Unit     @relation(fields: [unitId], references: [id])
+  updatedBy        User?    @relation("SiteConfigUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+}
+
+enum SitePostCategory {
+  EVENTOS
+  NOVIDADES
+  GUIA
+}
+
+enum SitePostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model SitePost {
+  id            String           @id @default(uuid())
+  unitId        String
+  slug          String           @unique
+  category      SitePostCategory @default(NOVIDADES)
+  status        SitePostStatus   @default(DRAFT)
+  title         Json
+  excerpt       Json?
+  coverImageUrl String?          @db.LongText
+  coverImageAlt Json?
+  blocks        Json
+  ctaCampaignId String?
+  ctaLabel      Json?
+  publishedAt   DateTime?
+  authorId      String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  unit          Unit             @relation(fields: [unitId], references: [id])
+  ctaCampaign   Coupon?          @relation(fields: [ctaCampaignId], references: [id], onDelete: SetNull)
+  author        User?            @relation("SitePostAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([unitId, status, publishedAt])
+  @@index([category, status, publishedAt])
+}
+
+enum ContactMessageStatus {
+  RECEIVED
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+model SiteContactMessage {
+  id            String               @id @default(uuid())
+  unitId        String
+  protocol      String               @unique
+  fullName      String
+  email         String
+  ddi           String?
+  phone         String?
+  fullPhone     String?
+  topic         String
+  message       String               @db.Text
+  locale        String               @default("pt")
+  clientId      String?
+  username      String?
+  status        ContactMessageStatus @default(RECEIVED)
+  internalNotes String?              @db.Text
+  handledById   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  unit          Unit                 @relation(fields: [unitId], references: [id])
+  handledBy     User?                @relation("ContactHandler", fields: [handledById], references: [id], onDelete: SetNull)
+
+  @@index([unitId, status, createdAt])
+}
+
+enum CareerApplicationStatus {
+  RECEIVED
+  REVIEWING
+  INTERVIEW
+  HIRED
+  ARCHIVED
+}
+
+model CareerApplication {
+  id                 String                  @id @default(uuid())
+  unitId             String
+  protocol           String                  @unique
+  fullName           String
+  email              String
+  ddi                String?
+  phone              String?
+  fullPhone          String?
+  area               String
+  message            String?                 @db.Text
+  locale             String                  @default("pt")
+  clientId           String?
+  username           String?
+  resumeKey          String
+  resumeOriginalName String?
+  resumeSize         Int
+  status             CareerApplicationStatus @default(RECEIVED)
+  internalNotes      String?                 @db.Text
+  reviewedById       String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  unit               Unit                    @relation(fields: [unitId], references: [id])
+  reviewedBy         User?                   @relation("CareerReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([unitId, area, status, createdAt])
 }

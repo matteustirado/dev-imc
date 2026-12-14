@@ -4,6 +4,7 @@ import { User, LogOut, Clock, Activity, Hash } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useProfile } from '../configuracoes/useProfile';
+import { ROLE_LABELS, resolveEffectiveRole } from '../../utils/rbac';
 
 export function UserShiftMenu() {
   const { user, logout } = useAuth();
@@ -13,6 +14,8 @@ export function UserShiftMenu() {
   const dropdownRef = useRef(null);
   const [elapsedTime, setElapsedTime] = useState('--:--:--');
 
+  const effectiveRole = resolveEffectiveRole(user);
+  const isMarketingOnly = effectiveRole === 'MARKETING';
   const avatarSrc = profileData?.profile?.avatarBase64 ?? user?.avatarBase64 ?? null;
 
   useEffect(() => {
@@ -25,6 +28,7 @@ export function UserShiftMenu() {
       const response = await api.get('/shifts/current');
       return response.data.shift;
     },
+    enabled: Boolean(user) && !isMarketingOnly,
     refetchInterval: 30000
   });
 
@@ -77,14 +81,10 @@ export function UserShiftMenu() {
     await logout();
   };
 
-  const roleLabels = {
-    DEVELOPER: 'Desenvolvedor',
-    ADMIN: 'Administrador',
-    SUPERVISOR: 'Supervisor',
-    BARMAN: 'Barman',
-    ATTENDANT: 'Atendimento',
-    RECEPTION: 'Recepção'
-  };
+  const roleLabel =
+    user?.role === 'CONSUMPTION' && user?.position
+      ? `${ROLE_LABELS.CONSUMPTION} · ${user.position}`
+      : ROLE_LABELS[user?.role] || user?.role;
 
   const showAvatar = Boolean(avatarSrc) && !avatarFailed;
 
@@ -111,16 +111,20 @@ export function UserShiftMenu() {
           {user.name.split(' ')[0]}
         </span>
 
-        <div className="w-px h-4 bg-white/20 hidden md:block"></div>
+        {!isMarketingOnly && (
+          <>
+            <div className="w-px h-4 bg-white/20 hidden md:block"></div>
 
-        <div className="hidden md:flex items-center gap-2">
-          <span className="bg-white/10 border border-white/20 px-2 py-0.5 rounded-full text-[10px] md:text-[11px] font-bold tabular uppercase tracking-widest text-emerald-400">
-            #{shiftIdShort}
-          </span>
-          <span className="text-[12px] font-bold tabular tracking-widest opacity-80 w-14.5">
-            {elapsedTime}
-          </span>
-        </div>
+            <div className="hidden md:flex items-center gap-2">
+              <span className="bg-white/10 border border-white/20 px-2 py-0.5 rounded-full text-[10px] md:text-[11px] font-bold tabular uppercase tracking-widest text-emerald-400">
+                #{shiftIdShort}
+              </span>
+              <span className="text-[12px] font-bold tabular tracking-widest opacity-80 w-14.5">
+                {elapsedTime}
+              </span>
+            </div>
+          </>
+        )}
 
         <div className="w-px h-4 bg-white/20"></div>
 
@@ -153,13 +157,15 @@ export function UserShiftMenu() {
               </div>
               <div>
                 <h3 className="font-bold text-[15px] leading-tight tracking-tight text-white">{user.name}</h3>
-                <p className="text-[12px] font-semibold opacity-60 mt-0.5">{roleLabels[user.role] || user.role}</p>
-                <div className="flex items-center gap-1.5 mt-1.5">
-                  <div className={`w-2 h-2 rounded-full ${shift ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]' : 'bg-red-500'}`}></div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
-                    {shift ? 'Turno Aberto' : 'Turno Fechado'}
-                  </span>
-                </div>
+                <p className="text-[12px] font-semibold opacity-60 mt-0.5">{roleLabel}</p>
+                {!isMarketingOnly && (
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    <div className={`w-2 h-2 rounded-full ${shift ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]' : 'bg-red-500'}`}></div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
+                      {shift ? 'Turno Aberto' : 'Turno Fechado'}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -173,40 +179,42 @@ export function UserShiftMenu() {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 divide-x divide-white/10 bg-black/20">
-            <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
-              <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
-                <Hash size={14} />
-                <span className="text-[11px] font-bold uppercase tracking-wider">Turno Ativo</span>
+          {!isMarketingOnly && (
+            <div className="grid grid-cols-3 divide-x divide-white/10 bg-black/20">
+              <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
+                <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
+                  <Hash size={14} />
+                  <span className="text-[11px] font-bold uppercase tracking-wider">Turno Ativo</span>
+                </div>
+                <div className="text-[16px] font-bold tracking-tight">#{shiftIdShort}</div>
+                <div className="text-[11px] opacity-60 font-medium">
+                  {shift?.openedAt ? `às ${new Date(shift.openedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '--:--'}
+                </div>
               </div>
-              <div className="text-[16px] font-bold tracking-tight">#{shiftIdShort}</div>
-              <div className="text-[11px] opacity-60 font-medium">
-                {shift?.openedAt ? `às ${new Date(shift.openedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '--:--'}
-              </div>
-            </div>
 
-            <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
-              <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
-                <Clock size={14} />
-                <span className="text-[11px] font-bold uppercase tracking-wider">Período</span>
+              <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
+                <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
+                  <Clock size={14} />
+                  <span className="text-[11px] font-bold uppercase tracking-wider">Período</span>
+                </div>
+                <span className="text-[18px] font-bold tabular tracking-widest text-emerald-400">
+                  {elapsedTime}
+                </span>
+                <div className="text-[11px] opacity-0 font-medium">--</div>
               </div>
-              <span className="text-[18px] font-bold tabular tracking-widest text-emerald-400">
-                {elapsedTime}
-              </span>
-              <div className="text-[11px] opacity-0 font-medium">--</div>
-            </div>
 
-            <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
-              <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
-                <Activity size={14} />
-                <span className="text-[11px] font-bold uppercase tracking-wider">Check-ins</span>
+              <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
+                <div className="flex items-center gap-1.5 text-white/60 mb-0.5">
+                  <Activity size={14} />
+                  <span className="text-[11px] font-bold uppercase tracking-wider">Check-ins</span>
+                </div>
+                <span className="text-[18px] font-bold tracking-tight">
+                  {checkinsCount}
+                </span>
+                <div className="text-[11px] opacity-60 font-medium">hoje</div>
               </div>
-              <span className="text-[18px] font-bold tracking-tight">
-                {checkinsCount}
-              </span>
-              <div className="text-[11px] opacity-60 font-medium">hoje</div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

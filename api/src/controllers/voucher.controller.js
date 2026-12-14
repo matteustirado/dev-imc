@@ -9,6 +9,7 @@ import {
   getActiveAutomaticPromotions
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
 function formatVoucherForFrontend(voucher) {
   const rules = voucher.rules || {};
@@ -32,6 +33,9 @@ function formatVoucherForFrontend(voucher) {
     usageLimit: voucher.usageLimit !== null && voucher.usageLimit !== undefined ? String(voucher.usageLimit) : '',
     usageCount: voucher._count?.couponRedemptionRecords ?? 0,
     childCount: voucher._count?.childCoupons ?? 0,
+    publishOnSite: Boolean(voucher.publishOnSite),
+    siteDailyLimit: voucher.siteDailyLimit !== null && voucher.siteDailyLimit !== undefined ? String(voucher.siteDailyLimit) : '',
+    siteMeta: voucher.siteMeta || null,
     benefitType: voucher.benefitType || 'vip',
     benefitValue: voucher.value !== null && voucher.value !== undefined ? String(parseFloat(voucher.value)) : '',
     freeItems: (voucher.couponBenefitItemRecords || []).map((bi) => ({
@@ -170,6 +174,11 @@ export const saveVoucher = async (req, res) => {
         ? parseInt(data.usageLimit, 10) || null
         : null);
 
+    const siteDailyLimit =
+      data.siteDailyLimit !== '' && data.siteDailyLimit !== null && data.siteDailyLimit !== undefined
+        ? parseInt(data.siteDailyLimit, 10) || null
+        : undefined;
+
     const parsedValue = data.benefitValue !== '' && data.benefitValue !== null && data.benefitValue !== undefined
       ? parseFloat(String(data.benefitValue).replace(',', '.')) || 0
       : 0;
@@ -202,6 +211,9 @@ export const saveVoucher = async (req, res) => {
       endsAtMinute: parseTimeToMinutes(data.timeEnd),
       validUntil,
       rules: sanitizedRules,
+      ...(data.publishOnSite !== undefined ? { publishOnSite: Boolean(data.publishOnSite) } : {}),
+      ...(siteDailyLimit !== undefined ? { siteDailyLimit } : {}),
+      ...(data.siteMeta !== undefined ? { siteMeta: data.siteMeta } : {}),
       isActive: data.status ? data.status === 'active' : true
     };
 
@@ -262,6 +274,8 @@ export const saveVoucher = async (req, res) => {
       }
     });
 
+    invalidatePublicSiteCache();
+
     const io = req.app.get('io');
     if (io) io.emit('vouchers_updated', { unitId });
 
@@ -276,7 +290,7 @@ export const saveVoucher = async (req, res) => {
         body: `${actor.name} cadastrou a campanha "${cleanName}"${codeSnippet}. Já está ativa para uso na operação.`,
         metadata: { voucherId: saved.id, code: finalCode, triggerMode },
         createdById: actor.id,
-        targetRoles: ['RECEPTION', 'ATTENDANT', 'BARMAN', 'SUPERVISOR', 'ADMIN'],
+        targetRoles: ['RECEPTION', 'CONSUMPTION', 'ATTENDANT', 'BARMAN', 'SUPERVISOR', 'ADMIN'],
         excludeUserId: actor.id
       });
     }
@@ -310,6 +324,8 @@ export const toggleVoucherStatus = async (req, res) => {
       data: { isActive: !existing.isActive }
     });
 
+    invalidatePublicSiteCache();
+
     const io = req.app.get('io');
     if (io) io.emit('vouchers_updated', { unitId });
 
@@ -323,7 +339,7 @@ export const toggleVoucherStatus = async (req, res) => {
         body: `${actor.name} reativou o voucher ${updated.code ? `"${updated.code}"` : `"${updated.name}"`}.`,
         metadata: { voucherId: updated.id, code: updated.code },
         createdById: actor.id,
-        targetRoles: ['RECEPTION', 'ATTENDANT', 'BARMAN', 'SUPERVISOR', 'ADMIN'],
+        targetRoles: ['RECEPTION', 'CONSUMPTION', 'ATTENDANT', 'BARMAN', 'SUPERVISOR', 'ADMIN'],
         excludeUserId: actor.id
       });
     }
@@ -346,7 +362,8 @@ export const deleteVoucher = async (req, res) => {
         _count: {
           select: {
             couponRedemptionRecords: true,
-            checkIns: true
+            checkIns: true,
+            campaignClaims: true
           }
         }
       }
@@ -356,11 +373,17 @@ export const deleteVoucher = async (req, res) => {
       return res.status(404).json({ error: 'Voucher não encontrado.' });
     }
 
-    if (existing._count.couponRedemptionRecords > 0 || existing._count.checkIns > 0) {
+    if (
+      existing._count.couponRedemptionRecords > 0 ||
+      existing._count.checkIns > 0 ||
+      existing._count.campaignClaims > 0
+    ) {
       await prisma.coupon.update({
         where: { id },
-        data: { isActive: false }
+        data: { isActive: false, publishOnSite: false }
       });
+
+      invalidatePublicSiteCache();
 
       const io = req.app.get('io');
       if (io) io.emit('vouchers_updated', { unitId });
@@ -373,6 +396,8 @@ export const deleteVoucher = async (req, res) => {
     }
 
     await prisma.coupon.delete({ where: { id } });
+
+    invalidatePublicSiteCache();
 
     const io = req.app.get('io');
     if (io) io.emit('vouchers_updated', { unitId });
@@ -406,6 +431,11 @@ export const validateVoucherCode = async (req, res) => {
             product: { select: { id: true, name: true, price: true } }
           }
         },
+        issuedClientClaim: {
+          include: {
+            client: { select: { id: true, fullName: true, username: true, isBlocked: true } }
+          }
+        },
         _count: {
           select: { couponRedemptionRecords: true }
         }
@@ -415,6 +445,15 @@ export const validateVoucherCode = async (req, res) => {
     const eligibility = await checkVoucherEligibility(voucher, new Date());
     if (!eligibility.valid) {
       return res.status(400).json({ valid: false, error: eligibility.reason });
+    }
+
+    if (voucher.issuedClientClaim) {
+      if (voucher.issuedClientClaim.status !== 'ACTIVE') {
+        return res.status(400).json({ valid: false, error: 'Este cupom nominal já foi utilizado ou cancelado.' });
+      }
+      if (voucher.issuedClientClaim.client?.isBlocked) {
+        return res.status(403).json({ valid: false, error: 'A conta de cliente vinculada a este cupom está bloqueada.' });
+      }
     }
 
     const effect = calculateVoucherEffect(voucher, {
@@ -435,6 +474,8 @@ export const validateVoucherCode = async (req, res) => {
         value: parseFloat(voucher.value),
         reservedForName: voucher.reservedForName,
         parentCouponId: voucher.parentCouponId,
+        clientAccountId: voucher.issuedClientClaim?.clientId || null,
+        clientUsername: voucher.issuedClientClaim?.client?.username || null,
         rules: voucher.rules || {}
       },
       effect

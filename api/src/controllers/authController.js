@@ -2,6 +2,12 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { getAuthCookieOptions, getPasswordVersion } from '../middlewares/authMiddleware.js';
+import {
+  isStaffPortalRole,
+  resolveAccessLevel,
+  resolveConsumptionProfile,
+  resolveEffectiveRole
+} from '../utils/rbac.js';
 
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('vortice_timing_guard_placeholder', 10);
 const GENERIC_AUTH_ERROR = 'Usuário ou senha inválidos.';
@@ -37,6 +43,7 @@ export const login = async (req, res) => {
         staffProfile: {
           select: {
             nickname: true,
+            position: true,
             avatarBase64: true
           }
         }
@@ -46,7 +53,7 @@ export const login = async (req, res) => {
     const hashToCompare = user?.password || DUMMY_PASSWORD_HASH;
     const isPasswordValid = await bcrypt.compare(rawPassword, hashToCompare);
 
-    if (!user || !user.isActive || user.role === 'NONE' || !isPasswordValid) {
+    if (!user || !user.isActive || !isStaffPortalRole(user.role) || !isPasswordValid) {
       if (user) {
         prisma.auditEvent
           .create({
@@ -59,7 +66,7 @@ export const login = async (req, res) => {
               details: {
                 reason: !user.isActive
                   ? 'INACTIVE'
-                  : user.role === 'NONE'
+                  : !isStaffPortalRole(user.role)
                     ? 'NO_SYSTEM_ACCESS'
                     : 'INVALID_PASSWORD',
                 ...getClientMeta(req)
@@ -72,11 +79,16 @@ export const login = async (req, res) => {
       return res.status(401).json({ error: GENERIC_AUTH_ERROR });
     }
 
+    const position = user.staffProfile?.position || null;
+    const consumptionProfile = resolveConsumptionProfile(user.role, position);
+    const effectiveRole = resolveEffectiveRole(user.role, position);
+
     const token = jwt.sign(
       {
         id: user.id,
         unitId: user.unitId,
         role: user.role,
+        scope: 'STAFF',
         pwv: getPasswordVersion(user.password),
         iatMs: Date.now()
       },
@@ -110,6 +122,11 @@ export const login = async (req, res) => {
         nickname: user.staffProfile?.nickname || null,
         username: user.username,
         role: user.role,
+        effectiveRole,
+        accessLevel: resolveAccessLevel(user.role),
+        position,
+        consumptionStation: consumptionProfile.station,
+        isBarChief: consumptionProfile.isBarChief,
         unitId: user.unitId,
         avatarBase64: user.staffProfile?.avatarBase64 || null
       }
@@ -126,14 +143,23 @@ export const me = async (req, res) => {
       where: { userId: req.user.id },
       select: {
         nickname: true,
+        position: true,
         avatarBase64: true
       }
     });
+
+    const position = staffProfile?.position || req.user.position || null;
+    const consumptionProfile = resolveConsumptionProfile(req.user.role, position);
 
     return res.json({
       user: {
         ...req.user,
         nickname: staffProfile?.nickname || null,
+        position,
+        effectiveRole: resolveEffectiveRole(req.user.role, position),
+        accessLevel: resolveAccessLevel(req.user.role),
+        consumptionStation: consumptionProfile.station,
+        isBarChief: consumptionProfile.isBarChief,
         avatarBase64: staffProfile?.avatarBase64 || null
       }
     });
