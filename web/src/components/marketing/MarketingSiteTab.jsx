@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Check
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -70,11 +71,18 @@ function mergeSocialCatalog(existingLinks = []) {
   });
 }
 
-export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
-  const [subTab, setSubTab] = useState('hero');
+export function MarketingSiteTab({ config, livePreview, saveConfigMutation, initialSubTab = 'hero' }) {
+  const [subTab, setSubTab] = useState(initialSubTab);
   const [draft, setDraft] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
   const [saveError, setSaveError] = useState('');
+
+  const tabsDrag = useDragToScroll('x');
+  const contentDrag = useDragToScroll('y');
+
+  useEffect(() => {
+    setSubTab(initialSubTab || 'hero');
+  }, [initialSubTab]);
 
   useEffect(() => {
     if (!config) return;
@@ -196,10 +204,13 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
   const holidayDates = livePreview?.pricing?.holidays || [];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-4">
+    <div className="flex-1 flex flex-col min-h-0 gap-5">
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-2xl p-2.5 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+        <div
+          {...tabsDrag.dragProps}
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
+        >
           {SUB_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = subTab === tab.id;
@@ -208,13 +219,13 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`h-9 px-3.5 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 transition-all cursor-pointer ${
+                className={`h-10 px-4 rounded-xl text-xs font-bold flex items-center gap-2 shrink-0 border transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-(--color-ink) text-(--color-solid) shadow-sm'
-                    : 'text-ink-muted hover:text-ink hover:bg-solid-card'
+                    ? 'bg-accent text-white border-accent shadow-sm'
+                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
                 }`}
               >
-                <Icon size={14} />
+                <Icon size={14} strokeWidth={isActive ? 2.5 : 2} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -225,7 +236,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
           type="button"
           disabled={saveConfigMutation.isPending}
           onClick={handleSave}
-          className="btn-primary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+          className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 shadow-sm"
         >
           {saveConfigMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
           <span>Publicar Alterações</span>
@@ -233,28 +244,31 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
       </div>
 
       {saveError && (
-        <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
           {saveError}
         </div>
       )}
 
       {savedNotice && (
-        <div className="px-4 py-2.5 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
           <Check size={14} />
           <span>{savedNotice}</span>
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-6 flex flex-col gap-5">
+      <div
+        {...contentDrag.dragProps}
+        className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
+      >
 
         {subTab === 'hero' && (
           <>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
                     <h3 className="text-sm font-bold text-ink">Lotação ao Vivo no Site</h3>
-                    <p className="text-xs text-ink-muted mt-0.5">
+                    <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                       Controla a exibição do contador público (oculto automaticamente abaixo de 10 clientes).
                     </p>
                   </div>
@@ -263,7 +277,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                     onClick={() => setDraft((prev) => ({ ...prev, occupancyVisible: !prev.occupancyVisible }))}
                     className={`h-10 px-4 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors shrink-0 ${
                       draft.occupancyVisible
-                        ? 'bg-success-soft border-success/30 text-success'
+                        ? 'bg-success-soft border-success/40 text-success'
                         : 'bg-solid-panel border-solid-border-strong text-ink-muted'
                     }`}
                   >
@@ -271,7 +285,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                     <span>{draft.occupancyVisible ? 'Visível' : 'Oculto'}</span>
                   </button>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-solid-panel border border-solid-border flex items-center justify-between text-xs">
+                <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex items-center justify-between text-xs">
                   <span className="font-semibold text-ink-muted">Presentes agora no Vórtice</span>
                   <span className="text-base font-black text-accent tabular-nums">
                     {livePreview?.occupancyCount ?? 0} clientes
@@ -279,19 +293,19 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                 </div>
               </div>
 
-              <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-3">
+              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
                 <div>
                   <h3 className="text-sm font-bold text-ink">Tabela de Preços & Feriados (Automática)</h3>
-                  <p className="text-xs text-ink-muted mt-0.5">
+                  <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                     Sincronizada diretamente da seção Sistemas do Vórtice.
                   </p>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-3">
                   {pricingGroups.map((group) => {
                     const daySlot = group.slots?.find((s) => s.id === 'day');
                     const nightSlot = group.slots?.find((s) => s.id === 'night');
                     return (
-                      <div key={group.id} className="p-2.5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-1 text-[11px]">
+                      <div key={group.id} className="p-3 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-1.5 text-[11px]">
                         <strong className="text-ink truncate">{PRICING_GROUP_LABELS[group.id] || group.id}</strong>
                         <span className="text-ink-muted tabular-nums">Dia: <b className="text-ink">{formatCurrency(daySlot?.price ?? 0)}</b></span>
                         <span className="text-ink-muted tabular-nums">Noite: <b className="text-ink">{formatCurrency(nightSlot?.price ?? 0)}</b></span>
@@ -299,25 +313,25 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                     );
                   })}
                 </div>
-                <span className="text-[11px] font-semibold text-ink-muted">
+                <span className="text-xs font-semibold text-ink-muted">
                   Feriados ativos no calendário: <strong className="text-ink tabular-nums">{holidayDates.length}</strong>
                   {holidayDates.length > 0 ? ` (${holidayDates.slice(0, 4).join(', ')}${holidayDates.length > 4 ? '...' : ''})` : ''}
                 </span>
               </div>
             </div>
 
-            <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-              <div className="flex items-center justify-between gap-3 border-b border-solid-border pb-3">
+            <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+              <div className="flex items-center justify-between gap-4 border-b border-solid-border pb-4">
                 <div>
                   <h3 className="text-sm font-bold text-ink">Frases Rotativas do Hero (Início)</h3>
-                  <p className="text-xs text-ink-muted mt-0.5">
+                  <p className="text-xs text-ink-muted mt-1">
                     Escreva em Português e confira a tradução automática em EN e ES.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={addHeroSlide}
-                  className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="btn-secondary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Plus size={14} /> Adicionar Frase
                 </button>
@@ -325,7 +339,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
 
               <div className="flex flex-col gap-4">
                 {draft.heroSlides.map((slide, idx) => (
-                  <div key={slide.id} className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-2">
+                  <div key={slide.id} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-accent">
                         Slide #{idx + 1}
@@ -334,9 +348,9 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                         <button
                           type="button"
                           onClick={() => removeHeroSlide(idx)}
-                          className="text-xs font-bold text-danger hover:underline flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-bold text-danger hover:underline flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Trash2 size={12} /> Remover
+                          <Trash2 size={13} /> Remover
                         </button>
                       )}
                     </div>
@@ -353,10 +367,10 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
         )}
 
         {subTab === 'media' && (
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-5">
-            <div className="border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
+            <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Pôster Global & Backdrops dos 7 Capítulos</h3>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <p className="text-xs text-ink-muted mt-1">
                 Todas as imagens enviadas são convertidas automaticamente para WebP otimizado no Cloudflare R2.
               </p>
             </div>
@@ -370,7 +384,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
               hint="Usado quando o vídeo principal não carrega ou em telas reduzidas."
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-solid-border">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-4 border-t border-solid-border">
               {CHAPTER_LABELS.map((chapter) => (
                 <SiteImageField
                   key={chapter.key}
@@ -395,18 +409,18 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
         )}
 
         {subTab === 'social' && (
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-            <div className="border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+            <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Redes Sociais & Canais (10 Plataformas)</h3>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <p className="text-xs text-ink-muted mt-1">
                 O site exibe apenas as plataformas ativadas com URL https:// válida preenchida.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               {draft.socialLinks.map((soc, idx) => (
-                <div key={soc.platform} className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-2">
+                <div key={soc.platform} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">
+                  <div className="flex items-center justify-between gap-3">
                     <strong className="text-xs font-black uppercase tracking-wider text-ink">
                       {soc.platform.replace('_', ' ')}
                     </strong>
@@ -420,30 +434,33 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
                           )
                         }))
                       }
-                      className={`h-7 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-colors ${
+                      className={`h-8 px-3.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
                         soc.enabled
-                          ? 'bg-success-soft border-success/30 text-success'
-                          : 'bg-solid-card border-solid-border text-ink-muted'
+                          ? 'bg-success-soft border-success/40 text-success'
+                          : 'bg-solid-card border-solid-border-strong text-ink-muted'
                       }`}
                     >
                       {soc.enabled ? 'Ativo' : 'Oculto'}
                     </button>
                   </div>
 
-                  <input
-                    type="url"
-                    value={soc.url}
-                    onChange={(e) =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        socialLinks: prev.socialLinks.map((item, i) =>
-                          i === idx ? { ...item, url: e.target.value } : item
-                        )
-                      }))
-                    }
-                    placeholder="https://..."
-                    className="pos-input h-9! text-xs! font-semibold"
-                  />
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-xs font-semibold text-ink-muted">URL de Destino</label>
+                    <input
+                      type="url"
+                      value={soc.url}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          socialLinks: prev.socialLinks.map((item, i) =>
+                            i === idx ? { ...item, url: e.target.value } : item
+                          )
+                        }))
+                      }
+                      placeholder="https://..."
+                      className="pos-input h-10! px-3.5! text-xs! font-semibold"
+                    />
+                  </div>
 
                   <LocalizedInput
                     label="Rótulo exibido"
@@ -464,15 +481,15 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
         )}
 
         {subTab === 'location' && (
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-            <div className="border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
+            <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Como Chegar & Informações de Localização</h3>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <p className="text-xs text-ink-muted mt-1">
                 Textos exibidos no capítulo de localização e links diretos de GPS.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <LocalizedInput
                 label="Sobretítulo (Eyebrow)"
                 value={draft.location.eyebrow}
@@ -508,30 +525,30 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
             <LocalizedInput
               label="Nota do Bairro / Referência"
               multiline
-              rows={2}
+              rows={3}
               value={draft.location.neighborhoodNote}
               onChange={(val) => setDraft((prev) => ({ ...prev, location: { ...prev.location, neighborhoodNote: val } }))}
             />
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-solid-border">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Link Google Maps</label>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-4 border-t border-solid-border">
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Link Google Maps</label>
                 <input
                   type="url"
                   value={draft.location.mapsUrl || ''}
                   onChange={(e) => setDraft((prev) => ({ ...prev, location: { ...prev.location, mapsUrl: e.target.value } }))}
                   placeholder="https://maps.google.com/..."
-                  className="pos-input h-10! text-xs! font-semibold"
+                  className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-semibold"
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Link Waze</label>
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Link Waze</label>
                 <input
                   type="url"
                   value={draft.location.wazeUrl || ''}
                   onChange={(e) => setDraft((prev) => ({ ...prev, location: { ...prev.location, wazeUrl: e.target.value } }))}
                   placeholder="https://waze.com/ul?..."
-                  className="pos-input h-10! text-xs! font-semibold"
+                  className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-semibold"
                 />
               </div>
             </div>
@@ -539,10 +556,10 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
         )}
 
         {subTab === 'legal' && (
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-5">
-            <div className="border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
+            <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Política de Privacidade e Cookies (Modal +18)</h3>
-              <p className="text-xs text-ink-muted mt-0.5">
+              <p className="text-xs text-ink-muted mt-1">
                 Texto legal exibido na barreira +18 e nas configurações de privacidade do site.
               </p>
             </div>
@@ -561,30 +578,32 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation }) {
               onChange={(val) => updateLegalField('intro', val)}
             />
 
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between">
+            <div className="flex flex-col gap-4 pt-2 border-t border-solid-border">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                   Seções ({draft.legal.privacyPolicy.sections?.length || 0})
                 </span>
                 <button
                   type="button"
                   onClick={addLegalSection}
-                  className="btn-secondary h-8! px-3! rounded-xl! text-xs! font-bold flex items-center gap-1 cursor-pointer"
+                  className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus size={13} /> Nova Seção
                 </button>
               </div>
 
               {(draft.legal.privacyPolicy.sections || []).map((sec, idx) => (
-                <div key={sec.id || idx} className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
+                <div key={sec.id || idx} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-accent uppercase">Seção #{idx + 1}</span>
+                    <span className="text-[11px] font-bold text-accent uppercase tracking-wider">
+                      Seção #{idx + 1}
+                    </span>
                     <button
                       type="button"
                       onClick={() => removeLegalSection(idx)}
-                      className="text-xs font-bold text-danger hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-bold text-danger hover:underline flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Trash2 size={12} /> Remover
+                      <Trash2 size={13} /> Remover
                     </button>
                   </div>
                   <LocalizedInput

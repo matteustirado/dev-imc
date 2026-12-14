@@ -11,6 +11,7 @@ import {
   Search,
   Calendar
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { LocalizedInput } from './LocalizedInput';
 
 const WEEKDAY_BUTTONS = [
@@ -32,6 +33,9 @@ export function MarketingCouponsTab({ couponsData }) {
   const [newSpecificDate, setNewSpecificDate] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  const listDrag = useDragToScroll('y');
+  const detailDrag = useDragToScroll('y');
 
   const filteredCoupons = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -57,7 +61,10 @@ export function MarketingCouponsTab({ couponsData }) {
     }
     setDraft({
       publishOnSite: Boolean(activeCoupon.publishOnSite),
-      siteDailyLimit: activeCoupon.siteDailyLimit === null || activeCoupon.siteDailyLimit === undefined ? '' : String(activeCoupon.siteDailyLimit),
+      siteDailyLimit:
+        activeCoupon.siteDailyLimit === null || activeCoupon.siteDailyLimit === undefined
+          ? ''
+          : String(activeCoupon.siteDailyLimit),
       siteMeta: JSON.parse(JSON.stringify(activeCoupon.siteMeta || {}))
     });
   }, [activeCoupon]);
@@ -133,41 +140,41 @@ export function MarketingCouponsTab({ couponsData }) {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-2xl p-2.5 shrink-0">
-        <div className="text-xs font-semibold text-ink-muted px-2">
+    <div className="flex-1 flex flex-col min-h-0 gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3.5 shrink-0 shadow-sm">
+        <div className="text-xs font-semibold text-ink-muted px-1 leading-relaxed">
           Puxado automaticamente dos <strong className="text-ink">Vouchers do Vórtice</strong>. Ative aqui quais campanhas ficam disponíveis para resgate nominal no site.
         </div>
 
-        <div className="relative w-full sm:w-64 shrink-0">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
+        <div className="relative w-full sm:w-68 shrink-0">
+          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filtrar voucher..."
-            className="pos-input w-full h-9! rounded-xl! pl-8! pr-7! text-xs font-semibold bg-(--color-solid-card)!"
+            className="pos-input w-full h-10! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)!"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
             >
-              <X size={12} />
+              <X size={13} />
             </button>
           )}
         </div>
       </div>
 
       {error && (
-        <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
           <Check size={14} />
           <span>{feedback}</span>
         </div>
@@ -189,31 +196,34 @@ export function MarketingCouponsTab({ couponsData }) {
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5 overflow-hidden">
-          <div className="flex flex-col gap-2 overflow-y-auto no-scrollbar pr-1 pb-6 min-h-0">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 overflow-hidden">
+          <div
+            {...listDrag.dragProps}
+            className="flex flex-col gap-3 overflow-y-auto no-scrollbar pr-1 pb-12 min-h-0 cursor-grab active:cursor-grabbing"
+          >
             {filteredCoupons.map((coupon) => {
               const isSelected = activeCoupon?.id === coupon.id;
               return (
                 <div
                   key={coupon.id}
                   onClick={() => handleSelectCoupon(coupon)}
-                  className={`list-card p-3.5 flex flex-col gap-2 cursor-pointer transition-all border ${
+                  className={`list-card p-4 flex flex-col gap-2.5 cursor-pointer transition-all border ${
                     isSelected
-                      ? 'border-accent bg-accent/10 shadow-md'
+                      ? 'border-accent bg-accent/12 shadow-md'
                       : 'border-solid-border hover:border-solid-border-strong'
                   } ${!coupon.isActive ? 'opacity-60' : ''}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
                       <strong className="text-sm font-bold text-ink block truncate">
                         {coupon.name || coupon.code}
                       </strong>
-                      <span className="text-[11px] font-mono text-ink-muted">
+                      <span className="text-[11px] font-mono text-ink-muted mt-0.5 block">
                         {coupon.code || 'Automático'} · {coupon.benefitType}
                       </span>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase border shrink-0 flex items-center gap-1 ${
+                      className={`px-2.5 py-1 rounded-full text-[9.5px] font-bold uppercase border shrink-0 flex items-center gap-1 ${
                         coupon.publishOnSite && coupon.isActive
                           ? 'bg-success-soft text-success border-success/30'
                           : 'bg-solid-panel text-ink-muted border-solid-border'
@@ -224,7 +234,7 @@ export function MarketingCouponsTab({ couponsData }) {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted tabular-nums pt-1 border-t border-solid-border">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted tabular-nums pt-2 border-t border-solid-border">
                     <span>Emitidos: <b className="text-ink">{coupon.stats?.totalClaims || 0}</b></span>
                     <span>Usados: <b className="text-success">{coupon.stats?.usedClaims || 0}</b></span>
                     <span>{coupon.isActive ? 'Ativo' : 'Pausado'}</span>
@@ -235,22 +245,25 @@ export function MarketingCouponsTab({ couponsData }) {
           </div>
 
           {activeCoupon && draft && (
-            <div className="surface-solid rounded-3xl border border-solid-border-strong p-5 flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar shadow-lg">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-solid-border pb-4">
+            <div
+              {...detailDrag.dragProps}
+              className="surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-12 shadow-lg cursor-grab active:cursor-grabbing"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-solid-border pb-4">
                 <div className="min-w-0">
-                  <span className="text-[10.5px] font-mono font-bold uppercase text-accent">
+                  <span className="text-[11px] font-mono font-bold uppercase text-accent">
                     {activeCoupon.code || 'AUTO'} · {activeCoupon.appliesTo}
                   </span>
-                  <h3 className="text-lg font-black text-ink truncate">{activeCoupon.name}</h3>
+                  <h3 className="text-lg font-black text-ink truncate mt-0.5">{activeCoupon.name}</h3>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setDraft((prev) => ({ ...prev, publishOnSite: !prev.publishOnSite }))}
-                    className={`h-9 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    className={`h-10 px-4 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors ${
                       draft.publishOnSite
-                        ? 'bg-success-soft border-success/30 text-success'
+                        ? 'bg-success-soft border-success/40 text-success'
                         : 'bg-solid-panel border-solid-border-strong text-ink-muted'
                     }`}
                   >
@@ -262,7 +275,7 @@ export function MarketingCouponsTab({ couponsData }) {
                     type="button"
                     disabled={updateCouponMutation.isPending}
                     onClick={handleSave}
-                    className="btn-primary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shadow-sm"
                   >
                     {updateCouponMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                     <span>Salvar</span>
@@ -270,9 +283,9 @@ export function MarketingCouponsTab({ couponsData }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold text-ink-muted">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-bold text-ink">
                     Cota Diária de Emissões no Site (Opcional)
                   </label>
                   <input
@@ -281,12 +294,12 @@ export function MarketingCouponsTab({ couponsData }) {
                     value={draft.siteDailyLimit}
                     onChange={(e) => setDraft((prev) => ({ ...prev, siteDailyLimit: e.target.value }))}
                     placeholder="Sem limite diário"
-                    className="pos-input h-10! text-xs! font-bold tabular-nums"
+                    className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-bold tabular-nums"
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold text-ink-muted">Dias da Semana Liberados</label>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-bold text-ink">Dias da Semana Liberados</label>
                   <div className="flex flex-wrap gap-1.5">
                     {WEEKDAY_BUTTONS.map((w) => {
                       const active = (draft.siteMeta.weekdays || []).includes(w.day);
@@ -295,9 +308,9 @@ export function MarketingCouponsTab({ couponsData }) {
                           key={w.day}
                           type="button"
                           onClick={() => toggleWeekday(w.day)}
-                          className={`h-10 px-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                          className={`h-11 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                             active
-                              ? 'bg-accent text-white border-accent'
+                              ? 'bg-accent text-white border-accent shadow-xs'
                               : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:text-ink'
                           }`}
                         >
@@ -309,33 +322,33 @@ export function MarketingCouponsTab({ couponsData }) {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2 p-3.5 rounded-2xl bg-solid-panel border border-solid-border">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-3 p-4 rounded-2xl bg-solid-panel border border-solid-border">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs font-bold text-ink-muted flex items-center gap-1.5">
-                    <Calendar size={13} className="text-accent" /> Datas Específicas (Opcional — se vazio usa os dias da semana)
+                    <Calendar size={14} className="text-accent" /> Datas Específicas (se vazio usa os dias da semana)
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     <input
                       type="date"
                       value={newSpecificDate}
                       onChange={(e) => setNewSpecificDate(e.target.value)}
-                      className="pos-input h-8! text-xs! font-semibold tabular-nums"
+                      className="pos-input h-9! px-3! rounded-xl! text-xs! font-semibold tabular-nums"
                     />
                     <button
                       type="button"
                       onClick={addSpecificDate}
-                      className="h-8 px-3 rounded-lg bg-accent text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      className="h-9 px-3.5 rounded-xl bg-accent text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Plus size={12} /> Adicionar
+                      <Plus size={13} /> Adicionar
                     </button>
                   </div>
                 </div>
                 {(draft.siteMeta.specificDates || []).length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-2 pt-1">
                     {draft.siteMeta.specificDates.map((d) => (
                       <span
                         key={d}
-                        className="px-2.5 py-1 rounded-lg bg-solid-card border border-solid-border text-xs font-bold tabular-nums flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-xl bg-solid-card border border-solid-border text-xs font-bold tabular-nums flex items-center gap-2"
                       >
                         {d.split('-').reverse().join('/')}
                         <button
@@ -343,7 +356,7 @@ export function MarketingCouponsTab({ couponsData }) {
                           onClick={() => removeSpecificDate(d)}
                           className="text-danger cursor-pointer"
                         >
-                          <X size={12} />
+                          <X size={13} />
                         </button>
                       </span>
                     ))}
@@ -351,7 +364,7 @@ export function MarketingCouponsTab({ couponsData }) {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 <LocalizedInput
                   label="Etiqueta (Badge)"
                   value={draft.siteMeta.badge}

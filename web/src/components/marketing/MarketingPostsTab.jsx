@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
   Edit2,
@@ -24,6 +24,7 @@ import {
   Search,
   X
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
 
@@ -123,10 +124,10 @@ function formatPostDate(iso) {
   return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-export function MarketingPostsTab({ postsData, coupons = [] }) {
+export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list' }) {
   const { posts, counts, isLoading, savePostMutation, deletePostMutation } = postsData;
 
-  const [mode, setMode] = useState('list');
+  const [mode, setMode] = useState(initialMode);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -134,6 +135,19 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [postToDelete, setPostToDelete] = useState(null);
+
+  const filterBarDrag = useDragToScroll('x');
+  const listDrag = useDragToScroll('y');
+  const editorDrag = useDragToScroll('y');
+
+  useEffect(() => {
+    if (initialMode === 'editor') {
+      setForm(createInitialPostForm());
+      setMode('editor');
+    } else {
+      setMode('list');
+    }
+  }, [initialMode]);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -264,13 +278,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
     const activeSiteCoupons = coupons.filter((c) => c.isActive);
 
     return (
-      <div className="flex-1 flex flex-col min-h-0 gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-2xl p-2.5 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="flex-1 flex flex-col min-h-0 gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+          <div className="flex items-center gap-3.5 min-w-0">
             <button
               type="button"
               onClick={() => setMode('list')}
-              className="btn-secondary w-9 h-9 p-0 rounded-xl flex items-center justify-center cursor-pointer shrink-0"
+              className="btn-secondary w-10 h-10 p-0 rounded-xl flex items-center justify-center cursor-pointer shrink-0"
             >
               <ArrowLeft size={16} />
             </button>
@@ -278,7 +292,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
               <strong className="text-sm font-bold text-ink block truncate">
                 {form.id ? 'Editar Publicação' : 'Nova Publicação'}
               </strong>
-              <span className="text-[11px] text-ink-muted block truncate">
+              <span className="text-xs text-ink-muted block truncate">
                 Kit editorial com 10 tipos de blocos e tradução automática PT → EN / ES
               </span>
             </div>
@@ -288,7 +302,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
             type="button"
             disabled={savePostMutation.isPending}
             onClick={handleSave}
-            className="btn-primary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0"
+            className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 shrink-0 shadow-sm"
           >
             {savePostMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             <span>Salvar Publicação</span>
@@ -296,14 +310,17 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
         </div>
 
         {error && (
-          <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+          <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
             {error}
           </div>
         )}
 
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-8 flex flex-col gap-5">
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-            <h3 className="text-sm font-bold text-ink border-b border-solid-border pb-3">
+        <div
+          {...editorDrag.dragProps}
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
+        >
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+            <h3 className="text-sm font-bold text-ink border-b border-solid-border pb-4">
               Informações Principais & Capa
             </h3>
 
@@ -315,13 +332,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
               placeholder="Ex: Festa Especial de Verão em Ipanema"
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Categoria</label>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Categoria</label>
                 <select
                   value={form.category}
                   onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
-                  className="pos-input h-10! text-xs! font-bold"
+                  className="pos-input h-11! px-3.5! rounded-xl! text-[13px]! font-bold"
                 >
                   {CATEGORY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -329,12 +346,12 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                 </select>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Status</label>
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Status</label>
                 <select
                   value={form.status}
                   onChange={(e) => setForm((prev) => ({ ...prev, status: e.target.value }))}
-                  className="pos-input h-10! text-xs! font-bold"
+                  className="pos-input h-11! px-3.5! rounded-xl! text-[13px]! font-bold"
                 >
                   {STATUS_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -342,24 +359,24 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                 </select>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Slug (URL opcional)</label>
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Slug (URL opcional)</label>
                 <input
                   type="text"
                   value={form.slug}
                   onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value.toLowerCase().replace(/\s+/g, '-') }))}
                   placeholder="gerado-automaticamente"
-                  className="pos-input h-10! text-xs! font-mono"
+                  className="pos-input h-11! px-3.5! rounded-xl! text-xs! font-mono"
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Data de Publicação</label>
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Data de Publicação</label>
                 <input
                   type="datetime-local"
                   value={form.publishedAt}
                   onChange={(e) => setForm((prev) => ({ ...prev, publishedAt: e.target.value }))}
-                  className="pos-input h-10! text-xs! font-semibold tabular-nums"
+                  className="pos-input h-11! px-3.5! rounded-xl! text-xs! font-semibold tabular-nums"
                 />
               </div>
             </div>
@@ -385,19 +402,19 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
             />
           </div>
 
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-            <div className="flex items-center gap-2 border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+            <div className="flex items-center gap-2.5 border-b border-solid-border pb-4">
               <Ticket size={16} className="text-accent" />
               <h3 className="text-sm font-bold text-ink">Campanha de Cupom Vinculada (Opcional)</h3>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Campanha de Convite</label>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-ink">Campanha de Convite</label>
                 <select
                   value={form.ctaCampaignId}
                   onChange={(e) => setForm((prev) => ({ ...prev, ctaCampaignId: e.target.value }))}
-                  className="pos-input h-10! text-xs! font-bold"
+                  className="pos-input h-11! px-3.5! rounded-xl! text-[13px]! font-bold"
                 >
                   <option value="">Sem banner de convite</option>
                   {activeSiteCoupons.map((c) => (
@@ -406,8 +423,8 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                     </option>
                   ))}
                 </select>
-                <span className="text-[11px] text-ink-muted">
-                  O banner aparece no rodapé do artigo apenas quando a campanha estiver ativa e publicada na aba Cupons do Site.
+                <span className="text-xs text-ink-muted leading-relaxed">
+                  O banner aparece no rodapé do artigo apenas quando a campanha estiver ativa e publicada na seção Cupons do Site.
                 </span>
               </div>
 
@@ -421,12 +438,12 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
             </div>
           </div>
 
-          <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4">
-            <div className="flex flex-col gap-2 border-b border-solid-border pb-3">
+          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">
                 Blocos Editoriais ({form.blocks.length})
               </h3>
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
                 {BLOCK_TYPES.map((bt) => {
                   const Icon = bt.icon;
                   return (
@@ -434,9 +451,9 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       key={bt.type}
                       type="button"
                       onClick={() => addBlock(bt.type)}
-                      className="h-8 px-2.5 rounded-xl bg-solid-panel border border-solid-border-strong hover:border-accent text-[11px] font-bold text-ink flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className="h-9 px-3 rounded-xl bg-solid-panel border border-solid-border-strong hover:border-accent hover:bg-accent/10 text-xs font-bold text-ink flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
-                      <Icon size={12} className="text-accent" />
+                      <Icon size={13} className="text-accent" />
                       <span>+ {bt.label}</span>
                     </button>
                   );
@@ -445,51 +462,51 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
             </div>
 
             {form.blocks.length === 0 ? (
-              <div className="py-8 text-center text-xs font-semibold text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
+              <div className="py-10 text-center text-xs font-semibold text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
                 Adicione blocos acima para compor o conteúdo da publicação.
               </div>
             ) : (
-              <div className="flex flex-col gap-3.5">
+              <div className="flex flex-col gap-5">
                 {form.blocks.map((block, idx) => {
                   const meta = BLOCK_TYPES.find((b) => b.type === block.type);
                   return (
-                    <div key={idx} className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-accent">
+                    <div key={idx} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-black uppercase tracking-wider text-accent">
                           #{idx + 1} · {meta?.label || block.type}
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() => moveBlock(idx, -1)}
-                            className="w-7 h-7 rounded-lg bg-solid-card border border-solid-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer disabled:opacity-30"
+                            className="w-8 h-8 rounded-xl bg-solid-card border border-solid-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer disabled:opacity-30"
                             title="Mover para cima"
                           >
-                            <ChevronUp size={14} />
+                            <ChevronUp size={15} />
                           </button>
                           <button
                             type="button"
                             disabled={idx === form.blocks.length - 1}
                             onClick={() => moveBlock(idx, 1)}
-                            className="w-7 h-7 rounded-lg bg-solid-card border border-solid-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer disabled:opacity-30"
+                            className="w-8 h-8 rounded-xl bg-solid-card border border-solid-border text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer disabled:opacity-30"
                             title="Mover para baixo"
                           >
-                            <ChevronDown size={14} />
+                            <ChevronDown size={15} />
                           </button>
                           <button
                             type="button"
                             onClick={() => removeBlock(idx)}
-                            className="w-7 h-7 rounded-lg bg-solid-card border border-solid-border text-danger hover:bg-danger hover:text-white flex items-center justify-center cursor-pointer"
+                            className="w-8 h-8 rounded-xl bg-solid-card border border-solid-border text-danger hover:bg-danger hover:text-white flex items-center justify-center cursor-pointer transition-colors"
                             title="Remover bloco"
                           >
-                            <Trash2 size={13} />
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </div>
 
                       {block.type === 'heading' && (
-                        <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-col gap-3.5">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-ink-muted">Nível:</span>
                             {[2, 3].map((lvl) => (
@@ -497,8 +514,10 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                 key={lvl}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, level: lvl }))}
-                                className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer ${
-                                  block.level === lvl ? 'bg-accent text-white' : 'bg-solid-card text-ink-muted'
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                                  block.level === lvl
+                                    ? 'bg-accent text-white border-accent'
+                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                                 }`}
                               >
                                 H{lvl}
@@ -524,13 +543,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'image' && (
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-4">
                           <SiteImageField
                             label="Imagem"
                             value={block.url}
                             onChange={(url) => updateBlock(idx, (b) => ({ ...b, url }))}
                           />
-                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                             <LocalizedInput
                               label="Texto Alternativo (Alt)"
                               value={block.alt}
@@ -546,9 +565,9 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'gallery' && (
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-3.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-ink-muted">
+                            <span className="text-xs font-bold text-ink-muted">
                               Fotos da Galeria ({(block.items || []).length}/3)
                             </span>
                             {(block.items || []).length < 3 && (
@@ -563,16 +582,16 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                     ]
                                   }))
                                 }
-                                className="btn-secondary h-7! px-2.5! rounded-lg! text-[11px]! font-bold cursor-pointer"
+                                className="btn-secondary h-8! px-3! rounded-xl! text-xs! font-bold cursor-pointer"
                               >
                                 + Foto
                               </button>
                             )}
                           </div>
                           {(block.items || []).map((item, itemIdx) => (
-                            <div key={itemIdx} className="p-3 rounded-xl bg-solid-card border border-solid-border flex flex-col gap-2.5">
+                            <div key={itemIdx} className="p-4 rounded-2xl bg-solid-card border border-solid-border flex flex-col gap-3">
                               <div className="flex justify-between items-center">
-                                <span className="text-[10px] font-bold uppercase text-ink-muted">Foto #{itemIdx + 1}</span>
+                                <span className="text-[11px] font-bold uppercase text-ink-muted">Foto #{itemIdx + 1}</span>
                                 {(block.items || []).length > 1 && (
                                   <button
                                     type="button"
@@ -582,7 +601,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                         items: b.items.filter((_, j) => j !== itemIdx)
                                       }))
                                     }
-                                    className="text-[11px] font-bold text-danger cursor-pointer"
+                                    className="text-xs font-bold text-danger hover:underline cursor-pointer"
                                   >
                                     Remover
                                   </button>
@@ -613,14 +632,16 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'list' && (
-                        <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-col gap-3.5">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, ordered: false }))}
-                                className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer ${
-                                  !block.ordered ? 'bg-accent text-white' : 'bg-solid-card text-ink-muted'
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                  !block.ordered
+                                    ? 'bg-accent text-white border-accent'
+                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                                 }`}
                               >
                                 Tópicos
@@ -628,8 +649,10 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                               <button
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, ordered: true }))}
-                                className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer ${
-                                  block.ordered ? 'bg-accent text-white' : 'bg-solid-card text-ink-muted'
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                  block.ordered
+                                    ? 'bg-accent text-white border-accent'
+                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                                 }`}
                               >
                                 Numerada
@@ -643,13 +666,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                   items: [...(b.items || []), { ...EMPTY_LOCALIZED }]
                                 }))
                               }
-                              className="btn-secondary h-7! px-2.5! rounded-lg! text-[11px]! font-bold cursor-pointer"
+                              className="btn-secondary h-8! px-3! rounded-xl! text-xs! font-bold cursor-pointer"
                             >
                               + Item
                             </button>
                           </div>
                           {(block.items || []).map((item, itemIdx) => (
-                            <div key={itemIdx} className="flex items-start gap-2">
+                            <div key={itemIdx} className="flex items-start gap-2.5">
                               <div className="flex-1">
                                 <LocalizedInput
                                   label={`Item ${itemIdx + 1}`}
@@ -671,9 +694,9 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                       items: b.items.filter((_, j) => j !== itemIdx)
                                     }))
                                   }
-                                  className="mt-6 w-8 h-8 rounded-lg bg-solid-card text-danger flex items-center justify-center cursor-pointer"
+                                  className="mt-8 w-9 h-9 rounded-xl bg-solid-card border border-solid-border text-danger flex items-center justify-center cursor-pointer"
                                 >
-                                  <X size={13} />
+                                  <X size={14} />
                                 </button>
                               )}
                             </div>
@@ -682,7 +705,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'quote' && (
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-4">
                           <LocalizedInput
                             label="Citação"
                             multiline
@@ -699,7 +722,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'callout' && (
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-4">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-ink-muted">Estilo:</span>
                             {[
@@ -711,8 +734,10 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                 key={t.id}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, tone: t.id }))}
-                                className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer ${
-                                  block.tone === t.id ? 'bg-accent text-white' : 'bg-solid-card text-ink-muted'
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                  block.tone === t.id
+                                    ? 'bg-accent text-white border-accent'
+                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                                 }`}
                               >
                                 {t.label}
@@ -735,9 +760,9 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'info_grid' && (
-                        <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-col gap-3.5">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-ink-muted">Pares de Informação</span>
+                            <span className="text-xs font-bold text-ink-muted">Pares de Informação</span>
                             <button
                               type="button"
                               onClick={() =>
@@ -749,13 +774,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                   ]
                                 }))
                               }
-                              className="btn-secondary h-7! px-2.5! rounded-lg! text-[11px]! font-bold cursor-pointer"
+                              className="btn-secondary h-8! px-3! rounded-xl! text-xs! font-bold cursor-pointer"
                             >
                               + Linha
                             </button>
                           </div>
                           {(block.items || []).map((item, itemIdx) => (
-                            <div key={itemIdx} className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_auto] gap-2.5 items-end p-3 rounded-xl bg-solid-card border border-solid-border">
+                            <div key={itemIdx} className="grid grid-cols-1 lg:grid-cols-[1fr_1fr_auto] gap-4 items-end p-4 rounded-2xl bg-solid-card border border-solid-border">
                               <LocalizedInput
                                 label="Rótulo"
                                 value={item.label}
@@ -785,7 +810,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                       items: b.items.filter((_, j) => j !== itemIdx)
                                     }))
                                   }
-                                  className="h-10 w-10 rounded-xl bg-solid-panel text-danger flex items-center justify-center cursor-pointer"
+                                  className="h-11 w-11 rounded-xl bg-solid-panel border border-solid-border text-danger flex items-center justify-center cursor-pointer"
                                 >
                                   <Trash2 size={14} />
                                 </button>
@@ -796,7 +821,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                       )}
 
                       {block.type === 'button' && (
-                        <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-4">
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold text-ink-muted">Variante:</span>
                             {[
@@ -807,8 +832,10 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                                 key={v.id}
                                 type="button"
                                 onClick={() => updateBlock(idx, (b) => ({ ...b, variant: v.id }))}
-                                className={`h-7 px-3 rounded-lg text-xs font-bold cursor-pointer ${
-                                  block.variant === v.id ? 'bg-accent text-white' : 'bg-solid-card text-ink-muted'
+                                className={`h-8 px-3.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                                  block.variant === v.id
+                                    ? 'bg-accent text-white border-accent'
+                                    : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                                 }`}
                               >
                                 {v.label}
@@ -820,14 +847,14 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                             value={block.label}
                             onChange={(val) => updateBlock(idx, (b) => ({ ...b, label: val }))}
                           />
-                          <div className="flex flex-col gap-1">
-                            <label className="text-xs font-semibold text-ink-muted">URL de Destino (https://)</label>
+                          <div className="flex flex-col gap-2">
+                            <label className="text-xs font-bold text-ink">URL de Destino (https://)</label>
                             <input
                               type="url"
                               value={block.url || ''}
                               onChange={(e) => updateBlock(idx, (b) => ({ ...b, url: e.target.value }))}
                               placeholder="https://..."
-                              className="pos-input h-10! text-xs! font-semibold"
+                              className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-semibold"
                             />
                           </div>
                         </div>
@@ -852,9 +879,12 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-4 relative">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-2xl p-2.5 shrink-0">
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+    <div className="flex-1 flex flex-col min-h-0 gap-5 relative">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+        <div
+          {...filterBarDrag.dragProps}
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
+        >
           {[
             { value: 'ALL', label: 'Todos', count: counts.ALL },
             { value: 'PUBLISHED', label: 'Publicados', count: counts.PUBLISHED },
@@ -865,27 +895,27 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
               key={tab.value}
               type="button"
               onClick={() => setStatusFilter(tab.value)}
-              className={`h-9 px-3 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-all ${
+              className={`h-10 px-3.5 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
                 statusFilter === tab.value
-                  ? 'bg-(--color-ink) text-(--color-solid) shadow-sm'
-                  : 'text-ink-muted hover:text-ink hover:bg-solid-card'
+                  ? 'bg-accent text-white border-accent shadow-sm'
+                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink/30'
               }`}
             >
               {tab.label} ({tab.count || 0})
             </button>
           ))}
 
-          <div className="w-px h-5 bg-solid-border-strong mx-1 shrink-0" />
+          <div className="w-px h-6 bg-solid-border-strong mx-1 shrink-0" />
 
           {[{ value: 'ALL', label: 'Todas Cat.' }, ...CATEGORY_OPTIONS].map((cat) => (
             <button
               key={cat.value}
               type="button"
               onClick={() => setCategoryFilter(cat.value)}
-              className={`h-8 px-2.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer ${
+              className={`h-9 px-3 rounded-xl text-[11.5px] font-bold shrink-0 border cursor-pointer transition-all ${
                 categoryFilter === cat.value
-                  ? 'bg-accent text-white'
-                  : 'bg-solid-card text-ink-muted hover:text-ink'
+                  ? 'bg-accent text-white border-accent shadow-sm'
+                  : 'bg-solid-card border-solid-border text-ink-muted hover:text-ink'
               }`}
             >
               {cat.label}
@@ -893,23 +923,23 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+        <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-56">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar publicação..."
-              className="pos-input w-full h-9! rounded-xl! pl-8! pr-7! text-xs font-semibold bg-(--color-solid-card)!"
+              className="pos-input w-full h-10! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)!"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
               >
-                <X size={12} />
+                <X size={13} />
               </button>
             )}
           </div>
@@ -917,7 +947,7 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
           <button
             type="button"
             onClick={handleCreateNew}
-            className="btn-primary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0 shadow-sm"
           >
             <Plus size={14} /> Nova Publicação
           </button>
@@ -925,13 +955,13 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
       </div>
 
       {error && (
-        <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
+        <div className="px-4 py-3 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
           <Check size={14} />
           <span>{feedback}</span>
         </div>
@@ -953,30 +983,33 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-6 flex flex-col gap-2.5">
+        <div
+          {...listDrag.dragProps}
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-3 cursor-grab active:cursor-grabbing"
+        >
           {filteredPosts.map((post) => {
             const statusMeta = STATUS_OPTIONS.find((s) => s.value === post.status) || STATUS_OPTIONS[0];
             return (
               <div
                 key={post.id}
-                className="list-card p-3.5 px-4 flex items-center justify-between gap-4 border border-solid-border hover:border-solid-border-strong"
+                className="list-card p-4 px-5 flex items-center justify-between gap-4 border border-solid-border hover:border-solid-border-strong"
               >
-                <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                  <div className="w-16 h-12 rounded-xl bg-solid-panel border border-solid-border overflow-hidden flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                  <div className="w-18 h-13 rounded-xl bg-solid-panel border border-solid-border overflow-hidden flex items-center justify-center shrink-0">
                     {post.coverImageUrl ? (
                       <img src={post.coverImageUrl} alt={post.title?.pt} className="w-full h-full object-cover" />
                     ) : (
                       <Newspaper size={18} className="opacity-35" />
                     )}
                   </div>
-                  <div className="flex flex-col min-w-0 flex-1">
+                  <div className="flex flex-col min-w-0 flex-1 gap-1">
                     <div className="flex items-center gap-2 min-w-0">
                       <strong className="text-sm font-bold text-ink truncate">{post.title?.pt}</strong>
                       <span className="px-2 py-0.5 rounded-md bg-solid-panel text-[10px] font-bold uppercase text-ink-muted shrink-0">
                         {post.category}
                       </span>
                     </div>
-                    <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 mt-0.5 text-[11px] font-semibold text-ink-muted">
+                    <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 text-[11.5px] font-semibold text-ink-muted">
                       <span className="font-mono truncate">/{post.slug}</span>
                       <span>·</span>
                       <span>{(post.blocks || []).length} blocos</span>
@@ -992,8 +1025,8 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${statusMeta.badge}`}>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase border ${statusMeta.badge}`}>
                     {statusMeta.label}
                   </span>
                   <button
@@ -1030,11 +1063,11 @@ export function MarketingPostsTab({ postsData, coupons = [] }) {
           >
             <div className="text-center flex flex-col gap-1.5">
               <h3 className="text-base font-bold text-ink">Excluir Publicação?</h3>
-              <p className="text-xs text-ink-muted">
+              <p className="text-xs text-ink-muted leading-relaxed">
                 <strong>{postToDelete.title?.pt}</strong> será removida permanentemente do site.
               </p>
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setPostToDelete(null)}

@@ -25,11 +25,11 @@ export function SiteImageField({ label, value, onChange, hint = '' }) {
   };
 
   return (
-    <div className="flex flex-col gap-1.5">
-      {label && <label className="text-xs font-semibold text-ink-muted">{label}</label>}
+    <div className="flex flex-col gap-2">
+      {label && <label className="text-xs font-bold text-ink tracking-tight">{label}</label>}
 
-      <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-solid-panel border border-solid-border-strong">
-        <div className="w-16 h-12 rounded-xl bg-solid-card border border-solid-border overflow-hidden flex items-center justify-center shrink-0">
+      <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-solid-panel border border-solid-border-strong">
+        <div className="w-18 h-13 rounded-xl bg-solid-card border border-solid-border overflow-hidden flex items-center justify-center shrink-0">
           {value ? (
             <img src={value} alt={label || 'Prévia'} className="w-full h-full object-cover" />
           ) : (
@@ -37,23 +37,23 @@ export function SiteImageField({ label, value, onChange, hint = '' }) {
           )}
         </div>
 
-        <div className="flex-1 min-w-0 flex flex-col gap-1">
+        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
           <input
             type="text"
             value={value || ''}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Envie uma imagem ou cole a URL..."
-            className="pos-input h-8! text-[11px]! font-mono px-2.5!"
+            className="pos-input h-9! text-xs! font-mono px-3!"
           />
-          {hint && <span className="text-[10px] text-ink-muted truncate">{hint}</span>}
+          {hint && <span className="text-[11px] text-ink-muted truncate">{hint}</span>}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             disabled={isUploading}
             onClick={() => inputRef.current?.click()}
-            className="h-9 px-3 rounded-xl bg-accent text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:brightness-110 disabled:opacity-50"
+            className="h-9 px-3.5 rounded-xl bg-accent text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:brightness-110 disabled:opacity-50 shadow-sm"
           >
             {isUploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
             <span className="hidden sm:inline">Enviar</span>

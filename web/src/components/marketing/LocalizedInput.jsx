@@ -89,19 +89,19 @@ export function LocalizedInput({
   const currentText = normalized[activeLang] || '';
 
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         {label ? (
-          <label className="text-xs font-semibold text-ink-muted">
+          <label className="text-xs font-bold text-ink tracking-tight">
             {label}
-            {required && <span className="text-danger ml-0.5">*</span>}
+            {required && <span className="text-danger ml-1">*</span>}
           </label>
         ) : (
           <span />
         )}
 
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center bg-solid-panel border border-solid-border rounded-lg p-0.5">
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 bg-solid-panel border border-solid-border-strong rounded-xl p-1">
             {LANGS.map((lang) => {
               const isSelected = activeLang === lang.key;
               const isFilled = Boolean(normalized[lang.key]?.trim());
@@ -110,10 +110,10 @@ export function LocalizedInput({
                   key={lang.key}
                   type="button"
                   onClick={() => setActiveLang(lang.key)}
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors flex items-center gap-1 cursor-pointer ${
+                  className={`h-6 px-2.5 rounded-lg text-[10.5px] font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
                     isSelected
-                      ? 'bg-accent text-white shadow-xs'
-                      : 'text-ink-muted hover:text-ink'
+                      ? 'bg-accent text-white shadow-[0_3px_10px_rgba(0,122,255,0.4)] ring-1 ring-white/20'
+                      : 'text-ink-muted hover:text-ink hover:bg-solid-card'
                   }`}
                 >
                   <span>{lang.label}</span>
@@ -136,9 +136,9 @@ export function LocalizedInput({
             disabled={!normalized.pt.trim() || isTranslating}
             onClick={() => runTranslate(true)}
             title="Gerar tradução automática em EN e ES a partir do Português"
-            className="h-6 px-2 rounded-lg bg-accent-soft/70 hover:bg-accent hover:text-white text-accent text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-35"
+            className="h-8 px-2.5 rounded-xl bg-accent/15 border border-accent/35 hover:bg-accent hover:text-white text-accent text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-35"
           >
-            {isTranslating ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+            {isTranslating ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
             <span>Traduzir</span>
           </button>
         </div>
@@ -155,7 +155,7 @@ export function LocalizedInput({
               ? placeholder || 'Digite em português (EN e ES serão traduzidos automaticamente)...'
               : `Revisão em ${activeLang.toUpperCase()}...`
           }
-          className="pos-input py-2.5! px-3.5! rounded-2xl! text-xs font-medium resize-y min-h-18"
+          className="pos-input py-3! px-4! rounded-2xl! text-[13px] font-medium leading-relaxed resize-y min-h-22"
         />
       ) : (
         <input
@@ -168,7 +168,7 @@ export function LocalizedInput({
               ? placeholder || 'Digite em português (gera EN e ES automaticamente)...'
               : `Revisão em ${activeLang.toUpperCase()}...`
           }
-          className="pos-input h-10! text-xs! font-semibold"
+          className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-semibold"
         />
       )}
     </div>
