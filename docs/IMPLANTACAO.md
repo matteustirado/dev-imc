@@ -4,57 +4,114 @@
 
 ## Topologia
 
-O Compose de produção define quatro serviços na rede `vortice_net`. `db` é o MySQL 8 e persiste os dados no volume `mysql_prod_data`. `api` serve Express e Socket.IO na porta interna 3000. `web` serve o build pelo Nginx na porta interna 80 e encaminha `/api/` e `/socket.io/` para a API. `tunnel` executa o Cloudflare Tunnel com token. Os serviços de produção não publicam portas no host pelo Compose.
+O Compose de produção (`docker-compose.prod.yml`) define quatro serviços na rede `vortice_net`:
 
-Configure no painel do túnel a origem `http://web:80` para o hostname da aplicação. O frontend usa a API pela própria origem. Confirme HTTPS e a passagem de WebSocket. As regras de DNS e de acesso do Cloudflare são configuradas fora do checkout. [Compose de produção](https://github.com/matteustirado/dev-imc/blob/47caacba53645501314465cfb685cf6c9ddb4989/docker-compose.prod.yml) · [Proxy Nginx](https://github.com/matteustirado/dev-imc/blob/47caacba53645501314465cfb685cf6c9ddb4989/web/nginx.conf)
+- `db`: MySQL 8 com persistência no volume `mysql_prod_data`.
+- `api`: Express e Socket.IO na porta interna `3000` (imagem `node:20-bookworm-slim` com `sharp` e Prisma Client pré-gerado no build).
+- `web`: build React servido pelo Nginx na porta interna `80`, fazendo proxy de `/api/` e `/socket.io/` para `api`.
+- `tunnel`: Cloudflare Tunnel via token, conectando o hostname HTTPS (`https://app.ipanemamensclub.rio`) a `http://web:80`.
+
+Nenhum serviço expõe portas diretamente no host pelo Compose. [Compose de produção](https://github.com/matteustirado/dev-imc/blob/main/docker-compose.prod.yml) · [Proxy Nginx](https://github.com/matteustirado/dev-imc/blob/main/web/nginx.conf)
 
 ## Configuração
 
-Na raiz do checkout, use `.env.prod.example` como modelo. Guarde o arquivo real fora do repositório e mantenha o acesso restrito. O exemplo abaixo usa um arquivo ao lado da pasta do checkout. Preserve o mesmo nome de projeto Compose e volume durante atualizações.
-
-```powershell
-$envFile = "../dev-imc.prod.env"
-if (-not (Test-Path $envFile)) { Copy-Item .env.prod.example $envFile }
-```
+Mantenha o arquivo `.env.prod` fora do versionamento Git com permissões restritas. Todas as variáveis abaixo devem existir no `.env.prod` e ser repassadas no bloco `environment:` do serviço `api` no `docker-compose.prod.yml`.
 
 | Variável | Uso |
 | --- | --- |
 | `MYSQL_ROOT_PASSWORD` | Senha administrativa do MySQL. |
-| `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Banco e credencial da aplicação. Use uma senha forte compatível com a interpolação na URL MySQL do Compose. Como a senha entra diretamente em `DATABASE_URL`, um valor longo em hexadecimal evita caracteres reservados na URL. |
-| `JWT_SECRET` | Segredo de sessão. O processo exige pelo menos 32 caracteres em produção. |
-| `FRONTEND_URL` | Lista de origens HTTPS permitidas, separadas por vírgulas. Inclua a origem efetivamente usada pelo navegador. |
-| `CLOUDFLARE_TUNNEL_TOKEN` | Token do túnel cujo hostname aponta para o frontend. |
-| `R2_ACCOUNT_ID`, `R2_MEDIA_ACCESS_KEY_ID`, `R2_MEDIA_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` | Configuração opcional do R2. O Compose usa `vortice-media` como nome padrão do bucket. Configure as quatro variáveis para usar armazenamento por objeto. |
+| `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Banco e credencial da aplicação. Prefira valor longo em hexadecimal para evitar caracteres reservados na `DATABASE_URL`. |
+| `JWT_SECRET` | Segredo de assinatura JWT (equipe e clientes). A API exige no mínimo 32 caracteres em produção. |
+| `FRONTEND_URL` | Origem HTTPS do painel Vórtice (ex.: `https://app.ipanemamensclub.rio`). |
+| `SITE_URL` | Origem HTTPS principal do site institucional (ex.: `https://ipanemamensclub.rio`). |
+| `CORS_ALLOWED_ORIGINS` | Lista adicional de origens permitidas separadas por vírgula (ex.: `https://ipanemamensclub.rio,https://www.ipanemamensclub.rio`). |
+| `PUBLIC_API_URL` | URL pública base da API usada para montar URLs absolutas de `/api/media/...` entregues ao `ipanema-rio` (ex.: `https://app.ipanemamensclub.rio`). |
+| `CLOUDFLARE_TUNNEL_TOKEN` | Token do túnel apontado para `http://web:80`. |
+| `R2_ACCOUNT_ID`, `R2_MEDIA_ACCESS_KEY_ID`, `R2_MEDIA_SECRET_ACCESS_KEY`, `R2_MEDIA_BUCKET` | Credenciais do Cloudflare R2 (obrigatório em produção para upload seguro de currículos PDF privados e recomendado para mídias do site/avatares). |
+| `PUBLIC_UNIT_ID` *(opcional)* | ID explícito da unidade atendida pelas rotas `/api/public/*`. Se omitido, usa a primeira unidade ativa cadastrada. |
+| `DEEPL_API_KEY` / `LIBRETRANSLATE_URL` *(opcionais)* | Provedores prioritários para tradução automática `PT → EN / ES` no Modo Marketing. Se ausentes, a API utiliza fallback gratuito com cache em memória. |
 
 ## Primeira publicação
 
-Na mesma sessão PowerShell em que definiu `$envFile`, valide as configurações e execute os comandos em ordem. Pare se algum comando falhar.
+No servidor Linux (SSH), a partir da pasta do projeto (`/opt/vortice/dev-imc`):
 
-```powershell
-$stack = @("--env-file", $envFile, "-f", "docker-compose.prod.yml")
-docker compose @stack config --quiet
-docker compose @stack build api web
-docker compose @stack up -d --wait db
-docker compose @stack run --rm --no-deps api npx prisma migrate deploy
-docker compose @stack up -d --wait
-docker compose @stack ps
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod config --quiet
+docker compose -f docker-compose.prod.yml --env-file .env.prod build api web
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait db
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps api npx prisma migrate deploy
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps api npx prisma db push
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --wait
+docker compose -f docker-compose.prod.yml --env-file .env.prod ps
 ```
 
-O Dockerfile gera o cliente Prisma durante o build. O comando de migração é explícito. O healthcheck da API no Compose verifica apenas `live`, então confirme `ready` pelo hostname HTTPS antes de liberar a operação.
+Se o banco estiver vazio, provisione a unidade e a conta `DEVELOPER` inicial (o script exige `ALLOW_PRODUCTION_SEED=true` e senha com pelo menos 8 caracteres):
 
-Se o banco estiver vazio, provisione a primeira conta somente durante a inicialização. Disponibilize `SEED_ADMIN_USERNAME` e `SEED_ADMIN_PASSWORD` na sessão do host por um meio protegido. O script exige `ALLOW_PRODUCTION_SEED=true` e rejeita senhas com menos de oito caracteres em produção.
-
-```powershell
-docker compose @stack run --rm --no-deps -e ALLOW_PRODUCTION_SEED=true -e SEED_ADMIN_USERNAME -e SEED_ADMIN_PASSWORD api node prisma/seed.js
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps \
+  -e ALLOW_PRODUCTION_SEED=true \
+  -e SEED_ADMIN_USERNAME=matteustirado \
+  -e SEED_ADMIN_PASSWORD='<senha-forte>' \
+  -e SEED_UNIT_NAME="Ipanema Men's Club" \
+  api node prisma/seed.js
 ```
 
-O seed atualiza a senha da conta indicada e atribui o perfil `DEVELOPER`. Depois do bootstrap, use as funções de equipe para preparar as contas operacionais.
+## Atualização em produção
 
-## Atualização e recuperação
+1. Faça backup do banco (e garanta consistência com o bucket R2) antes de alterações de schema.
+2. Atualize o código e reconstrua apenas os serviços alterados:
+   - Alterações somente no frontend:
+     ```bash
+     git pull
+     docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build web
+     ```
+   - Alterações na API ou no `schema.prisma`:
+     ```bash
+     git pull
+     docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build api web
+     docker compose -f docker-compose.prod.yml --env-file .env.prod exec api npx prisma migrate deploy
+     docker compose -f docker-compose.prod.yml --env-file .env.prod exec api npx prisma db push
+     ```
+3. **Atenção ao Nginx (`web`) após recriar a `api`:** sempre que o container `api` for recriado isoladamente (`up -d api`), ele recebe um novo IP interno na rede Docker. Reinicie o container `web` para atualizar o upstream e evitar HTTP `502`:
+   ```bash
+   docker compose -f docker-compose.prod.yml --env-file .env.prod restart web
+   ```
 
-1. Registre a revisão implantada e preserve as imagens usadas pelo serviço atual. Faça uma cópia recuperável do banco antes de aplicar alterações de schema. Se usar R2, mantenha uma cópia ou política de recuperação coerente com os registros do banco.
-2. Em homologação, gere as imagens, aplique as migrações e percorra o [roteiro de operação](OPERACAO.md). Planeje uma janela de manutenção quando a migração exigir interromper o tráfego ou tiver incompatibilidade com a versão anterior.
-3. No ambiente de destino, use a sequência de build e migração da primeira publicação. Confirme `docker compose @stack ps`, `/api/health/live`, `/api/health/ready`, login, recarga da sessão e atualização via Socket.IO.
-4. Se uma versão falhar, consulte `docker compose @stack logs --tail=100 api web tunnel`. Retome a imagem anterior somente se o schema continuar compatível. Quando houver ruptura de compatibilidade, siga o procedimento de restauração ensaiado e preserve o volume atual para investigação.
+## Reset limpo de ambiente (pré-produção / homologação)
 
-Para consultar a saúde do banco de dentro do serviço, rode `docker compose @stack exec api curl -fsS http://127.0.0.1:3000/api/health/ready`. Se o acesso externo falhar com a API saudável, confira o destino do túnel, o hostname e as rotas de proxy do Nginx.
+Sempre **pare o container `api` antes** de recriar o banco, evitando que requisições ou reconexões Socket.IO gravem registros órfãos em `AuditEvent` durante a execução das migrations (o que causa erro MySQL `1452`):
+
+```bash
+cd /opt/vortice/dev-imc
+
+docker compose -f docker-compose.prod.yml --env-file .env.prod stop api
+
+docker exec vortice_mysql_prod sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS $MYSQL_DATABASE; CREATE DATABASE $MYSQL_DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"'
+
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps api npx prisma migrate deploy
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps api npx prisma db push
+
+docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps \
+  -e ALLOW_PRODUCTION_SEED=true \
+  -e SEED_ADMIN_USERNAME=matteustirado \
+  -e SEED_ADMIN_PASSWORD='<senha-forte>' \
+  -e SEED_UNIT_NAME="Ipanema Men's Club" \
+  api node prisma/seed.js
+
+docker compose -f docker-compose.prod.yml --env-file .env.prod start api
+docker compose -f docker-compose.prod.yml --env-file .env.prod restart web
+```
+
+## Verificação pós-deploy
+
+Confirme saúde interna, tabelas e CORS externo para o `ipanema-rio`:
+
+```bash
+# Saúde do banco dentro do container
+docker compose -f docker-compose.prod.yml --env-file .env.prod exec api curl -fsS [http://127.0.0.1:3000/api/health/ready](http://127.0.0.1:3000/api/health/ready)
+
+# Teste público + cabeçalho CORS externo (esperado: HTTP/2 200 e access-control-allow-origin)
+curl -i -s -H "Origin: [https://ipanemamensclub.rio](https://ipanemamensclub.rio)" [https://app.ipanemamensclub.rio/api/public/occupancy](https://app.ipanemamensclub.rio/api/public/occupancy)
+```
+
+Se houver falha, consulte `docker compose -f docker-compose.prod.yml --env-file .env.prod logs --tail=100 api web tunnel`.
