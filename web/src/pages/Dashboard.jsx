@@ -113,7 +113,7 @@ export function Dashboard({ unitId, currentView }) {
 
   return (
     <>
-      <StageReveal className="pointer-events-auto w-[min(1320px,calc(100vw-24px))] md:w-[min(1320px,calc(100vw-64px))] max-h-full overflow-y-auto no-scrollbar flex flex-col items-center gap-4 md:gap-4.5 py-1">
+      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] max-h-full overflow-y-auto no-scrollbar flex flex-col items-center gap-4 md:gap-4.5 px-3 py-4 md:px-5 md:py-5">
 
         <QuickNavBar activeGroup={getActiveGroup()} activeModule={activeModalConfig?.id} onSwitch={handleQuickSwitch} currentView={currentView} />
 
@@ -221,23 +221,25 @@ export function Dashboard({ unitId, currentView }) {
         <SpatialCarousel modules={BASE_MODULES} onOpenModal={handleOpenModal} />
       </StageReveal>
 
-      {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'swap_locker' && <SwapLockerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      <div className="contents pointer-events-auto">
+        {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'swap_locker' && <SwapLockerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
 
-      {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'team' && <TeamModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'estoque' && <StockModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'cupons' && <VoucherModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'ap' && <LostFoundModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'sistemas' && canAccessSystems && <SystemModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-      {activeModalConfig?.id === 'suporte_dev' && canAccessSupportDev && <SupportModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'team' && <TeamModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'estoque' && <StockModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'cupons' && <VoucherModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'ap' && <LostFoundModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'sistemas' && canAccessSystems && <SystemModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'suporte_dev' && canAccessSupportDev && <SupportModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+      </div>
     </>
   );
 }

@@ -182,19 +182,21 @@ export function Consumption({ unitId }) {
         </div>
       </div>
 
-      {menuInitialGroup && (
-        <FullMenuModal
-          initialGroup={menuInitialGroup}
-          originRect={menuOriginRect}
-          onClose={() => {
-            setMenuInitialGroup(null);
-            setMenuOriginRect(null);
-          }}
-          onConfirm={(localCart) => {
-            actions.mergeMenuSelection(localCart);
-          }}
-        />
-      )}
+      <div className="contents pointer-events-auto">
+        {menuInitialGroup && (
+          <FullMenuModal
+            initialGroup={menuInitialGroup}
+            originRect={menuOriginRect}
+            onClose={() => {
+              setMenuInitialGroup(null);
+              setMenuOriginRect(null);
+            }}
+            onConfirm={(localCart) => {
+              actions.mergeMenuSelection(localCart);
+            }}
+          />
+        )}
+      </div>
     </>
   );
 }
