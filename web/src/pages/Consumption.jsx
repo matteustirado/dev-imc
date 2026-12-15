@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, ArrowRight, X, Fingerprint, Loader2, Smartphone, Ban } from 'lucide-react';
+import { Search, ArrowRight, X, Fingerprint, Loader2, Smartphone, Ban, AtSign } from 'lucide-react';
 import { api } from '../services/api';
 import { ConsumptionCanvas } from '../components/consumo/ConsumptionCanvas';
 import { ConsumptionCommand } from '../components/consumo/ConsumptionCommand';
@@ -55,18 +55,40 @@ export function Consumption({ unitId }) {
           {state.customerTab ? (
             <div className="flex items-center justify-between w-full animate-in fade-in zoom-in-95">
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-accent/20 border-2 border-accent text-accent font-black flex items-center justify-center shrink-0 text-base md:text-lg">
-                  {getInitials(state.customerTab.guestName)}
+                <div className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-accent/20 border-2 border-accent text-accent font-black flex items-center justify-center shrink-0 text-base md:text-lg overflow-hidden">
+                  {state.customerTab.clientAvatarUrl ? (
+                    <img
+                      src={state.customerTab.clientAvatarUrl}
+                      alt={state.customerTab.guestName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    getInitials(state.customerTab.guestName)
+                  )}
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <span className="text-[15px] md:text-lg font-bold truncate">{state.customerTab.guestName}</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[15px] md:text-lg font-bold truncate">{state.customerTab.guestName}</span>
+                    {state.customerTab.clientUsername && (
+                      <span className="text-xs font-bold text-accent bg-accent-soft px-2 py-0.5 rounded-full flex items-center gap-0.5 shrink-0">
+                        <AtSign size={11} />
+                        {state.customerTab.clientUsername}
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center flex-wrap gap-2 text-[11px] md:text-[12px] font-semibold">
                     <span className="text-sky-500 tabular">Cód: {state.customerTab.comandaCode}</span>
                     {state.customerTab.lockerNumber && (
                       <span className="opacity-60">Armário #{state.customerTab.lockerNumber}</span>
                     )}
                     {state.customerTab.consumptionBlocked ? (
-                      <span className="text-danger flex items-center gap-1"><Ban size={12} /> Bloqueada</span>
+                      <span
+                        className="text-danger flex items-center gap-1"
+                        title={state.customerTab.clientBlockReason || ''}
+                      >
+                        <Ban size={12} />
+                        {state.customerTab.clientAccountBlocked ? 'Conta Bloqueada' : 'Bloqueada'}
+                      </span>
                     ) : (
                       <span className="text-success flex items-center gap-1.5">
                         <span className="w-1.5 h-1.5 bg-success rounded-full animate-pulse" />
@@ -115,10 +137,14 @@ export function Consumption({ unitId }) {
                   <input
                     type="text"
                     value={state.searchComanda}
-                    onChange={(e) => actions.setSearchComanda(e.target.value.toUpperCase())}
-                    placeholder={state.nfcReader.isScanning ? 'Aproxime a pulseira ou digite o código...' : 'Buscar por comanda, pulseira ou nº do armário...'}
+                    onChange={(e) => actions.setSearchComanda(e.target.value)}
+                    placeholder={
+                      state.nfcReader.isScanning
+                        ? 'Aproxime a pulseira ou digite comanda / @username...'
+                        : 'Buscar por comanda, @username, pulseira ou nº do armário...'
+                    }
                     autoFocus
-                    className="pos-input h-full! pl-12! rounded-2xl! text-[14px] md:text-base! font-bold w-full uppercase"
+                    className="pos-input h-full! pl-12! rounded-2xl! text-[14px] md:text-base! font-bold w-full"
                   />
                 </div>
 

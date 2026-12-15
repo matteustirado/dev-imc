@@ -14,7 +14,9 @@ export function ConsumptionCommand({ consumo }) {
         <div>
           <h2 className="text-lg font-bold tracking-tight">Novos Pedidos</h2>
           <p className="text-xs font-semibold opacity-60 mt-0.5">
-            {state.customerTab ? `Comanda ${state.customerTab.comandaCode}` : 'Identifique uma comanda'}
+            {state.customerTab
+              ? `Comanda ${state.customerTab.comandaCode}${state.customerTab.clientUsername ? ` · @${state.customerTab.clientUsername}` : ''}`
+              : 'Identifique uma comanda'}
           </p>
         </div>
         <span className="text-xs font-semibold text-accent bg-accent-soft px-3 py-1 rounded-full tabular shrink-0">
@@ -124,9 +126,11 @@ export function ConsumptionCommand({ consumo }) {
             ? 'Lançando...'
             : !state.customerTab
               ? 'Busque uma Comanda'
-              : state.customerTab.consumptionBlocked
-                ? 'Consumo Bloqueado'
-                : 'Lançar na Conta'}
+              : state.customerTab.clientAccountBlocked
+                ? 'Cliente Bloqueado'
+                : state.customerTab.consumptionBlocked
+                  ? 'Consumo Bloqueado'
+                  : 'Lançar na Conta'}
         </button>
       </div>
     </div>

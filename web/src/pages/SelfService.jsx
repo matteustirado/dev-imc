@@ -1,4 +1,4 @@
-import { Search, AlertTriangle, Loader2, ChevronDown, Receipt, CheckCircle2, Gift, Ban, LogOut } from 'lucide-react';
+import { Search, AlertTriangle, Loader2, ChevronDown, Receipt, CheckCircle2, Gift, Ban, LogOut, AtSign } from 'lucide-react';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 import { MenuProductDetails } from '../components/cardapio/MenuProductDetails';
 import { useSelfService, SELF_SERVICE_GROUPS } from '../components/autoatendimento/useSelfService';
@@ -119,11 +119,27 @@ export function SelfService({ unitId, onExitDisplay }) {
 
           <header className="flex items-center justify-between surface-glass rounded-3xl px-6 py-4 shadow-xl shrink-0 h-20">
             <div className="flex items-center gap-4 min-w-0">
-              <div className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center font-black text-lg shrink-0">
-                {getInitials(customerTab.guestName)}
+              <div className="w-12 h-12 rounded-full bg-accent text-white flex items-center justify-center font-black text-lg shrink-0 overflow-hidden">
+                {customerTab.clientAvatarUrl ? (
+                  <img
+                    src={customerTab.clientAvatarUrl}
+                    alt={customerTab.guestName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  getInitials(customerTab.guestName)
+                )}
               </div>
               <div className="flex flex-col min-w-0">
-                <span className="text-xl font-bold truncate">Olá, {customerTab.guestName}</span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xl font-bold truncate">Olá, {customerTab.guestName}</span>
+                  {customerTab.clientUsername && (
+                    <span className="text-xs font-bold text-accent bg-accent/15 border border-accent/30 px-2.5 py-0.5 rounded-full flex items-center gap-0.5 shrink-0">
+                      <AtSign size={11} />
+                      {customerTab.clientUsername}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-3 text-[13px] font-semibold">
                   <span className="text-sky-400 tabular">Cód: {customerTab.comandaCode}</span>
                   {customerTab.isVip && (
@@ -165,9 +181,13 @@ export function SelfService({ unitId, onExitDisplay }) {
               <div className="w-20 h-20 rounded-3xl bg-danger/20 text-danger flex items-center justify-center">
                 <Ban size={40} />
               </div>
-              <h2 className="text-2xl font-black text-white">Consumo Bloqueado</h2>
+              <h2 className="text-2xl font-black text-white">
+                {customerTab.clientAccountBlocked ? 'Conta Bloqueada' : 'Consumo Bloqueado'}
+              </h2>
               <p className="text-white/60 max-w-md text-base">
-                Sua comanda está temporariamente bloqueada para novos pedidos. Procure a recepção para liberação.
+                {customerTab.clientAccountBlocked
+                  ? 'Sua conta está temporariamente bloqueada para novos pedidos. Procure a recepção.'
+                  : 'Sua comanda está temporariamente bloqueada para novos pedidos. Procure a recepção para liberação.'}
               </p>
             </div>
           ) : (

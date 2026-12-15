@@ -77,8 +77,8 @@ export function SelfServiceAuth({
           </h2>
           <p className="text-white/60 mt-2 text-base">
             {nfcEnabled
-              ? 'Encoste sua pulseira NFC no leitor ou digite o código da sua comanda abaixo.'
-              : 'Digite o código da sua comanda ou número do armário para fazer seu pedido.'}
+              ? 'Encoste sua pulseira NFC no leitor ou digite sua comanda, @username ou armário abaixo.'
+              : 'Digite o código da sua comanda, seu @username ou o número do armário para pedir.'}
           </p>
         </div>
 
@@ -88,9 +88,13 @@ export function SelfServiceAuth({
             <input
               type="text"
               value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-              placeholder={nfcEnabled ? 'Ou digite o código da comanda / armário...' : 'Código da comanda ou nº do armário...'}
-              className="w-full h-14 pl-12 pr-4 rounded-2xl bg-black/50 border border-white/20 text-white placeholder-white/40 outline-none focus:border-accent transition-all text-base font-bold uppercase tracking-wider"
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder={
+                nfcEnabled
+                  ? 'Ou digite comanda, @username ou armário...'
+                  : 'Comanda, @username ou nº do armário...'
+              }
+              className="w-full h-14 pl-12 pr-4 rounded-2xl bg-black/50 border border-white/20 text-white placeholder-white/40 outline-none focus:border-accent transition-all text-base font-bold"
             />
           </div>
 

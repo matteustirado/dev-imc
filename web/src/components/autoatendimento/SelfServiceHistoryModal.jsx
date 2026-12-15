@@ -21,7 +21,9 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
             <div>
               <h2 className="text-lg font-black text-white leading-tight">Minha Comanda</h2>
               <p className="text-xs text-white/60 mt-0.5">
-                {customerTab.guestName} · Cód. {customerTab.comandaCode}
+                {customerTab.guestName}
+                {customerTab.clientUsername ? ` (@${customerTab.clientUsername})` : ''}
+                {` · Cód. ${customerTab.comandaCode}`}
                 {customerTab.lockerNumber ? ` · Armário #${customerTab.lockerNumber}` : ''}
               </p>
             </div>

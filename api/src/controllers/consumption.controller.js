@@ -62,27 +62,52 @@ export const getCustomerTab = async (req, res) => {
     const rawIdentifier = String(req.params.identifier || '').trim();
 
     if (!rawIdentifier || rawIdentifier.length > 64) {
-      return res.status(400).json({ error: 'Informe a pulseira NFC, código da comanda ou número do armário.' });
+      return res.status(400).json({ error: 'Informe a pulseira NFC, código da comanda, @username ou número do armário.' });
     }
 
     const upperIdentifier = rawIdentifier.toUpperCase();
+    const normalizedUsername = rawIdentifier.replace(/^@+/, '').toLowerCase();
+
+    const orFilters = [
+      { comandaCode: upperIdentifier },
+      { wristband: { nfcUid: rawIdentifier } },
+      { wristband: { nfcUid: upperIdentifier } },
+      { wristband: { number: rawIdentifier } },
+      { wristband: { number: upperIdentifier } },
+      { locker: { number: rawIdentifier, unitId } },
+      { player: { dcode: upperIdentifier } }
+    ];
+
+    if (normalizedUsername) {
+      orFilters.push({
+        clientAccount: {
+          is: {
+            username: normalizedUsername,
+            unitId
+          }
+        }
+      });
+    }
 
     const checkIn = await prisma.checkIn.findFirst({
       where: {
         status: 'OPEN',
         shift: { unitId },
-        OR: [
-          { comandaCode: upperIdentifier },
-          { wristband: { nfcUid: rawIdentifier } },
-          { wristband: { nfcUid: upperIdentifier } },
-          { wristband: { number: rawIdentifier } },
-          { wristband: { number: upperIdentifier } },
-          { locker: { number: rawIdentifier, unitId } },
-          { player: { dcode: upperIdentifier } }
-        ]
+        OR: orFilters
       },
+      orderBy: { createdAt: 'desc' },
       include: {
         player: true,
+        clientAccount: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            avatarUrl: true,
+            isBlocked: true,
+            blockReason: true
+          }
+        },
         wristband: true,
         locker: { include: { tier: true } },
         coupon: {
@@ -112,7 +137,7 @@ export const getCustomerTab = async (req, res) => {
     });
 
     if (!checkIn) {
-      return res.status(404).json({ error: 'Nenhuma comanda ativa encontrada para este identificador.' });
+      return res.status(404).json({ error: 'Nenhuma comanda ativa encontrada para este identificador ou @username.' });
     }
 
     const settings = await prisma.unitSettings.findUnique({
@@ -160,6 +185,8 @@ export const getCustomerTab = async (req, res) => {
       : null;
 
     const freeAllowances = buildFreeAllowances(checkIn);
+    const clientAccountBlocked = Boolean(checkIn.clientAccount?.isBlocked);
+    const isConsumptionBlocked = Boolean(checkIn.consumptionBlocked || clientAccountBlocked);
 
     return res.json({
       checkInId: checkIn.id,
@@ -167,9 +194,13 @@ export const getCustomerTab = async (req, res) => {
       playerId: checkIn.playerId,
       playerDcode: checkIn.player?.dcode || '',
       guestName: checkIn.player?.nickname || 'Cliente',
+      clientUsername: checkIn.clientAccount?.username || null,
+      clientAvatarUrl: checkIn.clientAccount?.avatarUrl || null,
+      clientAccountBlocked,
+      clientBlockReason: checkIn.clientAccount?.blockReason || '',
       isVip: checkIn.type === 'VIP',
       checkInType: checkIn.type,
-      consumptionBlocked: Boolean(checkIn.consumptionBlocked),
+      consumptionBlocked: isConsumptionBlocked,
       wristbandNumber: checkIn.wristband?.number || null,
       lockerNumber: checkIn.locker?.number || null,
       lockerTier: checkIn.locker?.tier?.name || null,
@@ -247,6 +278,14 @@ export const createConsumptionOrder = async (req, res) => {
         where: { id: checkInId, status: 'OPEN', shift: { unitId } },
         include: {
           player: true,
+          clientAccount: {
+            select: {
+              id: true,
+              username: true,
+              isBlocked: true,
+              blockReason: true
+            }
+          },
           coupon: {
             include: {
               couponBenefitItemRecords: true
@@ -267,8 +306,13 @@ export const createConsumptionOrder = async (req, res) => {
         throw { status: 404, message: 'Comanda ativa não encontrada.' };
       }
 
-      if (checkIn.consumptionBlocked) {
-        throw { status: 403, message: 'O consumo está bloqueado nesta comanda. Procure a recepção.' };
+      if (checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked) {
+        throw {
+          status: 403,
+          message: checkIn.clientAccount?.isBlocked
+            ? 'A conta deste cliente está bloqueada. Procure a recepção.'
+            : 'O consumo está bloqueado nesta comanda. Procure a recepção.'
+        };
       }
 
       let resolvedShift = shiftId
@@ -567,6 +611,7 @@ export const getBarQueue = async (req, res) => {
             checkIn: {
               include: {
                 player: true,
+                clientAccount: { select: { username: true } },
                 locker: true
               }
             }
@@ -603,6 +648,7 @@ export const getBarQueue = async (req, res) => {
       status: item.fulfillmentStatus,
       requestedAt: item.order.createdAt,
       guestName: item.order.checkIn.player?.nickname || 'Cliente',
+      clientUsername: item.order.checkIn.clientAccount?.username || null,
       comandaCode: item.order.checkIn.comandaCode,
       playerUuid: item.order.checkIn.playerId,
       playerDcode: item.order.checkIn.player?.dcode || '',
