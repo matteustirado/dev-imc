@@ -56,6 +56,16 @@ const PRICING_GROUP_LABELS = {
   holidays: 'Feriados'
 };
 
+const MAP_VARIANT_OPTIONS = [
+  { id: 'auto', label: 'Automático' },
+  { id: 'day-clear', label: 'Dia Sol' },
+  { id: 'day-rain', label: 'Dia Chuva' },
+  { id: 'day-cold', label: 'Dia Frio' },
+  { id: 'night-clear', label: 'Noite Limpa' },
+  { id: 'night-rain', label: 'Noite Chuva' },
+  { id: 'night-cold', label: 'Noite Fria' }
+];
+
 function mergeSocialCatalog(existingLinks = []) {
   const byPlatform = new Map(
     (Array.isArray(existingLinks) ? existingLinks : []).map((item) => [item.platform, item])
@@ -266,12 +276,12 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         {subTab === 'hero' && (
           <>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold text-ink">Lotação ao Vivo no Site</h3>
                     <p className="text-xs text-ink-muted mt-1 leading-relaxed">
-                      Controla a exibição do contador público (oculto automaticamente abaixo de 10 clientes).
+                      Controla a exibição do contador público, o mínimo programado e a chave para forçar exibição.
                     </p>
                   </div>
                   <button
@@ -287,6 +297,50 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                     <span>{draft.occupancyVisible ? 'Visível' : 'Oculto'}</span>
                   </button>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] font-bold text-ink-muted">Mínimo programado</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={500}
+                      value={draft.location?.occupancyMinThreshold ?? 10}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.min(500, parseInt(e.target.value || '0', 10) || 0));
+                        setDraft((prev) => ({
+                          ...prev,
+                          location: { ...prev.location, occupancyMinThreshold: val }
+                        }));
+                      }}
+                      className="pos-input h-10! px-3.5! rounded-xl! text-xs! font-bold tabular-nums"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label className="text-[11px] font-bold text-ink-muted">Exibir abaixo do mínimo</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          location: {
+                            ...prev.location,
+                            occupancyForceShow: !prev.location?.occupancyForceShow
+                          }
+                        }))
+                      }
+                      className={`h-10 px-3.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors ${
+                        draft.location?.occupancyForceShow
+                          ? 'bg-accent-soft border-accent/40 text-accent'
+                          : 'bg-solid-panel border-solid-border-strong text-ink-muted'
+                      }`}
+                    >
+                      <span>{draft.location?.occupancyForceShow ? 'Forçado (Sempre exibir)' : 'Automático (Respeitar mínimo)'}</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex items-center justify-between text-xs">
                   <span className="font-semibold text-ink-muted">Presentes agora no Vórtice</span>
                   <span className="text-base font-black text-accent tabular-nums">
@@ -552,6 +606,39 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                   placeholder="https://waze.com/ul?..."
                   className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-semibold"
                 />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-solid-border flex flex-col gap-3">
+              <div>
+                <h4 className="text-xs font-bold text-ink">Versão do Mapa no Site (Teste / Override)</h4>
+                <p className="text-[11px] text-ink-muted mt-0.5">
+                  Por padrão o mapa segue o horário e clima real do Rio. Selecione uma versão fixa para testes ou campanhas.
+                </p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {MAP_VARIANT_OPTIONS.map((opt) => {
+                  const selected = (draft.location?.mapVariant || 'auto') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          location: { ...prev.location, mapVariant: opt.id }
+                        }))
+                      }
+                      className={`h-10 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                        selected
+                          ? 'bg-accent text-white border-accent shadow-sm'
+                          : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

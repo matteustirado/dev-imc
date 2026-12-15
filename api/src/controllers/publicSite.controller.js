@@ -225,6 +225,8 @@ export const getPublicOccupancy = async (_req, res) => {
       return res.json({
         count: 0,
         visible: false,
+        forceShow: false,
+        minThreshold: 10,
         updatedAt: formatRioIsoTimestamp()
       });
     }
@@ -237,7 +239,7 @@ export const getPublicOccupancy = async (_req, res) => {
     const [siteConfig, openCheckInsCount] = await Promise.all([
       prisma.siteConfig.findUnique({
         where: { unitId },
-        select: { occupancyVisible: true }
+        select: { occupancyVisible: true, location: true }
       }),
       prisma.checkIn.count({
         where: {
@@ -248,9 +250,16 @@ export const getPublicOccupancy = async (_req, res) => {
     ]);
 
     const visible = siteConfig ? Boolean(siteConfig.occupancyVisible) : true;
+    const loc = siteConfig?.location && typeof siteConfig.location === 'object' ? siteConfig.location : {};
+    const rawMin = Number(loc.occupancyMinThreshold);
+    const minThreshold = Number.isFinite(rawMin) ? Math.max(0, Math.floor(rawMin)) : 10;
+    const forceShow = Boolean(loc.occupancyForceShow);
+
     const payload = {
       count: visible ? openCheckInsCount : 0,
       visible,
+      forceShow,
+      minThreshold,
       updatedAt: formatRioIsoTimestamp()
     };
 

@@ -49,6 +49,16 @@ const ALLOWED_BACKDROP_KEYS = [
   'como-chegar'
 ];
 
+const ALLOWED_MAP_VARIANTS = new Set([
+  'auto',
+  'day-clear',
+  'day-rain',
+  'night-clear',
+  'night-rain',
+  'day-cold',
+  'night-cold'
+]);
+
 function slugify(value) {
   return String(value || '')
     .normalize('NFD')
@@ -224,6 +234,13 @@ function sanitizeSocialLinks(rawLinks) {
 function sanitizeLocation(rawLoc) {
   const def = DEFAULT_SITE_CONFIG.location;
   const src = rawLoc && typeof rawLoc === 'object' ? rawLoc : {};
+  const rawVariant = String(src.mapVariant || 'auto').trim();
+  const mapVariant = ALLOWED_MAP_VARIANTS.has(rawVariant) ? rawVariant : 'auto';
+  const rawMin = Number(src.occupancyMinThreshold);
+  const occupancyMinThreshold = Number.isFinite(rawMin)
+    ? Math.max(0, Math.min(500, Math.floor(rawMin)))
+    : 10;
+
   return {
     eyebrow: ensureLocalized(src.eyebrow, def.eyebrow.pt, def.eyebrow.en, def.eyebrow.es),
     title: ensureLocalized(src.title, def.title.pt, def.title.en, def.title.es),
@@ -233,7 +250,10 @@ function sanitizeLocation(rawLoc) {
     hours: ensureLocalized(src.hours, def.hours.pt, def.hours.en, def.hours.es),
     adultNotice: ensureLocalized(src.adultNotice, def.adultNotice.pt, def.adultNotice.en, def.adultNotice.es),
     mapsUrl: sanitizeExternalUrl(src.mapsUrl || def.mapsUrl),
-    wazeUrl: sanitizeExternalUrl(src.wazeUrl || def.wazeUrl)
+    wazeUrl: sanitizeExternalUrl(src.wazeUrl || def.wazeUrl),
+    mapVariant,
+    occupancyMinThreshold,
+    occupancyForceShow: Boolean(src.occupancyForceShow)
   };
 }
 
@@ -964,4 +984,4 @@ export const deleteMarketingContact = async (req, res) => {
     console.error('[Marketing Contact Delete Error]', error);
     return res.status(500).json({ error: 'Erro interno ao excluir mensagem.' });
   }
-};  
+};
