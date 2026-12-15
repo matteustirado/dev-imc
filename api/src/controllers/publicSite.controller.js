@@ -7,6 +7,10 @@ import {
   resolvePublicMediaUrl
 } from '../services/storage.service.js';
 import {
+  registerPublicEventClient,
+  broadcastPublicSiteUpdate
+} from '../services/publicEvents.service.js';
+import {
   DEFAULT_SITE_CONFIG,
   getRioDateString,
   formatRioIsoTimestamp,
@@ -24,10 +28,15 @@ let cachedDefaultUnitId = null;
 let occupancyCache = { expiresAt: 0, payload: null };
 let siteDataCache = { expiresAt: 0, baseUrl: '', payload: null };
 
-export function invalidatePublicSiteCache() {
+export function invalidatePublicSiteCache(scope = 'all') {
   siteDataCache = { expiresAt: 0, baseUrl: '', payload: null };
   occupancyCache = { expiresAt: 0, payload: null };
+  broadcastPublicSiteUpdate(scope);
 }
+
+export const streamPublicEvents = (req, res) => {
+  registerPublicEventClient(req, res);
+};
 
 export async function resolvePublicUnitId() {
   if (process.env.PUBLIC_UNIT_ID) return process.env.PUBLIC_UNIT_ID;

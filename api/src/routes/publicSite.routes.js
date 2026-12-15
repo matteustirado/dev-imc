@@ -7,7 +7,8 @@ import {
   getPublicPosts,
   getPublicPostBySlug,
   submitContactMessage,
-  submitCareerApplication
+  submitCareerApplication,
+  streamPublicEvents
 } from '../controllers/publicSite.controller.js';
 import {
   publicReadLimiter,
@@ -55,6 +56,7 @@ function handleResumeUpload(req, res, next) {
   });
 }
 
+router.get('/events', streamPublicEvents);
 router.get('/site-data', publicReadLimiter, getPublicSiteData);
 router.get('/occupancy', publicReadLimiter, getPublicOccupancy);
 router.get('/posts', publicReadLimiter, getPublicPosts);
