@@ -6,7 +6,7 @@ function escapeXml(str) {
     .replace(/"/g, '&quot;');
 }
 
-export function downloadBadgeSvg(member, companyName = 'Vórtice Club') {
+export function downloadBadgeSvg(member, companyName = "Ipanema Men's Club") {
   const nickname = (member.nickname || member.name || 'COLABORADOR').toUpperCase();
   const fullName = member.name || '';
   const roleLabel = member.position ? `${member.position} - ${member.sector}` : (member.sector || 'GERAL');
@@ -22,7 +22,7 @@ export function downloadBadgeSvg(member, companyName = 'Vórtice Club') {
   <rect width="400" height="620" rx="32" fill="#050507"/>
   <rect width="400" height="10" fill="#007aff"/>
   <rect x="166" y="28" width="68" height="10" rx="5" fill="#27272a"/>
-  <text x="32" y="82" fill="#ffffff" font-family="sans-serif" font-size="20" font-weight="900" letter-spacing="2">${escapeXml(companyName.toUpperCase())}</text>
+  <text x="32" y="82" fill="#ffffff" font-family="sans-serif" font-size="18" font-weight="900" letter-spacing="1.5">${escapeXml(companyName.toUpperCase())}</text>
   <text x="32" y="102" fill="#94a3b8" font-family="sans-serif" font-size="12" font-weight="700" letter-spacing="1">CRACHÁ DE IDENTIFICAÇÃO</text>
   ${avatarPart}
   <text x="200" y="330" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="28" font-weight="900">${escapeXml(nickname.slice(0, 18))}</text>

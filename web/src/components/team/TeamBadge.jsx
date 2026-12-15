@@ -2,9 +2,15 @@ import { Download, Loader2 } from 'lucide-react';
 import { useSystem } from '../sistemas/useSystem';
 import { downloadBadgeSvg } from './badgeUtils';
 
+const DEFAULT_COMPANY_NAME = "Ipanema Men's Club";
+
 export function TeamBadge({ formData, onSave, isPending }) {
   const { state: systemState } = useSystem();
-  const companyName = systemState.settings?.companyName || 'Vórtice Club';
+  const rawName = String(systemState.settings?.companyName || '').trim();
+  const companyName =
+    rawName && rawName.toLowerCase() !== 'vórtice club' && rawName.toLowerCase() !== 'vortice club'
+      ? rawName
+      : DEFAULT_COMPANY_NAME;
 
   const displayRole = formData.position
     ? `${formData.position} - ${formData.sector}`
@@ -40,11 +46,10 @@ export function TeamBadge({ formData, onSave, isPending }) {
             <div className="flex-1 p-[12px_16px_14px] flex flex-col justify-between gap-2.5 overflow-hidden">
 
               <div className="flex items-center justify-between gap-2 shrink-0">
-                <div className="min-w-0">
-                  <span className="text-[12.5px] font-black tracking-[0.12em] text-white uppercase block truncate">{companyName}</span>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[11.5px] font-black tracking-[0.08em] text-white uppercase block truncate">{companyName}</span>
                   <span className="text-[9.5px] font-semibold text-white/60 block mt-px uppercase tracking-wide">EQUIPE OPERACIONAL</span>
                 </div>
-                <div className="w-4.5 h-4.5 shrink-0" />
               </div>
 
               <div className="flex flex-col items-center text-center gap-1 mt-1 shrink-0">
