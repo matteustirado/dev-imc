@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import {
   User,
+  AtSign,
+  Cake,
+  Ticket,
+  ShieldAlert,
   Fingerprint,
   Lock,
   PackagePlus,
@@ -48,21 +52,149 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
     setManualNfcInput('');
   };
 
+  const handleUsernameSubmit = async (e) => {
+    e.preventDefault();
+    if (!state.usernameQuery.trim() || state.isLookingUpClient) return;
+    await actions.lookupClientByUsername(state.usernameQuery);
+  };
+
   return (
     <div className="flex flex-col gap-3.5 min-h-0 overflow-y-auto no-scrollbar pr-1">
 
       <div className="flex flex-col gap-2 shrink-0">
-        <label className="text-xs font-semibold opacity-60 flex items-center gap-2">
-          <User size={14} /> Nome do Cliente
-        </label>
-        <input
-          type="text"
-          value={state.guestName}
-          onChange={(e) => actions.setGuestName(e.target.value)}
-          placeholder="Digite o nome para iniciar a comanda..."
-          autoFocus
-          className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold"
-        />
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-xs font-semibold opacity-60 flex items-center gap-2">
+            {state.accessMode === 'username' ? (
+              <>
+                <AtSign size={14} /> Acesso por Username (Cliente Cadastrado)
+              </>
+            ) : (
+              <>
+                <User size={14} /> Nome do Cliente
+              </>
+            )}
+          </label>
+
+          <button
+            type="button"
+            onClick={actions.toggleAccessMode}
+            className={`h-7 px-3 rounded-full text-[11px] font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              state.accessMode === 'username'
+                ? 'bg-accent text-white border-accent shadow-sm'
+                : 'bg-current/5 border-current/15 hover:border-accent/50 opacity-85 hover:opacity-100'
+            }`}
+          >
+            {state.accessMode === 'username' ? (
+              <>
+                <User size={12} /> Modo Nome
+              </>
+            ) : (
+              <>
+                <AtSign size={12} /> Username
+              </>
+            )}
+          </button>
+        </div>
+
+        {state.accessMode === 'name' ? (
+          <input
+            type="text"
+            value={state.guestName}
+            onChange={(e) => actions.setGuestName(e.target.value)}
+            placeholder="Digite o nome para iniciar a comanda..."
+            autoFocus
+            className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold"
+          />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <AtSign size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50" />
+                <input
+                  type="text"
+                  value={state.usernameQuery}
+                  onChange={(e) => actions.setUsernameQuery(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))}
+                  placeholder="Digite o username do cliente..."
+                  autoFocus
+                  className="pos-input h-14! rounded-2xl! pl-10! pr-4 text-base! font-semibold w-full"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={!state.usernameQuery.trim() || state.isLookingUpClient}
+                className="btn-primary h-14! px-5! rounded-2xl! text-sm! font-bold shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+              >
+                {state.isLookingUpClient ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                <span>Buscar</span>
+              </button>
+            </form>
+
+            {state.clientLookupError && (
+              <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3.5 py-2.5 rounded-xl">
+                {state.clientLookupError}
+              </div>
+            )}
+
+            {state.linkedClient && (
+              <div
+                className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                  state.linkedClient.isBlocked
+                    ? 'bg-danger-soft border-danger/40 text-danger'
+                    : 'bg-accent/10 border-accent/40'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-solid-panel border border-solid-border-strong overflow-hidden flex items-center justify-center shrink-0">
+                    {state.linkedClient.avatarUrl ? (
+                      <img src={state.linkedClient.avatarUrl} alt={state.linkedClient.fullName} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-xs font-black text-accent">
+                        {state.linkedClient.fullName.substring(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <strong className="text-sm font-bold truncate">{state.linkedClient.fullName}</strong>
+                      <span className="text-xs font-bold text-accent">@{state.linkedClient.username}</span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-current/10 tabular-nums">
+                        {state.linkedClient.visitsCount} visita{state.linkedClient.visitsCount === 1 ? '' : 's'}
+                      </span>
+                    </div>
+
+                    {state.linkedClient.isBlocked ? (
+                      <span className="text-xs font-bold flex items-center gap-1 mt-0.5">
+                        <ShieldAlert size={13} /> Conta bloqueada{state.linkedClient.blockReason ? `: ${state.linkedClient.blockReason}` : ''}
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2 flex-wrap mt-1">
+                        {state.linkedClient.isBirthday && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                            <Cake size={11} /> Aniversariante do Dia
+                          </span>
+                        )}
+                        {state.linkedClient.autoVoucherCode && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-soft text-success border border-success/30 flex items-center gap-1">
+                            <Ticket size={11} /> Cupom automático: {state.linkedClient.autoVoucherCode}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={actions.clearLinkedClient}
+                  title="Desvincular cliente"
+                  className="w-8 h-8 rounded-full bg-current/10 hover:bg-current/20 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {state.nfcEnabled ? (

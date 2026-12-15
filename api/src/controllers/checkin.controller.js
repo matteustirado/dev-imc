@@ -759,3 +759,108 @@ export const createCheckin = async (req, res) => {
     return res.status(500).json({ error: 'Erro interno ao processar o check-in.' });
   }
 };
+
+export const lookupClientByUsername = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const rawUsername = String(req.params.username || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+
+    if (!rawUsername) {
+      return res.status(400).json({ error: 'Informe um @username para buscar.' });
+    }
+
+    const client = await prisma.clientAccount.findFirst({
+      where: {
+        unitId,
+        username: rawUsername
+      },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        avatarUrl: true,
+        birthDate: true,
+        isBlocked: true,
+        blockReason: true,
+        _count: {
+          select: {
+            checkIns: true
+          }
+        }
+      }
+    });
+
+    if (!client) {
+      return res.status(404).json({ error: `Cliente @${rawUsername} não encontrado.` });
+    }
+
+    const todayRio = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo'
+    }).format(new Date());
+    const todayStartUtc = new Date(`${todayRio}T00:00:00.000Z`);
+
+    let isBirthday = false;
+    if (client.birthDate) {
+      const birthIso = new Date(client.birthDate).toISOString().slice(0, 10);
+      isBirthday = birthIso.slice(5, 10) === todayRio.slice(5, 10);
+    }
+
+    const activeClaim = await prisma.clientVoucherClaim.findFirst({
+      where: {
+        unitId,
+        clientId: client.id,
+        status: 'ACTIVE',
+        eventDate: todayStartUtc
+      },
+      include: {
+        issuedCoupon: {
+          select: { id: true, code: true, isActive: true }
+        }
+      },
+      orderBy: { issuedAt: 'desc' }
+    });
+
+    let autoVoucherCode = null;
+    let autoVoucherReason = null;
+
+    if (activeClaim?.code && (!activeClaim.issuedCoupon || activeClaim.issuedCoupon.isActive)) {
+      autoVoucherCode = activeClaim.code;
+      autoVoucherReason = 'client_claim';
+    } else if (isBirthday) {
+      const birthdayCoupon = await prisma.coupon.findFirst({
+        where: {
+          unitId,
+          isActive: true,
+          parentCouponId: null,
+          code: { in: ['ANIVERSARIO', 'ANIVERSARIANTE', 'BIRTHDAY'] }
+        },
+        select: { code: true }
+      });
+      if (birthdayCoupon?.code) {
+        autoVoucherCode = birthdayCoupon.code;
+        autoVoucherReason = 'birthday';
+      }
+    }
+
+    return res.json({
+      client: {
+        id: client.id,
+        fullName: client.fullName,
+        username: client.username,
+        avatarUrl: client.avatarUrl || null,
+        isBlocked: Boolean(client.isBlocked),
+        blockReason: client.blockReason || '',
+        visitsCount: client._count?.checkIns || 0,
+        isBirthday
+      },
+      autoVoucherCode,
+      autoVoucherReason
+    });
+  } catch (error) {
+    console.error('[CheckIn Client Lookup Error]', error);
+    return res.status(500).json({ error: 'Erro ao buscar cliente por @username.' });
+  }
+};

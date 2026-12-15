@@ -90,7 +90,13 @@ export function useCheckIn(unitId, shiftId) {
   const { state: lockerState } = useLockers();
   const { state: menuState } = useMenu();
 
+  const [accessMode, setAccessMode] = useState('name');
   const [guestName, setGuestName] = useState('');
+  const [usernameQuery, setUsernameQuery] = useState('');
+  const [linkedClient, setLinkedClient] = useState(null);
+  const [isLookingUpClient, setIsLookingUpClient] = useState(false);
+  const [clientLookupError, setClientLookupError] = useState('');
+
   const [preparedSession, setPreparedSession] = useState(null);
   const [isPreparing, setIsPreparing] = useState(false);
 
@@ -366,6 +372,79 @@ export function useCheckIn(unitId, shiftId) {
     }
   }, [preparedSession, lockerPrice, additionalsSubtotal, processedAdditionals, guestName]);
 
+  const lookupClientByUsername = useCallback(async (rawUsername) => {
+    const clean = String(rawUsername || '')
+      .trim()
+      .replace(/^@+/, '')
+      .toLowerCase();
+
+    if (!clean) return false;
+
+    setIsLookingUpClient(true);
+    setClientLookupError('');
+    setApiError(null);
+
+    try {
+      const res = await api.get(`/checkin/client/${encodeURIComponent(clean)}`);
+      const { client, autoVoucherCode, autoVoucherReason } = res.data;
+
+      setLinkedClient({
+        ...client,
+        autoVoucherCode: autoVoucherCode || null,
+        autoVoucherReason: autoVoucherReason || null
+      });
+      setUsernameQuery(client.username);
+
+      if (client.isBlocked) {
+        setGuestName('');
+        setAppliedVoucher(null);
+        return false;
+      }
+
+      setGuestName(client.fullName);
+
+      if (autoVoucherCode) {
+        if (preparedSession) {
+          applyVoucher(autoVoucherCode);
+        } else {
+          pendingVoucherCodeRef.current = autoVoucherCode;
+        }
+      } else {
+        setAppliedVoucher(null);
+      }
+
+      return true;
+    } catch (err) {
+      setLinkedClient(null);
+      setClientLookupError(err.response?.data?.error || 'Cliente não encontrado.');
+      return false;
+    } finally {
+      setIsLookingUpClient(false);
+    }
+  }, [preparedSession, applyVoucher]);
+
+  const clearLinkedClient = useCallback(() => {
+    setLinkedClient(null);
+    setUsernameQuery('');
+    setClientLookupError('');
+    setGuestName('');
+    setAppliedVoucher(null);
+    setVoucherError('');
+  }, []);
+
+  const toggleAccessMode = useCallback(() => {
+    setAccessMode((prev) => {
+      const next = prev === 'name' ? 'username' : 'name';
+      setLinkedClient(null);
+      setUsernameQuery('');
+      setClientLookupError('');
+      setGuestName('');
+      setAppliedVoucher(null);
+      setVoucherError('');
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     if (preparedSession && pendingVoucherCodeRef.current) {
       const code = pendingVoucherCodeRef.current;
@@ -409,7 +488,11 @@ export function useCheckIn(unitId, shiftId) {
   }, [entryPrice, lockerPrice, wristbandCharge, additionalsSubtotal, discountAmt]);
 
   const resetForm = useCallback(() => {
+    setAccessMode('name');
     setGuestName('');
+    setUsernameQuery('');
+    setLinkedClient(null);
+    setClientLookupError('');
     setPreparedSession(null);
     setNfcLinked(false);
     setNfcData(null);
@@ -445,6 +528,7 @@ export function useCheckIn(unitId, shiftId) {
 
       const payload = {
         guestName: guestName.trim(),
+        clientAccountId: linkedClient?.id || null,
         comandaCode: preparedSession?.comandaCode,
         nfcHash: nfcEnabled ? nfcData : null,
         lockerId: selectedLocker?.id || null,
@@ -475,6 +559,7 @@ export function useCheckIn(unitId, shiftId) {
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
       queryClient.invalidateQueries({ queryKey: ['voucherChildren'] });
+      queryClient.invalidateQueries({ queryKey: ['clients'] });
 
       resetForm();
       setIsCardHovered(false);
@@ -489,9 +574,11 @@ export function useCheckIn(unitId, shiftId) {
   const hasLockerSelected = Boolean(selectedLocker || selectedTier);
   const hasValidNfc = !nfcEnabled || nfcLinked;
   const hasValidCompanion = !requiresCompanionName || companionName.trim().length > 0;
+  const isClientBlocked = Boolean(linkedClient?.isBlocked);
 
   const canLaunch =
     isGuestActive &&
+    !isClientBlocked &&
     Boolean(preparedSession?.comandaCode) &&
     hasLockerSelected &&
     hasValidNfc &&
@@ -550,6 +637,11 @@ export function useCheckIn(unitId, shiftId) {
 
   return {
     state: {
+      accessMode,
+      usernameQuery,
+      linkedClient,
+      isLookingUpClient,
+      clientLookupError,
       comandaCode: preparedSession?.comandaCode || '',
       priceRuleLabel: preparedSession?.priceRuleLabel || '',
       entryPrice,
@@ -590,6 +682,10 @@ export function useCheckIn(unitId, shiftId) {
       apiError
     },
     actions: {
+      toggleAccessMode,
+      setUsernameQuery,
+      lookupClientByUsername,
+      clearLinkedClient,
       setGuestName,
       verifyAndLinkWristband,
       unlinkWristband: () => {

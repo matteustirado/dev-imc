@@ -3,6 +3,7 @@ import {
   prepareCheckIn,
   checkWristbandAvailability,
   lookupActiveCheckIn,
+  lookupClientByUsername,
   getActiveCheckIns,
   createCheckin
 } from '../controllers/checkin.controller.js';
@@ -16,6 +17,7 @@ router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 router.get('/prepare', prepareCheckIn);
 router.get('/active', getActiveCheckIns);
 router.get('/lookup', lookupActiveCheckIn);
+router.get('/client/:username', lookupClientByUsername);
 router.get('/wristband/:hash', checkWristbandAvailability);
 router.post('/', createCheckin);
 
