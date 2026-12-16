@@ -13,6 +13,7 @@ import {
   Search,
   UserCheck
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 
 function getBenefitSummary(voucher) {
   const rules = voucher.rules || {};
@@ -93,6 +94,10 @@ export function VoucherList({
   const [search, setSearch] = useState('');
   const [itemToDelete, setItemToDelete] = useState(null);
 
+  const tabsDrag = useDragToScroll('x');
+  const listDrag = useDragToScroll('y');
+  const childrenDrag = useDragToScroll('y');
+
   const filteredVouchers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return vouchers.filter((v) => {
@@ -111,7 +116,10 @@ export function VoucherList({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
       <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+        <div
+          {...tabsDrag.dragProps}
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
+        >
           {[
             { id: 'ALL', label: `Todos (${vouchers.length})` },
             { id: 'CODE', label: 'Códigos' },
@@ -148,7 +156,10 @@ export function VoucherList({
       </div>
 
       {filterTab === 'CHILDREN' ? (
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+        <div
+          {...childrenDrag.dragProps}
+          className="flex-1 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing select-none"
+        >
           {isLoading ? (
             <div className="py-12 flex items-center justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
           ) : pendingChildren.length === 0 ? (
@@ -199,7 +210,10 @@ export function VoucherList({
             <span className="text-right pr-2">Ações</span>
           </div>
 
-          <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+          <div
+            {...listDrag.dragProps}
+            className="flex-1 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing select-none"
+          >
             <div className="flex flex-col gap-2">
               {isLoading ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-3">
