@@ -27,9 +27,10 @@ export const login = async (req, res) => {
     }
 
     const rawUsername = String(req.body?.username || '').trim();
+    const normalizedUsername = rawUsername.replace(/^@+/, '').toLowerCase();
     const rawPassword = String(req.body?.password || '');
 
-    if (!rawUsername || !rawPassword) {
+    if (!normalizedUsername || !rawPassword) {
       return res.status(400).json({ error: 'Usuário e senha são obrigatórios.' });
     }
 
@@ -37,8 +38,13 @@ export const login = async (req, res) => {
       return res.status(401).json({ error: GENERIC_AUTH_ERROR });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { username: rawUsername },
+    const user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { username: normalizedUsername },
+          { username: rawUsername }
+        ]
+      },
       include: {
         staffProfile: {
           select: {

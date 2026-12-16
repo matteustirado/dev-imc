@@ -288,7 +288,7 @@ export const changeMyPassword = async (req, res) => {
 
     const userRecord = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, password: true }
+      select: { id: true, username: true, password: true }
     });
 
     if (!userRecord) {
@@ -303,12 +303,23 @@ export const changeMyPassword = async (req, res) => {
     }
 
     const newHash = await bcrypt.hash(rawNew, 10);
+    const normalizedUsername = String(userRecord.username || '').trim().toLowerCase();
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: userId },
         data: { password: newHash }
       });
+
+      if (normalizedUsername) {
+        await tx.clientAccount.updateMany({
+          where: { username: normalizedUsername },
+          data: {
+            password: newHash,
+            passwordChangedAt: new Date()
+          }
+        });
+      }
 
       await tx.auditEvent.create({
         data: {

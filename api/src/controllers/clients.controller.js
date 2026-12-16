@@ -339,9 +339,12 @@ export const updateClientCriticalData = async (req, res) => {
       formattedCpf = formatCpfMask(cpfDigits);
     }
 
-    const [takenUsername, takenEmail, takenCpf] = await Promise.all([
+    const [takenUsername, takenStaffUsername, takenEmail, takenCpf] = await Promise.all([
       username !== existing.username
         ? prisma.clientAccount.findFirst({ where: { username, id: { not: existing.id } }, select: { id: true } })
+        : Promise.resolve(null),
+      username !== existing.username
+        ? prisma.user.findUnique({ where: { username }, select: { id: true } })
         : Promise.resolve(null),
       email !== existing.email
         ? prisma.clientAccount.findFirst({ where: { email, id: { not: existing.id } }, select: { id: true } })
@@ -351,8 +354,12 @@ export const updateClientCriticalData = async (req, res) => {
         : Promise.resolve(null)
     ]);
 
-    if (takenUsername) {
-      return res.status(409).json({ error: 'Este @username já está em uso por outro cliente.' });
+    if (takenUsername || takenStaffUsername) {
+      return res.status(409).json({
+        error: takenStaffUsername
+          ? 'Este @username já está em uso por um colaborador no Vórtice.'
+          : 'Este @username já está em uso por outro cliente.'
+      });
     }
     if (takenEmail) {
       return res.status(409).json({ error: 'Este e-mail já está cadastrado em outra conta.' });
@@ -394,6 +401,13 @@ export const updateClientCriticalData = async (req, res) => {
           }
         }
       });
+
+      if (username !== existing.username) {
+        await tx.user.updateMany({
+          where: { username: existing.username },
+          data: { username }
+        });
+      }
 
       await tx.auditEvent.create({
         data: {
@@ -475,6 +489,11 @@ export const resetClientPassword = async (req, res) => {
           password: hashedPassword,
           passwordChangedAt: new Date()
         }
+      });
+
+      await tx.user.updateMany({
+        where: { username: existing.username },
+        data: { password: hashedPassword }
       });
 
       await tx.auditEvent.create({

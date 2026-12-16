@@ -173,6 +173,24 @@ function formatClaimForSite(claim, client) {
   };
 }
 
+async function resolveUniqueMirrorEmail(staffUser, normalizedUsername) {
+  const candidates = [];
+  const primary = normalizeEmail(staffUser.email);
+  if (primary && isValidEmail(primary)) candidates.push(primary);
+  candidates.push(`${normalizedUsername}@staff.vortice.local`);
+  candidates.push(`${normalizedUsername}+staff@vortice.local`);
+
+  for (const candidate of candidates) {
+    const taken = await prisma.clientAccount.findUnique({
+      where: { email: candidate },
+      select: { id: true }
+    });
+    if (!taken) return candidate;
+  }
+
+  return `${normalizedUsername}.${crypto.randomBytes(3).toString('hex')}@staff.vortice.local`;
+}
+
 async function ensureMirrorClientForStaffUser(staffUser) {
   const normalizedUsername = normalizeUsername(staffUser.username);
   const staffProfile = staffUser.staffProfile || {};
@@ -181,28 +199,20 @@ async function ensureMirrorClientForStaffUser(staffUser) {
   });
 
   if (existingByUsername) {
+    const passwordChanged = existingByUsername.password !== staffUser.password;
     return prisma.clientAccount.update({
       where: { id: existingByUsername.id },
       data: {
         fullName: staffUser.name || existingByUsername.fullName,
         password: staffUser.password,
+        ...(passwordChanged ? { passwordChangedAt: new Date() } : {}),
         lastLoginAt: new Date()
       }
     });
   }
 
-  let safeEmail = normalizeEmail(staffUser.email);
-  if (!safeEmail || !isValidEmail(safeEmail)) {
-    safeEmail = `${normalizedUsername}@staff.vortice.local`;
-  } else {
-    const emailTaken = await prisma.clientAccount.findUnique({
-      where: { email: safeEmail },
-      select: { id: true }
-    });
-    if (emailTaken) {
-      safeEmail = `${normalizedUsername}+staff@vortice.local`;
-    }
-  }
+  const safeEmail = await resolveUniqueMirrorEmail(staffUser, normalizedUsername);
+  const unitId = staffUser.unitId || (await resolvePublicUnitId());
 
   let safeCpf = null;
   if (staffProfile.cpf) {
@@ -227,7 +237,7 @@ async function ensureMirrorClientForStaffUser(staffUser) {
 
   return prisma.clientAccount.create({
     data: {
-      unitId: staffUser.unitId,
+      unitId,
       fullName: staffUser.name || normalizedUsername,
       username: normalizedUsername,
       email: safeEmail,

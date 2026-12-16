@@ -1,6 +1,6 @@
 # Vórtice · Ipanema Men’s Club
 
-O Vórtice é a plataforma operacional e administrativa do Ipanema Men’s Club, integrada ao portal institucional `ipanema-rio`. A recepção abre o turno, registra entradas, aplica cupons nominais do portal, aloca armários e pulseiras NFC, consulta comandas e conclui o checkout. O bar acompanha pedidos em filas por estação, a gestão controla preços, vouchers, cardápio, estoque, equipe, recrutamento, clientes do portal e relatórios, e o modo Marketing gerencia o CMS multilíngue do site, o blog, os cupons públicos e a caixa de contato.
+O Vórtice é a plataforma operacional e administrativa do Ipanema Men’s Club, integrada ao portal institucional `ipanema-rio`. A recepção abre o turno, registra entradas, aplica cupons nominais e benefícios automáticos vinculados ao `@username`, aloca armários e pulseiras NFC, consulta comandas e conclui o checkout. O bar acompanha pedidos em filas por estação (`Soft` e `Prep`) com personalização visual e configurações pessoais, a gestão controla preços, vouchers, cardápio, estoque, equipe, recrutamento, clientes do portal e relatórios, e o modo Marketing gerencia o CMS multilíngue do site (incluindo carta de drinks vinculada ao cardápio), o blog, os cupons públicos e a caixa de contato.
 
 ## Guias
 
@@ -14,8 +14,8 @@ O Vórtice é a plataforma operacional e administrativa do Ipanema Men’s Club,
 
 ## Componentes
 
-- **Web.** React 18, Vite e Tailwind CSS, com TanStack Query para cache remoto, Socket.IO em tempo real e interface espacial dividida por modos (`Dashboard`, `Operacional`, `Consumo`, `Marketing` e terminais `PDV`, `Autoatendimento` e `Bar Soft/Prep`).
-- **API.** Express, Prisma ORM, MySQL 8 e Socket.IO. Implementa RBAC 0–7, autenticação dupla (cookies HttpOnly para equipe e Bearer JWT para clientes do `ipanema-rio`), sanitização de imagens `.webp` via `multer` + `sharp`, inspeção de segurança para currículos PDF e serviço de tradução automática `PT → EN / ES`.
-- **Infraestrutura.** Docker Compose para MySQL local. Em produção, stack com MySQL 8 (`db`), API Node (`api`), frontend via Nginx (`web`) e Cloudflare Tunnel (`tunnel`), com CORS dedicado ao `ipanema-rio` e Cloudflare R2 para mídias públicas (`branding`, `site`, `clients`) e currículos privados (`private-resumes`).
+* **Web.** React 18, Vite e Tailwind CSS, com TanStack Query para cache remoto, Socket.IO em tempo real e interface espacial dividida por modos (`Dashboard`, `Operacional`, `Consumo`, `Marketing` e terminais `PDV`, `Autoatendimento` e `Bar Soft/Prep` com papel de parede e preferências por operador).
+* **API.** Express, Prisma ORM, MySQL 8 e Socket.IO. Implementa RBAC 0–7, autenticação unificada entre equipe e portal `ipanema-rio` (com unicidade global de `@username` e sincronia de senha), motor de vouchers com critérios automáticos de cadastro (`BIRTHDAY`, `AGE_RANGE`, `SIGNUP_PERIOD`), enriquecimento da carta de drinks a partir do Cardápio, sanitização de imagens `.webp` via `multer` + `sharp`, inspeção de segurança para currículos PDF, SSE (`/api/public/events`) e tradução automática `PT → EN / ES`.
+* **Infraestrutura.** Docker Compose para MySQL local. Em produção, stack com MySQL 8 (`db`), API Node (`api`), frontend via Nginx (`web`) e Cloudflare Tunnel (`tunnel`), com rede compartilhada para o `ipanema-rio` e Cloudflare R2 para mídias públicas (`branding`, `site`, `clients`) e currículos privados (`private-resumes`).
 
 Os guias acompanham o código versionado na branch `main` de `matteustirado/dev-imc`. [Repositório](https://github.com/matteustirado/dev-imc/tree/main)
