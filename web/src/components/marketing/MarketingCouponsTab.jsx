@@ -284,7 +284,7 @@ export function MarketingCouponsTab({ couponsData }) {
                 <h3 className="text-lg font-black text-ink truncate mt-0.5">{activeCoupon.name}</h3>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="grid grid-cols-1 md:grid-cols-[minmax(170px,0.75fr)_1.25fr] gap-4">
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-bold text-ink">
                     Cota Diária de Emissões no Site (Opcional)
@@ -295,13 +295,13 @@ export function MarketingCouponsTab({ couponsData }) {
                     value={draft.siteDailyLimit}
                     onChange={(e) => setDraft((prev) => ({ ...prev, siteDailyLimit: e.target.value }))}
                     placeholder="Sem limite diário"
-                    className="pos-input h-11! px-4! rounded-xl! text-[13px]! font-bold tabular-nums"
+                    className="pos-input h-10! px-3.5! rounded-xl! text-[13px]! font-bold tabular-nums"
                   />
                 </div>
 
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2 min-w-0">
                   <label className="text-xs font-bold text-ink">Dias da Semana Liberados</label>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid grid-cols-7 gap-1">
                     {WEEKDAY_BUTTONS.map((w) => {
                       const active = (draft.siteMeta.weekdays || []).includes(w.day);
                       return (
@@ -309,7 +309,7 @@ export function MarketingCouponsTab({ couponsData }) {
                           key={w.day}
                           type="button"
                           onClick={() => toggleWeekday(w.day)}
-                          className={`h-11 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-all ${
+                          className={`h-10 px-1 rounded-xl border text-[11px] font-bold flex items-center justify-center min-w-0 cursor-pointer transition-all ${
                             active
                               ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
                               : 'bg-(--color-solid-panel)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)!'
