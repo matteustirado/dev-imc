@@ -320,8 +320,11 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                 options={BIRTHDAY_WINDOWS}
                 onChange={(val) => updateRule('birthdayWindow', val)}
               />
-              <div className="flex items-center text-xs text-ink-muted leading-relaxed">
-                O sistema cruza a data de nascimento cadastrada no site ao buscar o <strong className="text-ink mx-1">@username</strong> no Check-in e aplica automaticamente.
+              <div className="flex items-center">
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  O sistema cruza a data de nascimento cadastrada no site ao buscar o{' '}
+                  <strong className="text-ink">@username</strong> no Check-in e aplica automaticamente.
+                </p>
               </div>
             </div>
           )}
