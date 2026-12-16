@@ -256,9 +256,18 @@ export const saveFixedMember = async (req, res) => {
           finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
         }
       } else {
-        const cleanUsername = String(data.username || '').trim().toLowerCase().replace(/\s/g, '');
+        const cleanUsername = String(data.username || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s/g, '');
         if (!cleanUsername) {
           return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
+        }
+        if (cleanUsername !== existing.username) {
+          const clientConflict = await prisma.clientAccount.findUnique({
+            where: { username: cleanUsername },
+            select: { id: true }
+          });
+          if (clientConflict) {
+            return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
+          }
         }
         finalUsername = cleanUsername;
       }
@@ -323,6 +332,16 @@ export const saveFixedMember = async (req, res) => {
           }
         });
 
+        if (requestedRole !== 'NONE' && (hashedPassword || finalUsername !== existing.username)) {
+          await tx.clientAccount.updateMany({
+            where: { username: existing.username },
+            data: {
+              ...(finalUsername !== existing.username ? { username: finalUsername } : {}),
+              ...(hashedPassword ? { password: hashedPassword, passwordChangedAt: new Date() } : {})
+            }
+          });
+        }
+
         await tx.auditEvent.create({
           data: {
             unitId,
@@ -364,10 +383,17 @@ export const saveFixedMember = async (req, res) => {
       finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
       hashedPassword = await hashPassword(crypto.randomBytes(24).toString('hex'));
     } else {
-      finalUsername = String(data.username || '').trim().toLowerCase().replace(/\s/g, '');
+      finalUsername = String(data.username || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s/g, '');
       const rawPass = String(data.password || '').trim();
       if (!finalUsername) {
         return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
+      }
+      const clientConflict = await prisma.clientAccount.findUnique({
+        where: { username: finalUsername },
+        select: { id: true }
+      });
+      if (clientConflict) {
+        return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
       }
       if (rawPass.length < 6) {
         return res.status(400).json({ error: 'A senha de acesso deve possuir no mínimo 6 caracteres.' });

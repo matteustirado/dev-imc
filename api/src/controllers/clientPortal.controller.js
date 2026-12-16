@@ -173,6 +173,77 @@ function formatClaimForSite(claim, client) {
   };
 }
 
+async function ensureMirrorClientForStaffUser(staffUser) {
+  const normalizedUsername = normalizeUsername(staffUser.username);
+  const staffProfile = staffUser.staffProfile || {};
+  const existingByUsername = await prisma.clientAccount.findUnique({
+    where: { username: normalizedUsername }
+  });
+
+  if (existingByUsername) {
+    return prisma.clientAccount.update({
+      where: { id: existingByUsername.id },
+      data: {
+        fullName: staffUser.name || existingByUsername.fullName,
+        password: staffUser.password,
+        lastLoginAt: new Date()
+      }
+    });
+  }
+
+  let safeEmail = normalizeEmail(staffUser.email);
+  if (!safeEmail || !isValidEmail(safeEmail)) {
+    safeEmail = `${normalizedUsername}@staff.vortice.local`;
+  } else {
+    const emailTaken = await prisma.clientAccount.findUnique({
+      where: { email: safeEmail },
+      select: { id: true }
+    });
+    if (emailTaken) {
+      safeEmail = `${normalizedUsername}+staff@vortice.local`;
+    }
+  }
+
+  let safeCpf = null;
+  if (staffProfile.cpf) {
+    const digits = sanitizeDigits(staffProfile.cpf);
+    if (isValidBrazilianCpf(digits)) {
+      const masked = formatCpfMask(digits);
+      const cpfTaken = await prisma.clientAccount.findUnique({
+        where: { cpf: masked },
+        select: { id: true }
+      });
+      if (!cpfTaken) {
+        safeCpf = masked;
+      }
+    }
+  }
+
+  const birthDate = staffProfile.birthDate
+    ? new Date(staffProfile.birthDate)
+    : new Date('1990-01-01T00:00:00.000Z');
+  const phone = String(staffProfile.whatsapp || '').trim() || '00000000000';
+  const fullPhone = `+55 ${phone}`.trim();
+
+  return prisma.clientAccount.create({
+    data: {
+      unitId: staffUser.unitId,
+      fullName: staffUser.name || normalizedUsername,
+      username: normalizedUsername,
+      email: safeEmail,
+      password: staffUser.password,
+      cpf: safeCpf,
+      isForeigner: !safeCpf,
+      birthDate,
+      ddi: '+55',
+      phone,
+      fullPhone,
+      avatarUrl: staffProfile.avatarBase64 || null,
+      lastLoginAt: new Date()
+    }
+  });
+}
+
 export const checkUsernameAvailability = async (req, res) => {
   try {
     const username = normalizeUsername(req.query.username);
@@ -193,13 +264,19 @@ export const checkUsernameAvailability = async (req, res) => {
       });
     }
 
-    const existing = await prisma.clientAccount.findUnique({
-      where: { username },
-      select: { id: true }
-    });
+    const [existingClient, existingStaff] = await Promise.all([
+      prisma.clientAccount.findUnique({
+        where: { username },
+        select: { id: true }
+      }),
+      prisma.user.findUnique({
+        where: { username },
+        select: { id: true }
+      })
+    ]);
 
     return res.json({
-      available: !existing,
+      available: !existingClient && !existingStaff,
       username
     });
   } catch (error) {
@@ -313,15 +390,16 @@ export const registerClient = async (req, res) => {
       });
     }
 
-    const [byUsername, byEmail, byCpf] = await Promise.all([
+    const [byUsername, byStaffUsername, byEmail, byCpf] = await Promise.all([
       prisma.clientAccount.findUnique({ where: { username }, select: { id: true } }),
+      prisma.user.findUnique({ where: { username }, select: { id: true } }),
       prisma.clientAccount.findUnique({ where: { email }, select: { id: true } }),
       formattedCpf
         ? prisma.clientAccount.findUnique({ where: { cpf: formattedCpf }, select: { id: true } })
         : Promise.resolve(null)
     ]);
 
-    if (byUsername) {
+    if (byUsername || byStaffUsername) {
       return res.status(409).json({
         code: 'USERNAME_TAKEN',
         message: 'Este @username já está em uso.',
@@ -420,14 +498,58 @@ export const loginClient = async (req, res) => {
     const emailCandidate = normalizeEmail(rawIdentifier);
     const usernameCandidate = normalizeUsername(rawIdentifier);
 
-    const client = await prisma.clientAccount.findFirst({
-      where: {
-        OR: [
-          { email: emailCandidate },
-          { username: usernameCandidate }
-        ]
+    const [client, staffUser] = await Promise.all([
+      prisma.clientAccount.findFirst({
+        where: {
+          OR: [
+            { email: emailCandidate },
+            { username: usernameCandidate }
+          ]
+        }
+      }),
+      prisma.user.findFirst({
+        where: {
+          role: { not: 'NONE' },
+          OR: [
+            { username: usernameCandidate },
+            ...(emailCandidate ? [{ email: emailCandidate }] : [])
+          ]
+        },
+        include: {
+          staffProfile: true
+        }
+      })
+    ]);
+
+    if (staffUser) {
+      const staffPassValid = await bcrypt.compare(rawPassword, staffUser.password || DUMMY_PASSWORD_HASH);
+      if (staffPassValid) {
+        if (!staffUser.isActive) {
+          return res.status(403).json({
+            code: 'ACCOUNT_BLOCKED',
+            message: 'Sua conta está inativa no Vórtice. Procure a gerência.',
+            details: {}
+          });
+        }
+
+        const mirrorClient = await ensureMirrorClientForStaffUser(staffUser);
+        if (mirrorClient.isBlocked) {
+          return res.status(403).json({
+            code: 'ACCOUNT_BLOCKED',
+            message: 'Sua conta está bloqueada pela equipe. Procure a recepção para regularizar.',
+            details: {
+              reason: mirrorClient.blockReason || null
+            }
+          });
+        }
+
+        const token = signClientToken(mirrorClient);
+        return res.json({
+          token,
+          user: formatClientForSite(req, mirrorClient)
+        });
       }
-    });
+    }
 
     const hashToCompare = client?.password || DUMMY_PASSWORD_HASH;
     const isPasswordValid = await bcrypt.compare(rawPassword, hashToCompare);
@@ -700,6 +822,11 @@ export const changeClientPassword = async (req, res) => {
         password: hashedPassword,
         passwordChangedAt: new Date()
       }
+    });
+
+    await prisma.user.updateMany({
+      where: { username: existing.username },
+      data: { password: hashedPassword }
     });
 
     const token = signClientToken(updated);

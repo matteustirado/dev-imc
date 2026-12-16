@@ -617,7 +617,6 @@ function AppContent() {
 
   const showWorkspaceBackdrop =
     !loading &&
-    !isBarTerminal &&
     ((Boolean(user) && authTransition !== 'exiting') || authTransition === 'entering');
 
   const activeDayWallpaper =
@@ -760,7 +759,7 @@ function AppContent() {
   return (
     <div
       className="w-full h-screen overflow-hidden relative bg-[#0e1929]"
-      data-theme={user && !isBarTerminal ? theme : 'night'}
+      data-theme={user ? theme : 'night'}
     >
       <div className="fixed inset-0 z-0 overflow-hidden bg-[#0e1929] pointer-events-none">
         <div
@@ -868,12 +867,28 @@ function AppContent() {
               socket={socket}
               onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
               onOpenChat={handleOpenChat}
+              onOpenSettings={handleOpenSettings}
               unreadChatCount={totalUnreadChat}
             />
           </div>
           {renderTransientBanner()}
           {globalModal?.id === 'chat' && (
             <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+          )}
+          {globalModal?.id === 'settings' && (
+            <SettingsModal
+              originRect={globalModal.rect}
+              onClose={() => {
+                setPreviewWallpapers(null);
+                setGlobalModal(null);
+              }}
+              currentTheme={theme}
+              onThemeChange={(nextTheme) => {
+                setTheme(nextTheme);
+                saveLastTheme(nextTheme);
+              }}
+              onPreviewWallpapers={setPreviewWallpapers}
+            />
           )}
         </>
       ) : (

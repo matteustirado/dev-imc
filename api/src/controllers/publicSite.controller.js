@@ -83,7 +83,7 @@ function resolveMediaTree(req, siteConfig) {
   };
 }
 
-function resolveSpacesTree(req, rawSpaces) {
+function resolveSpacesTree(req, rawSpaces, productMap = new Map()) {
   const source = Array.isArray(rawSpaces) && rawSpaces.length > 0 ? rawSpaces : DEFAULT_SITE_CONFIG.spaces;
 
   return source.map((space) => {
@@ -95,10 +95,28 @@ function resolveSpacesTree(req, rawSpaces) {
       }));
     }
     if (Array.isArray(space.items)) {
-      next.items = space.items.map((item) => ({
-        ...item,
-        imageUrl: resolvePublicMediaUrl(req, item?.imageUrl || '')
-      }));
+      next.items = space.items.map((item) => {
+        const linkedProduct = item?.catalogProductId
+          ? productMap.get(String(item.catalogProductId))
+          : null;
+
+        return {
+          ...item,
+          imageUrl: resolvePublicMediaUrl(req, item?.imageUrl || ''),
+          catalogData: linkedProduct
+            ? {
+                productId: linkedProduct.id,
+                productName: linkedProduct.name,
+                categoryName: linkedProduct.category?.name || '',
+                description: linkedProduct.description || '',
+                allergyAlert: linkedProduct.allergyAlert || '',
+                ingredients: (linkedProduct.ingredients || [])
+                  .map((ing) => String(ing?.name || '').trim())
+                  .filter(Boolean)
+              }
+            : null
+        };
+      });
     }
     return next;
   });
@@ -169,6 +187,45 @@ export const getPublicSiteData = async (req, res) => {
       })
     ]);
 
+    const rawSpaces = Array.isArray(siteConfig?.spaces) && siteConfig.spaces.length > 0
+      ? siteConfig.spaces
+      : DEFAULT_SITE_CONFIG.spaces;
+
+    const linkedProductIds = [
+      ...new Set(
+        rawSpaces.flatMap((space) =>
+          Array.isArray(space?.items)
+            ? space.items
+                .map((item) => (item?.catalogProductId ? String(item.catalogProductId).trim() : ''))
+                .filter(Boolean)
+            : []
+        )
+      )
+    ];
+
+    const linkedProducts = linkedProductIds.length > 0
+      ? await prisma.product.findMany({
+          where: {
+            unitId,
+            id: { in: linkedProductIds },
+            isActive: true
+          },
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            allergyAlert: true,
+            category: { select: { name: true } },
+            ingredients: {
+              orderBy: { position: 'asc' },
+              select: { name: true }
+            }
+          }
+        })
+      : [];
+
+    const productMap = new Map(linkedProducts.map((p) => [p.id, p]));
+
     const activeCoupons = rawCoupons
       .filter((coupon) => {
         if (coupon.usageLimit !== null && coupon.usageLimit !== undefined) {
@@ -192,7 +249,7 @@ export const getPublicSiteData = async (req, res) => {
             : DEFAULT_SITE_CONFIG.hero.slides
       },
       pricing: buildPublicPricing(unitSettings, priceRules),
-      spaces: resolveSpacesTree(req, siteConfig?.spaces),
+      spaces: resolveSpacesTree(req, siteConfig?.spaces, productMap),
       socialLinks: resolveSocialLinks(siteConfig?.socialLinks),
       location: {
         ...DEFAULT_SITE_CONFIG.location,

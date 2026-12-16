@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
-import { Save, Loader2, Plus, Trash2, Check, Layers, Wine } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Save, Loader2, Plus, Trash2, Check, Layers, Wine, Link2, Sparkles } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { useMenu } from '../cardapio/useMenu';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
@@ -16,6 +17,24 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
   const [spacesDraft, setSpacesDraft] = useState([]);
   const [savedNotice, setSavedNotice] = useState('');
   const [saveError, setSaveError] = useState('');
+
+  const { state: menuState } = useMenu();
+  const catalogDrinkOptions = useMemo(() => {
+    const items = menuState.menuItems || [];
+    return items
+      .filter((item) => item.kind !== 'ADDITIONAL' && item.group !== 'Adicionais' && item.group !== 'Serviços')
+      .sort((a, b) => {
+        const aIsDrink = a.group === 'Bebidas' ? 0 : 1;
+        const bIsDrink = b.group === 'Bebidas' ? 0 : 1;
+        if (aIsDrink !== bIsDrink) return aIsDrink - bIsDrink;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+  }, [menuState.menuItems]);
+
+  const catalogById = useMemo(
+    () => new Map(catalogDrinkOptions.map((item) => [item.id, item])),
+    [catalogDrinkOptions]
+  );
 
   const tabsDrag = useDragToScroll('x');
   const contentDrag = useDragToScroll('y');
@@ -96,12 +115,38 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
         {
           id: `drink-${Date.now()}`,
           type: 'signature',
+          catalogProductId: '',
           name: { pt: '', en: '', es: '' },
           ingredients: { pt: '', en: '', es: '' },
           imageUrl: '',
           imageAlt: { pt: '', en: '', es: '' }
         }
       ]
+    }));
+  };
+
+  const applyCatalogInfoToDrink = (idx, product) => {
+    if (!product) return;
+    const ingText = Array.isArray(product.ingredients) && product.ingredients.length > 0
+      ? product.ingredients.join(', ')
+      : (product.description || '');
+
+    updateCurrentSpace((s) => ({
+      ...s,
+      items: s.items.map((d, i) => {
+        if (i !== idx) return d;
+        return {
+          ...d,
+          name: {
+            ...(d.name || { pt: '', en: '', es: '' }),
+            pt: d.name?.pt || product.name
+          },
+          ingredients: {
+            ...(d.ingredients || { pt: '', en: '', es: '' }),
+            pt: ingText || d.ingredients?.pt || ''
+          }
+        };
+      })
     }));
   };
 
@@ -418,7 +463,7 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
                   Drinks da Carta ({currentSpace.items?.length || 0})
                 </h3>
                 <p className="text-xs text-ink-muted mt-1">
-                  Exibição editorial sem preços, filtrável entre Autorais e Clássicos no site.
+                  Exibição editorial sem preços. Vincule cada drink ao Cardápio do Vórtice para puxar os ingredientes automaticamente no detalhe do site.
                 </p>
               </div>
               <button
@@ -436,110 +481,173 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
               </div>
             ) : (
               <div className="flex flex-col gap-5">
-                {currentSpace.items.map((drink, idx) => (
-                  <div key={drink.id || idx} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">
-                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs font-black uppercase text-accent">
-                          Drink #{idx + 1}
-                        </span>
-                        <div className="flex items-center gap-1 bg-solid-card border border-solid-border-strong rounded-xl p-1">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateCurrentSpace((s) => ({
-                                ...s,
-                                items: s.items.map((d, i) => (i === idx ? { ...d, type: 'signature' } : d))
-                              }))
-                            }
-                            className={`h-7 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
-                              drink.type !== 'classic'
-                                ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
-                                : 'bg-transparent border-transparent text-(--color-ink-muted)! hover:text-(--color-ink)!'
-                            }`}
-                          >
-                            Autoral
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateCurrentSpace((s) => ({
-                                ...s,
-                                items: s.items.map((d, i) => (i === idx ? { ...d, type: 'classic' } : d))
-                              }))
-                            }
-                            className={`h-7 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
-                              drink.type === 'classic'
-                                ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
-                                : 'bg-transparent border-transparent text-(--color-ink-muted)! hover:text-(--color-ink)!'
-                            }`}
-                          >
-                            Clássico
-                          </button>
+                {currentSpace.items.map((drink, idx) => {
+                  const linkedProduct = drink.catalogProductId
+                    ? catalogById.get(drink.catalogProductId)
+                    : null;
+
+                  return (
+                    <div key={drink.id || idx} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">
+                      <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs font-black uppercase text-accent">
+                            Drink #{idx + 1}
+                          </span>
+                          <div className="flex items-center gap-1 bg-solid-card border border-solid-border-strong rounded-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCurrentSpace((s) => ({
+                                  ...s,
+                                  items: s.items.map((d, i) => (i === idx ? { ...d, type: 'signature' } : d))
+                                }))
+                              }
+                              className={`h-7 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+                                drink.type !== 'classic'
+                                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                  : 'bg-transparent border-transparent text-(--color-ink-muted)! hover:text-(--color-ink)!'
+                              }`}
+                            >
+                              Autoral
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateCurrentSpace((s) => ({
+                                  ...s,
+                                  items: s.items.map((d, i) => (i === idx ? { ...d, type: 'classic' } : d))
+                                }))
+                              }
+                              className={`h-7 px-3 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
+                                drink.type === 'classic'
+                                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
+                                  : 'bg-transparent border-transparent text-(--color-ink-muted)! hover:text-(--color-ink)!'
+                              }`}
+                            >
+                              Clássico
+                            </button>
+                          </div>
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCurrentSpace((s) => ({
+                              ...s,
+                              items: s.items.filter((_, i) => i !== idx)
+                            }))
+                          }
+                          className="text-xs font-bold text-danger hover:underline flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={13} /> Remover
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() =>
+                      <div className="p-3.5 rounded-xl bg-solid-card border border-solid-border-strong flex flex-col gap-2.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <label className="text-[11px] font-bold uppercase tracking-wider text-ink-muted flex items-center gap-1.5">
+                            <Link2 size={13} className="text-accent" />
+                            <span>Vincular ao Cardápio do Vórtice (Opcional)</span>
+                          </label>
+                          {linkedProduct && (
+                            <button
+                              type="button"
+                              onClick={() => applyCatalogInfoToDrink(idx, linkedProduct)}
+                              className="text-[11px] font-bold text-accent hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <Sparkles size={12} /> Copiar dados do Cardápio
+                            </button>
+                          )}
+                        </div>
+
+                        <select
+                          value={drink.catalogProductId || ''}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            updateCurrentSpace((s) => ({
+                              ...s,
+                              items: s.items.map((d, i) =>
+                                i === idx ? { ...d, catalogProductId: nextId } : d
+                              )
+                            }));
+                          }}
+                          className="pos-input h-10 text-xs font-semibold cursor-pointer"
+                        >
+                          <option value="">Sem vínculo com o Cardápio</option>
+                          {catalogDrinkOptions.map((prod) => (
+                            <option key={prod.id} value={prod.id}>
+                              {prod.name} {prod.category ? `(${prod.category})` : ''}
+                            </option>
+                          ))}
+                        </select>
+
+                        {linkedProduct && (
+                          <div className="text-[11px] text-ink-muted leading-relaxed flex flex-col gap-1 pt-1 border-t border-solid-border">
+                            {linkedProduct.ingredients?.length > 0 ? (
+                              <span>
+                                <strong className="text-ink">Ingredientes puxados no site:</strong>{' '}
+                                {linkedProduct.ingredients.join(', ')}
+                              </span>
+                            ) : (
+                              <span>Este produto ainda não possui ingredientes cadastrados no Cardápio.</span>
+                            )}
+                            {linkedProduct.allergyAlert && (
+                              <span className="text-warning font-semibold">
+                                Alerta de alergia: {linkedProduct.allergyAlert}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <LocalizedInput
+                        label="Nome do Drink"
+                        value={drink.name}
+                        onChange={(val) =>
                           updateCurrentSpace((s) => ({
                             ...s,
-                            items: s.items.filter((_, i) => i !== idx)
+                            items: s.items.map((d, i) => (i === idx ? { ...d, name: val } : d))
                           }))
                         }
-                        className="text-xs font-bold text-danger hover:underline flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Trash2 size={13} /> Remover
-                      </button>
+                      />
+
+                      <LocalizedInput
+                        label="Ingredientes & Notas"
+                        multiline
+                        rows={2}
+                        value={drink.ingredients}
+                        onChange={(val) =>
+                          updateCurrentSpace((s) => ({
+                            ...s,
+                            items: s.items.map((d, i) => (i === idx ? { ...d, ingredients: val } : d))
+                          }))
+                        }
+                      />
+
+                      <SiteImageField
+                        label="Foto do Drink"
+                        value={drink.imageUrl}
+                        onChange={(url) =>
+                          updateCurrentSpace((s) => ({
+                            ...s,
+                            items: s.items.map((d, i) => (i === idx ? { ...d, imageUrl: url } : d))
+                          }))
+                        }
+                      />
+
+                      <LocalizedInput
+                        label="Texto Alternativo da Foto"
+                        value={drink.imageAlt}
+                        onChange={(val) =>
+                          updateCurrentSpace((s) => ({
+                            ...s,
+                            items: s.items.map((d, i) => (i === idx ? { ...d, imageAlt: val } : d))
+                          }))
+                        }
+                      />
                     </div>
-
-                    <LocalizedInput
-                      label="Nome do Drink"
-                      value={drink.name}
-                      onChange={(val) =>
-                        updateCurrentSpace((s) => ({
-                          ...s,
-                          items: s.items.map((d, i) => (i === idx ? { ...d, name: val } : d))
-                        }))
-                      }
-                    />
-
-                    <LocalizedInput
-                      label="Ingredientes & Notas"
-                      multiline
-                      rows={2}
-                      value={drink.ingredients}
-                      onChange={(val) =>
-                        updateCurrentSpace((s) => ({
-                          ...s,
-                          items: s.items.map((d, i) => (i === idx ? { ...d, ingredients: val } : d))
-                        }))
-                      }
-                    />
-
-                    <SiteImageField
-                      label="Foto do Drink"
-                      value={drink.imageUrl}
-                      onChange={(url) =>
-                        updateCurrentSpace((s) => ({
-                          ...s,
-                          items: s.items.map((d, i) => (i === idx ? { ...d, imageUrl: url } : d))
-                        }))
-                      }
-                    />
-
-                    <LocalizedInput
-                      label="Texto Alternativo da Foto"
-                      value={drink.imageAlt}
-                      onChange={(val) =>
-                        updateCurrentSpace((s) => ({
-                          ...s,
-                          items: s.items.map((d, i) => (i === idx ? { ...d, imageAlt: val } : d))
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
