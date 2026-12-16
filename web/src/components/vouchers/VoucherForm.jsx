@@ -1,10 +1,24 @@
 import { useRef } from 'react';
-import { Loader2, Ticket, CalendarClock, Gift, Plus, X, Sparkles, Users, Repeat } from 'lucide-react';
+import {
+  Loader2,
+  Ticket,
+  CalendarClock,
+  Gift,
+  Plus,
+  X,
+  Sparkles,
+  Users,
+  Repeat,
+  UserCheck,
+  FileText
+} from 'lucide-react';
 import {
   TRIGGER_MODES,
   VOUCHER_TARGETS,
   VOUCHER_TYPES,
   BENEFIT_TYPES,
+  CLIENT_CRITERIA_TYPES,
+  BIRTHDAY_WINDOWS,
   TARGET_SCOPES,
   WEEK_DAYS,
   ALL_MENU_CATEGORIES,
@@ -39,11 +53,41 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
   };
 
   const rules = formData.rules || {};
+  const criteriaType = rules.clientCriteriaType || 'NONE';
+  const descriptionValue = formData.description ?? rules.description ?? '';
+
   const updateRule = (field, value) => {
     setFormData((prev) => ({
       ...prev,
       rules: { ...(prev.rules || {}), [field]: value }
     }));
+  };
+
+  const handleDescriptionChange = (value) => {
+    setFormData((prev) => ({
+      ...prev,
+      description: value,
+      rules: { ...(prev.rules || {}), description: value }
+    }));
+  };
+
+  const handleCriteriaTypeChange = (nextCriteria) => {
+    setFormData((prev) => {
+      const next = {
+        ...prev,
+        rules: {
+          ...(prev.rules || {}),
+          clientCriteriaType: nextCriteria
+        }
+      };
+      if (nextCriteria !== 'NONE' && prev.appliesTo === 'CONSUMPTION') {
+        next.appliesTo = 'ENTRY';
+      }
+      if (nextCriteria !== 'NONE' && !prev.code?.trim()) {
+        next.triggerMode = 'AUTOMATIC';
+      }
+      return next;
+    });
   };
 
   const handleToggleDay = (day) => {
@@ -94,6 +138,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
       next.triggerMode = 'CODE';
     } else if (val === 'buy_x_get_y') {
       next.appliesTo = 'CONSUMPTION';
+      next.rules = { ...(formData.rules || {}), clientCriteriaType: 'NONE' };
     }
     setFormData(next);
   };
@@ -137,7 +182,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           </div>
         )}
 
-        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm shrink-0 relative z-30">
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm shrink-0 relative z-40">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <Ticket size={16} className="text-accent" /> Identificação & Gatilho
           </h3>
@@ -164,7 +209,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="Ex: Rodada Dupla de Sexta ou Entrada em Dupla"
+                placeholder="Ex: Aniversariante VIP, Quinta Jovem ou Entrada em Dupla"
                 className="pos-input font-semibold relative z-10"
               />
             </div>
@@ -183,6 +228,20 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
             )}
           </div>
 
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-ink-muted flex items-center gap-1.5 pointer-events-none">
+              <FileText size={13} className="text-accent" /> Descrição / Regras do Voucher (Balão no Check-in)
+            </label>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={descriptionValue}
+              onChange={(e) => handleDescriptionChange(e.target.value)}
+              placeholder="Ex: Entrada VIP mediante documento com foto. Não cumulativo com armário extra..."
+              className="pos-input min-h-20! py-2.5! text-xs font-medium leading-relaxed resize-y relative z-10"
+            />
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-ink-muted pointer-events-none">Limite Global de Usos (Opcional)</label>
@@ -199,14 +258,125 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
             <button
               type="button"
               onClick={() => updateRule('stackable', !rules.stackable)}
-              className="h-11 px-4 rounded-xl bg-solid-card border border-solid-border-strong flex items-center justify-between cursor-pointer hover:border-ink/30 transition-colors"
+              className={`h-11 px-4 rounded-xl border flex items-center justify-between cursor-pointer transition-colors ${
+                rules.stackable
+                  ? 'bg-success-soft/25 border-success/50 text-ink'
+                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:border-accent/40 hover:text-ink'
+              }`}
             >
-              <span className="text-xs font-bold text-ink">Acumulável com outras promoções</span>
-              <div className={`w-9 h-5 rounded-full flex items-center p-0.5 transition-colors border-2 ${rules.stackable ? 'bg-success border-success' : 'bg-transparent border-ink'}`}>
-                <div className={`w-3 h-3 rounded-full transition-transform ${rules.stackable ? 'translate-x-4 bg-white' : 'translate-x-0 bg-ink'}`} />
+              <span className="text-xs font-bold">Acumulável com outras promoções</span>
+              <div
+                className={`w-9 h-5 rounded-full flex items-center p-0.5 transition-colors border ${
+                  rules.stackable
+                    ? 'bg-success border-success'
+                    : 'bg-solid-panel border-solid-border-strong'
+                }`}
+              >
+                <div
+                  className={`w-3.5 h-3.5 rounded-full transition-transform ${
+                    rules.stackable ? 'translate-x-4 bg-white' : 'translate-x-0 bg-ink-muted'
+                  }`}
+                />
               </div>
             </button>
           </div>
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm shrink-0 relative z-30">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <UserCheck size={16} className="text-accent" /> Critério Automático do Site (Cliente Cadastrado)
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 relative z-50">
+            <VoucherCustomSelect
+              label="Regra de Elegibilidade por Cadastro"
+              value={criteriaType}
+              options={CLIENT_CRITERIA_TYPES}
+              onChange={handleCriteriaTypeChange}
+            />
+
+            {criteriaType !== 'NONE' && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                  Limite de Usos por Cliente (Opcional)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  value={rules.maxUsesPerClient ?? ''}
+                  onChange={(e) => updateRule('maxUsesPerClient', e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="Ex: 1 (vazio = ilimitado)"
+                  className="pos-input h-11 font-semibold tabular-nums relative z-10"
+                />
+              </div>
+            )}
+          </div>
+
+          {criteriaType === 'BIRTHDAY' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-accent-soft/15 border border-accent/30 relative z-40">
+              <VoucherCustomSelect
+                label="Janela do Aniversariante"
+                value={rules.birthdayWindow || 'DAY'}
+                options={BIRTHDAY_WINDOWS}
+                onChange={(val) => updateRule('birthdayWindow', val)}
+              />
+              <div className="flex items-center text-xs text-ink-muted leading-relaxed">
+                O sistema cruza a data de nascimento cadastrada no site ao buscar o <strong className="text-ink mx-1">@username</strong> no Check-in e aplica automaticamente.
+              </div>
+            </div>
+          )}
+
+          {criteriaType === 'AGE_RANGE' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-accent-soft/15 border border-accent/30 relative z-10">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] font-bold uppercase text-ink-muted">Idade Mínima (Anos)</label>
+                <input
+                  type="number"
+                  min="18"
+                  max="120"
+                  value={rules.minAge ?? ''}
+                  onChange={(e) => updateRule('minAge', e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="Ex: 18"
+                  className="pos-input h-10 font-bold tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] font-bold uppercase text-ink-muted">Idade Máxima (Anos)</label>
+                <input
+                  type="number"
+                  min="18"
+                  max="120"
+                  value={rules.maxAge ?? ''}
+                  onChange={(e) => updateRule('maxAge', e.target.value.replace(/[^0-9]/g, ''))}
+                  placeholder="Ex: 25 (vazio = sem limite)"
+                  className="pos-input h-10 font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          )}
+
+          {criteriaType === 'SIGNUP_PERIOD' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-accent-soft/15 border border-accent/30 relative z-10">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] font-bold uppercase text-ink-muted">Cadastrados a partir de</label>
+                <input
+                  type="date"
+                  value={rules.signupStartDate || ''}
+                  onChange={(e) => updateRule('signupStartDate', e.target.value)}
+                  className="pos-input h-10 text-[13px] font-bold tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[10px] font-bold uppercase text-ink-muted">Cadastrados até</label>
+                <input
+                  type="date"
+                  value={rules.signupEndDate || ''}
+                  onChange={(e) => updateRule('signupEndDate', e.target.value)}
+                  className="pos-input h-10 text-[13px] font-bold tabular-nums"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm shrink-0 relative z-20">
@@ -263,8 +433,13 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                       <button
                         key={day}
                         type="button"
+                        aria-pressed={Boolean(isSelected)}
                         onClick={() => handleToggleDay(day)}
-                        className={`h-10 px-4 rounded-xl text-[12px] font-bold transition-colors shadow-sm border cursor-pointer ${isSelected ? 'bg-ink text-solid border-ink' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:border-ink hover:text-ink'}`}
+                        className={`h-10 px-4 rounded-xl text-[12px] font-bold transition-all border cursor-pointer ${
+                          isSelected
+                            ? 'bg-accent text-white border-accent shadow-md'
+                            : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:border-accent/50 hover:text-ink'
+                        }`}
                       >
                         {day}
                       </button>
@@ -425,8 +600,13 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                           <button
                             key={cat}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => handleToggleCategory(cat)}
-                            className={`h-9 px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${selected ? 'bg-warning text-white border-warning shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-ink'}`}
+                            className={`h-9 px-3.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                              selected
+                                ? 'bg-accent text-white border-accent shadow-md'
+                                : 'bg-solid-panel border-solid-border-strong text-ink-muted hover:text-ink hover:border-accent/50'
+                            }`}
                           >
                             {cat}
                           </button>

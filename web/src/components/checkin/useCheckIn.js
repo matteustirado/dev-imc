@@ -117,7 +117,7 @@ export function useCheckIn(unitId, shiftId) {
   const [voucherError, setVoucherError] = useState('');
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
   const [companionName, setCompanionName] = useState('');
-  const pendingVoucherCodeRef = useRef(null);
+  const pendingVoucherRef = useRef(null);
 
   const [confirmationData, setConfirmationData] = useState(null);
   const [remainingMs, setRemainingMs] = useState(0);
@@ -328,9 +328,15 @@ export function useCheckIn(unitId, shiftId) {
     return processedAdditionals.reduce((sum, i) => sum + i.subtotal, 0);
   }, [processedAdditionals]);
 
-  const applyVoucher = useCallback(async (rawCode) => {
-    const clean = String(rawCode || '').trim().toUpperCase();
-    if (!clean) return false;
+  const applyVoucher = useCallback(async (rawInput, options = {}) => {
+    const isObj = rawInput && typeof rawInput === 'object';
+    const cleanCode = isObj
+      ? String(rawInput.code || '').trim().toUpperCase()
+      : String(rawInput || '').trim().toUpperCase();
+    const cleanVoucherId = isObj ? String(rawInput.voucherId || rawInput.id || '').trim() : '';
+    const resolvedClientId = options.clientAccountId ?? (isObj ? rawInput.clientAccountId : null) ?? linkedClient?.id ?? null;
+
+    if (!cleanCode && !cleanVoucherId) return false;
 
     setIsValidatingVoucher(true);
     setVoucherError('');
@@ -345,21 +351,28 @@ export function useCheckIn(unitId, shiftId) {
       }));
 
       const res = await api.post('/vouchers/validate', {
-        code: clean,
+        code: cleanCode || undefined,
+        voucherId: cleanVoucherId || undefined,
+        clientAccountId: resolvedClientId || undefined,
         entryPrice: preparedSession?.entryPrice ?? 0,
         lockerPrice,
         consumptionSubtotal: additionalsSubtotal,
         items: itemsPayload
       });
 
+      const v = res.data.voucher;
       setAppliedVoucher({
-        code: res.data.voucher.code,
-        voucher: res.data.voucher,
+        id: v.id,
+        code: v.code || null,
+        name: v.name || v.code || 'Voucher',
+        description: String(v.description || v.rules?.description || '').trim(),
+        criteriaLabel: v.criteriaLabel || null,
+        voucher: v,
         effect: res.data.effect
       });
 
-      if (res.data.voucher.reservedForName && !guestName.trim()) {
-        setGuestName(res.data.voucher.reservedForName);
+      if (v.reservedForName && !guestName.trim()) {
+        setGuestName(v.reservedForName);
       }
 
       return true;
@@ -370,7 +383,7 @@ export function useCheckIn(unitId, shiftId) {
     } finally {
       setIsValidatingVoucher(false);
     }
-  }, [preparedSession, lockerPrice, additionalsSubtotal, processedAdditionals, guestName]);
+  }, [preparedSession, lockerPrice, additionalsSubtotal, processedAdditionals, guestName, linkedClient?.id]);
 
   const lookupClientByUsername = useCallback(async (rawUsername) => {
     const clean = String(rawUsername || '')
@@ -386,12 +399,12 @@ export function useCheckIn(unitId, shiftId) {
 
     try {
       const res = await api.get(`/checkin/client/${encodeURIComponent(clean)}`);
-      const { client, autoVoucherCode, autoVoucherReason } = res.data;
+      const { client, autoVoucher, eligibleVouchers = [] } = res.data;
 
       setLinkedClient({
         ...client,
-        autoVoucherCode: autoVoucherCode || null,
-        autoVoucherReason: autoVoucherReason || null
+        autoVoucher: autoVoucher || null,
+        eligibleVouchers
       });
       setUsernameQuery(client.username);
 
@@ -403,11 +416,16 @@ export function useCheckIn(unitId, shiftId) {
 
       setGuestName(client.fullName);
 
-      if (autoVoucherCode) {
+      if (autoVoucher) {
+        const target = {
+          voucherId: autoVoucher.id,
+          code: autoVoucher.code,
+          clientAccountId: client.id
+        };
         if (preparedSession) {
-          applyVoucher(autoVoucherCode);
+          applyVoucher(target);
         } else {
-          pendingVoucherCodeRef.current = autoVoucherCode;
+          pendingVoucherRef.current = target;
         }
       } else {
         setAppliedVoucher(null);
@@ -446,10 +464,10 @@ export function useCheckIn(unitId, shiftId) {
   }, []);
 
   useEffect(() => {
-    if (preparedSession && pendingVoucherCodeRef.current) {
-      const code = pendingVoucherCodeRef.current;
-      pendingVoucherCodeRef.current = null;
-      applyVoucher(code);
+    if (preparedSession && pendingVoucherRef.current) {
+      const pending = pendingVoucherRef.current;
+      pendingVoucherRef.current = null;
+      applyVoucher(pending);
     }
   }, [preparedSession, applyVoucher]);
 
@@ -513,7 +531,7 @@ export function useCheckIn(unitId, shiftId) {
     setRemainingMs(0);
     setIsCardHovered(false);
     resetForm();
-    pendingVoucherCodeRef.current = childVoucher.code;
+    pendingVoucherRef.current = { code: childVoucher.code };
     setGuestName(childVoucher.reservedForName || '');
   };
 
@@ -535,6 +553,7 @@ export function useCheckIn(unitId, shiftId) {
         lockerTierId: selectedTier?.id || null,
         shiftId,
         voucherCode: appliedVoucher?.code || null,
+        voucherId: appliedVoucher?.id || null,
         companionName: requiresCompanionName ? companionName.trim() : null,
         items: additionalItems
       };
@@ -617,7 +636,7 @@ export function useCheckIn(unitId, shiftId) {
     lockerLabel: selectedLocker ? `#${selectedLocker.number} (${selectedTier?.name || ''})` : (selectedTier?.name || ''),
     items: displayItems,
     discountAmt,
-    discountLabel: appliedVoucher ? `Voucher (${appliedVoucher.code})` : 'Desconto',
+    discountLabel: appliedVoucher ? `Voucher (${appliedVoucher.code || appliedVoucher.name})` : 'Desconto',
     grandTotal
   });
 

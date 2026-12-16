@@ -5,11 +5,15 @@ import {
   parseTimeToMinutes,
   formatMinutesToTime,
   checkVoucherEligibility,
+  evaluateClientCriteria,
   calculateVoucherEffect,
   getActiveAutomaticPromotions
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
+
+const ALLOWED_CLIENT_CRITERIA = ['NONE', 'BIRTHDAY', 'AGE_RANGE', 'SIGNUP_PERIOD'];
+const ALLOWED_BIRTHDAY_WINDOWS = ['DAY', 'WEEK', 'MONTH'];
 
 function formatVoucherForFrontend(voucher) {
   const rules = voucher.rules || {};
@@ -17,6 +21,7 @@ function formatVoucherForFrontend(voucher) {
     id: voucher.id,
     name: voucher.name || '',
     code: voucher.code || '',
+    description: String(rules.description || ''),
     triggerMode: voucher.triggerMode || 'CODE',
     appliesTo: voucher.appliesTo || 'ENTRY',
     type: voucher.validityType || 'indefinido',
@@ -45,6 +50,21 @@ function formatVoucherForFrontend(voucher) {
       qty: bi.quantity
     })),
     rules: {
+      description: String(rules.description || ''),
+      clientCriteriaType: ALLOWED_CLIENT_CRITERIA.includes(rules.clientCriteriaType)
+        ? rules.clientCriteriaType
+        : 'NONE',
+      birthdayWindow: ALLOWED_BIRTHDAY_WINDOWS.includes(rules.birthdayWindow)
+        ? rules.birthdayWindow
+        : 'DAY',
+      minAge: rules.minAge !== null && rules.minAge !== undefined && rules.minAge !== '' ? String(rules.minAge) : '',
+      maxAge: rules.maxAge !== null && rules.maxAge !== undefined && rules.maxAge !== '' ? String(rules.maxAge) : '',
+      signupStartDate: rules.signupStartDate ? String(rules.signupStartDate).slice(0, 10) : '',
+      signupEndDate: rules.signupEndDate ? String(rules.signupEndDate).slice(0, 10) : '',
+      maxUsesPerClient:
+        rules.maxUsesPerClient !== null && rules.maxUsesPerClient !== undefined && rules.maxUsesPerClient !== ''
+          ? String(rules.maxUsesPerClient)
+          : '',
       companionDiscountPercent: rules.companionDiscountPercent ?? 100,
       primaryDiscountPercent: rules.primaryDiscountPercent ?? 0,
       childValidityMinutes: rules.childValidityMinutes ?? 30,
@@ -184,7 +204,68 @@ export const saveVoucher = async (req, res) => {
       : 0;
 
     const incomingRules = data.rules || {};
+    const clientCriteriaType = ALLOWED_CLIENT_CRITERIA.includes(incomingRules.clientCriteriaType)
+      ? incomingRules.clientCriteriaType
+      : 'NONE';
+
+    const birthdayWindow = ALLOWED_BIRTHDAY_WINDOWS.includes(incomingRules.birthdayWindow)
+      ? incomingRules.birthdayWindow
+      : 'DAY';
+
+    const minAge = incomingRules.minAge !== '' && incomingRules.minAge !== null && incomingRules.minAge !== undefined
+      ? parseInt(incomingRules.minAge, 10)
+      : null;
+    const maxAge = incomingRules.maxAge !== '' && incomingRules.maxAge !== null && incomingRules.maxAge !== undefined
+      ? parseInt(incomingRules.maxAge, 10)
+      : null;
+
+    const signupStartDate = incomingRules.signupStartDate
+      ? String(incomingRules.signupStartDate).trim().slice(0, 10)
+      : '';
+    const signupEndDate = incomingRules.signupEndDate
+      ? String(incomingRules.signupEndDate).trim().slice(0, 10)
+      : '';
+
+    const maxUsesPerClient =
+      incomingRules.maxUsesPerClient !== '' &&
+      incomingRules.maxUsesPerClient !== null &&
+      incomingRules.maxUsesPerClient !== undefined
+        ? parseInt(incomingRules.maxUsesPerClient, 10) || null
+        : null;
+
+    if (clientCriteriaType === 'AGE_RANGE') {
+      if ((minAge === null || Number.isNaN(minAge)) && (maxAge === null || Number.isNaN(maxAge))) {
+        return res.status(400).json({ error: 'Informe a idade mínima e/ou máxima para o critério de faixa etária.' });
+      }
+      if (minAge !== null && maxAge !== null && minAge > maxAge) {
+        return res.status(400).json({ error: 'A idade mínima não pode ser maior que a idade máxima.' });
+      }
+    }
+
+    if (clientCriteriaType === 'SIGNUP_PERIOD') {
+      if (!signupStartDate && !signupEndDate) {
+        return res.status(400).json({ error: 'Informe a data inicial e/ou final do período de cadastro.' });
+      }
+      if (signupStartDate && signupEndDate && signupStartDate > signupEndDate) {
+        return res.status(400).json({ error: 'A data inicial de cadastro não pode ser maior que a data final.' });
+      }
+    }
+
+    const cleanDescription = String(
+      data.description !== undefined ? data.description : (incomingRules.description || '')
+    )
+      .trim()
+      .slice(0, 500);
+
     const sanitizedRules = {
+      description: cleanDescription,
+      clientCriteriaType,
+      birthdayWindow: clientCriteriaType === 'BIRTHDAY' ? birthdayWindow : 'DAY',
+      minAge: clientCriteriaType === 'AGE_RANGE' && !Number.isNaN(minAge) ? minAge : null,
+      maxAge: clientCriteriaType === 'AGE_RANGE' && !Number.isNaN(maxAge) ? maxAge : null,
+      signupStartDate: clientCriteriaType === 'SIGNUP_PERIOD' ? signupStartDate : '',
+      signupEndDate: clientCriteriaType === 'SIGNUP_PERIOD' ? signupEndDate : '',
+      maxUsesPerClient: clientCriteriaType !== 'NONE' ? maxUsesPerClient : null,
       companionDiscountPercent: Number(incomingRules.companionDiscountPercent ?? 100),
       primaryDiscountPercent: Number(incomingRules.primaryDiscountPercent ?? 0),
       childValidityMinutes: Math.max(5, parseInt(incomingRules.childValidityMinutes, 10) || 30),
@@ -280,7 +361,7 @@ export const saveVoucher = async (req, res) => {
     if (io) io.emit('vouchers_updated', { unitId });
 
     if (isCreating && payload.isActive) {
-      const codeSnippet = finalCode ? ` (Código: ${finalCode})` : ' (Promoção Automática)';
+      const codeSnippet = finalCode ? ` (Código: ${finalCode})` : ' (Regra Automática)';
       await dispatchNotification({
         io,
         unitId,
@@ -412,18 +493,27 @@ export const deleteVoucher = async (req, res) => {
 export const validateVoucherCode = async (req, res) => {
   try {
     const unitId = req.user.unitId;
-    const { code, entryPrice = 0, lockerPrice = 0, consumptionSubtotal = 0, items = [] } = req.body;
+    const {
+      code,
+      voucherId,
+      clientAccountId,
+      entryPrice = 0,
+      lockerPrice = 0,
+      consumptionSubtotal = 0,
+      items = []
+    } = req.body;
 
     const cleanCode = String(code || '').trim().toUpperCase();
-    if (!cleanCode) {
-      return res.status(400).json({ valid: false, error: 'Informe o código do voucher.' });
+    const cleanVoucherId = String(voucherId || '').trim();
+
+    if (!cleanCode && !cleanVoucherId) {
+      return res.status(400).json({ valid: false, error: 'Informe o código ou identificador do voucher.' });
     }
 
     const voucher = await prisma.coupon.findFirst({
-      where: {
-        unitId,
-        code: cleanCode
-      },
+      where: cleanVoucherId
+        ? { unitId, id: cleanVoucherId }
+        : { unitId, code: cleanCode },
       include: {
         weekDays: true,
         couponBenefitItemRecords: {
@@ -433,7 +523,16 @@ export const validateVoucherCode = async (req, res) => {
         },
         issuedClientClaim: {
           include: {
-            client: { select: { id: true, fullName: true, username: true, isBlocked: true } }
+            client: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                birthDate: true,
+                createdAt: true,
+                isBlocked: true
+              }
+            }
           }
         },
         _count: {
@@ -442,7 +541,8 @@ export const validateVoucherCode = async (req, res) => {
       }
     });
 
-    const eligibility = await checkVoucherEligibility(voucher, new Date());
+    const now = new Date();
+    const eligibility = await checkVoucherEligibility(voucher, now);
     if (!eligibility.valid) {
       return res.status(400).json({ valid: false, error: eligibility.reason });
     }
@@ -456,6 +556,30 @@ export const validateVoucherCode = async (req, res) => {
       }
     }
 
+    let resolvedClient = voucher.issuedClientClaim?.client || null;
+    if (!resolvedClient && clientAccountId) {
+      resolvedClient = await prisma.clientAccount.findFirst({
+        where: { id: String(clientAccountId).trim(), unitId },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          birthDate: true,
+          createdAt: true,
+          isBlocked: true
+        }
+      });
+    }
+
+    if (resolvedClient?.isBlocked) {
+      return res.status(403).json({ valid: false, error: 'Esta conta de cliente está bloqueada.' });
+    }
+
+    const clientCriteria = await evaluateClientCriteria(voucher, resolvedClient, now);
+    if (!clientCriteria.eligible) {
+      return res.status(400).json({ valid: false, error: clientCriteria.reason });
+    }
+
     const effect = calculateVoucherEffect(voucher, {
       entryPrice,
       lockerPrice,
@@ -463,20 +587,26 @@ export const validateVoucherCode = async (req, res) => {
       items
     });
 
+    const rules = voucher.rules || {};
+
     return res.json({
       valid: true,
       voucher: {
         id: voucher.id,
-        code: voucher.code,
+        code: voucher.code || null,
         name: voucher.name,
+        description: String(rules.description || '').trim(),
+        triggerMode: voucher.triggerMode,
         appliesTo: voucher.appliesTo,
         benefitType: voucher.benefitType,
         value: parseFloat(voucher.value),
         reservedForName: voucher.reservedForName,
         parentCouponId: voucher.parentCouponId,
-        clientAccountId: voucher.issuedClientClaim?.clientId || null,
-        clientUsername: voucher.issuedClientClaim?.client?.username || null,
-        rules: voucher.rules || {}
+        clientAccountId: resolvedClient?.id || null,
+        clientUsername: resolvedClient?.username || null,
+        criteriaType: clientCriteria.criteriaType,
+        criteriaLabel: clientCriteria.criteriaLabel,
+        rules
       },
       effect
     });

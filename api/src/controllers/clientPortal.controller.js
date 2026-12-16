@@ -17,6 +17,13 @@ import {
   extractCouponJsWeekdays,
   extractCouponSpecificDates
 } from '../utils/siteDefaults.js';
+import {
+  NUM_TO_WEEKDAY,
+  formatMinutesToTime,
+  checkVoucherEligibility,
+  evaluateClientCriteria,
+  calculateVoucherEffect
+} from '../services/voucherEngine.service.js';
 
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('vortice_client_timing_guard_placeholder', 10);
 
@@ -125,7 +132,7 @@ function addDaysIso(isoDate, deltaDays) {
 
 function getJsWeekdayFromIsoDate(isoDate) {
   const [y, m, d] = isoDate.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Dom .. 6=Sab
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
 function formatClientForSite(req, client) {
@@ -816,20 +823,124 @@ export const deleteClientAccountSelf = async (req, res) => {
 export const getClientVouchers = async (req, res) => {
   try {
     const client = req.client;
+    const now = new Date();
     const todayIso = getRioDateString();
     const todayStartUtc = new Date(`${todayIso}T00:00:00.000Z`);
 
-    const claims = await prisma.clientVoucherClaim.findMany({
-      where: {
-        clientId: client.id,
-        eventDate: { gte: todayStartUtc },
-        status: { in: ['ACTIVE', 'USED'] }
-      },
-      orderBy: [{ eventDate: 'asc' }, { issuedAt: 'desc' }]
-    });
+    const [claims, clientAccount] = await Promise.all([
+      prisma.clientVoucherClaim.findMany({
+        where: {
+          clientId: client.id,
+          eventDate: { gte: todayStartUtc },
+          status: { in: ['ACTIVE', 'USED'] }
+        },
+        orderBy: [{ eventDate: 'asc' }, { issuedAt: 'desc' }]
+      }),
+      prisma.clientAccount.findUnique({
+        where: { id: client.id },
+        select: {
+          id: true,
+          unitId: true,
+          username: true,
+          fullName: true,
+          birthDate: true,
+          createdAt: true,
+          isBlocked: true
+        }
+      })
+    ]);
+
+    const autoBenefits = [];
+
+    if (clientAccount && !clientAccount.isBlocked) {
+      const autoCandidates = await prisma.coupon.findMany({
+        where: {
+          unitId: clientAccount.unitId,
+          triggerMode: 'AUTOMATIC',
+          isActive: true,
+          parentCouponId: null
+        },
+        include: {
+          weekDays: true,
+          couponBenefitItemRecords: {
+            include: {
+              product: { select: { id: true, name: true, price: true } }
+            }
+          },
+          _count: {
+            select: { couponRedemptionRecords: true }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      for (const voucher of autoCandidates) {
+        const rules = voucher.rules || {};
+        if (!rules.clientCriteriaType || rules.clientCriteriaType === 'NONE') {
+          continue;
+        }
+
+        if (voucher.validityType === 'individual' && voucher.isUsed) continue;
+        if (voucher.validUntil && now > new Date(voucher.validUntil)) continue;
+
+        const usedCount = voucher._count?.couponRedemptionRecords ?? 0;
+        if (voucher.usageLimit !== null && voucher.usageLimit !== undefined && usedCount >= voucher.usageLimit) {
+          continue;
+        }
+
+        if (voucher.endsOn) {
+          const endStr = new Date(voucher.endsOn).toISOString().split('T')[0];
+          if (todayIso > endStr) continue;
+        }
+
+        if (voucher.validityType === 'pontual' && voucher.startsOn) {
+          const startStr = new Date(voucher.startsOn).toISOString().split('T')[0];
+          if (todayIso > startStr) continue;
+        }
+
+        const criteriaCheck = await evaluateClientCriteria(voucher, clientAccount, now);
+        if (!criteriaCheck.eligible) continue;
+
+        const todayCheck = await checkVoucherEligibility(voucher, now);
+        const effect = calculateVoucherEffect(voucher, {});
+
+        autoBenefits.push({
+          id: voucher.id,
+          name: voucher.name || 'Benefício Automático',
+          badgeLabel: effect.badgeLabel,
+          benefitType: voucher.benefitType || 'vip',
+          appliesTo: voucher.appliesTo || 'ENTRY',
+          description: String(rules.description || '').trim(),
+          criteriaType: criteriaCheck.criteriaType,
+          criteriaLabel: criteriaCheck.criteriaLabel,
+          availableToday: Boolean(todayCheck.valid),
+          validityType: voucher.validityType || 'indefinido',
+          weekDays: (voucher.weekDays || [])
+            .sort((a, b) => a.weekday - b.weekday)
+            .map((w) => NUM_TO_WEEKDAY[w.weekday])
+            .filter(Boolean),
+          dateStart: voucher.startsOn ? new Date(voucher.startsOn).toISOString().split('T')[0] : '',
+          dateEnd: voucher.endsOn ? new Date(voucher.endsOn).toISOString().split('T')[0] : '',
+          timeStart: formatMinutesToTime(voucher.startsAtMinute),
+          timeEnd: formatMinutesToTime(voucher.endsAtMinute)
+        });
+      }
+
+      autoBenefits.sort((a, b) => {
+        if (a.availableToday !== b.availableToday) return b.availableToday ? 1 : -1;
+        if ((a.benefitType === 'vip') !== (b.benefitType === 'vip')) {
+          return b.benefitType === 'vip' ? 1 : -1;
+        }
+        return 0;
+      });
+    }
+
+    const formattedVouchers = claims.map((claim) => formatClaimForSite(claim, client));
 
     return res.json({
-      vouchers: claims.map((claim) => formatClaimForSite(claim, client))
+      vouchers: formattedVouchers,
+      items: formattedVouchers,
+      autoBenefits
     });
   } catch (error) {
     console.error('[Client Vouchers List Error]', error);
@@ -884,7 +995,7 @@ export const claimClientVoucher = async (req, res) => {
     }
 
     const todayIso = getRioDateString();
-    const maxIso = addDaysIso(todayIso, 6); // Janela fixa dos próximos 7 dias (hoje + 6)
+    const maxIso = addDaysIso(todayIso, 6);
     if (eventDateStr < todayIso || eventDateStr > maxIso) {
       return res.status(400).json({
         code: 'INVALID_EVENT_DATE',

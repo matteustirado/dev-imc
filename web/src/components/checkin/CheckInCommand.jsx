@@ -1,13 +1,43 @@
-import { useState } from 'react';
-import { Ticket, User, Fingerprint, Lock, ChevronRight, Loader2, X, Users, Gift } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Ticket,
+  User,
+  Fingerprint,
+  Lock,
+  ChevronRight,
+  ChevronDown,
+  Loader2,
+  X,
+  Users,
+  Gift,
+  Info,
+  Sparkles
+} from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
+
+const APPLIES_TO_LABEL = {
+  ENTRY: 'Entrada',
+  LOCKER: 'Armário',
+  CONSUMPTION: 'Consumo',
+  TOTAL: 'Conta Total'
+};
 
 export function CheckInCommand({ checkIn }) {
   const { state, actions, drags, mutations } = checkIn;
 
   const [isEditingVoucher, setIsEditingVoucher] = useState(false);
   const [tempVoucher, setTempVoucher] = useState('');
+  const [isVoucherDescOpen, setIsVoucherDescOpen] = useState(false);
   const [consumedIds, setConsumedIds] = useState(new Set());
+
+  const appliedVoucherKey = state.appliedVoucher
+    ? `${state.appliedVoucher.id || ''}:${state.appliedVoucher.code || ''}`
+    : '';
+  const hasVoucherDescription = Boolean(state.appliedVoucher?.description);
+
+  useEffect(() => {
+    setIsVoucherDescOpen(Boolean(appliedVoucherKey && hasVoucherDescription));
+  }, [appliedVoucherKey, hasVoucherDescription]);
 
   const toggleConsumed = (id) => {
     setConsumedIds((prev) => {
@@ -56,6 +86,8 @@ export function CheckInCommand({ checkIn }) {
   };
 
   const btnState = getLaunchButtonState();
+  const voucherDisplayLabel = state.appliedVoucher?.code || state.appliedVoucher?.name || 'Voucher';
+  const voucherAppliesLabel = APPLIES_TO_LABEL[state.appliedVoucher?.voucher?.appliesTo] || 'Entrada';
 
   return (
     <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
@@ -81,17 +113,56 @@ export function CheckInCommand({ checkIn }) {
             <div className="flex flex-col gap-2 p-3 rounded-2xl bg-success-soft/40 border border-success/30">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-success min-w-0">
-                  <Ticket size={14} className="shrink-0" />
-                  <span className="truncate">{state.appliedVoucher.code} · {state.appliedVoucher.effect?.badgeLabel}</span>
+                  {state.appliedVoucher.criteriaLabel ? (
+                    <Sparkles size={14} className="shrink-0" />
+                  ) : (
+                    <Ticket size={14} className="shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {voucherDisplayLabel} · {state.appliedVoucher.effect?.badgeLabel}
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={actions.removeVoucher}
-                  className="text-[11px] font-bold text-danger hover:underline shrink-0 cursor-pointer"
-                >
-                  Remover
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsVoucherDescOpen((prev) => !prev)}
+                    aria-expanded={isVoucherDescOpen}
+                    title={isVoucherDescOpen ? 'Recolher descrição do voucher' : 'Expandir descrição do voucher'}
+                    className="h-6 px-2 rounded-lg bg-success/15 hover:bg-success/25 text-success text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <Info size={11} />
+                    <span>{isVoucherDescOpen ? 'Recuar' : 'Detalhes'}</span>
+                    <ChevronDown
+                      size={11}
+                      className={`transition-transform duration-200 ${isVoucherDescOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={actions.removeVoucher}
+                    className="text-[11px] font-bold text-danger hover:underline cursor-pointer"
+                  >
+                    Remover
+                  </button>
+                </div>
               </div>
+
+              {isVoucherDescOpen && (
+                <div className="rounded-xl bg-solid-card/90 border border-success/25 px-3 py-2.5 text-[11px] leading-relaxed text-ink animate-in fade-in slide-in-from-top-1 duration-150 flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                    <span className="truncate">{state.appliedVoucher.name}</span>
+                    <span className="shrink-0 text-success">{voucherAppliesLabel}</span>
+                  </div>
+                  {state.appliedVoucher.criteriaLabel && (
+                    <span className="text-[10px] font-bold text-accent">
+                      Critério: {state.appliedVoucher.criteriaLabel}
+                    </span>
+                  )}
+                  <p className="text-ink/85 whitespace-pre-line">
+                    {state.appliedVoucher.description || 'Nenhuma observação adicional cadastrada para este voucher.'}
+                  </p>
+                </div>
+              )}
 
               {state.voucherFreeItems.length > 0 && (
                 <div className="flex flex-col gap-1 pt-1 border-t border-success/20 text-[11px] text-success">
@@ -211,8 +282,8 @@ export function CheckInCommand({ checkIn }) {
 
             {state.discountAmt > 0 && (
               <div className="flex justify-between items-center text-success font-bold shrink-0 p-1.5 -mx-1.5">
-                <span>Desconto ({state.appliedVoucher?.code})</span>
-                <span className="tabular">- {formatCurrency(state.discountAmt)}</span>
+                <span className="truncate pr-2">Desconto ({voucherDisplayLabel})</span>
+                <span className="tabular shrink-0">- {formatCurrency(state.discountAmt)}</span>
               </div>
             )}
 

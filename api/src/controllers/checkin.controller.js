@@ -1,8 +1,10 @@
 import prisma from '../config/db.js';
 import {
   checkVoucherEligibility,
+  evaluateClientCriteria,
   calculateVoucherEffect,
-  createCompanionChildVoucher
+  createCompanionChildVoucher,
+  findEligibleAutoVouchersForClient
 } from '../services/voucherEngine.service.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
@@ -266,6 +268,7 @@ export const createCheckin = async (req, res) => {
     lockerTierId,
     shiftId,
     voucherCode,
+    voucherId,
     companionName,
     clientAccountId: requestedClientAccountId,
     items = []
@@ -399,15 +402,39 @@ export const createCheckin = async (req, res) => {
       let appliedVoucher = null;
       let matchedClientClaim = null;
       let resolvedClientAccountId = requestedClientAccountId ? String(requestedClientAccountId).trim() : null;
+      let resolvedClientRecord = null;
       let voucherEffect = null;
       let entryDiscount = 0;
       let checkInType = 'STANDARD';
       const freeAllowanceMap = new Map();
 
+      if (resolvedClientAccountId) {
+        resolvedClientRecord = await tx.clientAccount.findFirst({
+          where: { id: resolvedClientAccountId, unitId },
+          select: {
+            id: true,
+            fullName: true,
+            username: true,
+            birthDate: true,
+            createdAt: true,
+            isBlocked: true
+          }
+        });
+        if (!resolvedClientRecord) {
+          resolvedClientAccountId = null;
+        } else if (resolvedClientRecord.isBlocked) {
+          throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
+        }
+      }
+
       const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
-      if (cleanVoucherCode) {
+      const cleanVoucherId = String(voucherId || '').trim();
+
+      if (cleanVoucherId || cleanVoucherCode) {
         const voucher = await tx.coupon.findFirst({
-          where: { unitId, code: cleanVoucherCode },
+          where: cleanVoucherId
+            ? { unitId, id: cleanVoucherId }
+            : { unitId, code: cleanVoucherCode },
           include: {
             weekDays: true,
             couponBenefitItemRecords: {
@@ -417,7 +444,16 @@ export const createCheckin = async (req, res) => {
             },
             issuedClientClaim: {
               include: {
-                client: { select: { id: true, isBlocked: true } }
+                client: {
+                  select: {
+                    id: true,
+                    fullName: true,
+                    username: true,
+                    birthDate: true,
+                    createdAt: true,
+                    isBlocked: true
+                  }
+                }
               }
             },
             _count: {
@@ -440,6 +476,12 @@ export const createCheckin = async (req, res) => {
           }
           matchedClientClaim = voucher.issuedClientClaim;
           resolvedClientAccountId = voucher.issuedClientClaim.clientId;
+          resolvedClientRecord = voucher.issuedClientClaim.client;
+        }
+
+        const clientCriteria = await evaluateClientCriteria(voucher, resolvedClientRecord, now, tx);
+        if (!clientCriteria.eligible) {
+          throw { status: 400, message: clientCriteria.reason };
         }
 
         if (voucher.benefitType === 'free_item') {
@@ -449,18 +491,6 @@ export const createCheckin = async (req, res) => {
         }
 
         appliedVoucher = voucher;
-      }
-
-      if (resolvedClientAccountId && !matchedClientClaim) {
-        const clientAcc = await tx.clientAccount.findFirst({
-          where: { id: resolvedClientAccountId, unitId },
-          select: { id: true, isBlocked: true }
-        });
-        if (!clientAcc) {
-          resolvedClientAccountId = null;
-        } else if (clientAcc.isBlocked) {
-          throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
-        }
       }
 
       const orderLines = [];
@@ -478,14 +508,15 @@ export const createCheckin = async (req, res) => {
 
         if (freeUnits > 0) {
           freeAllowanceMap.set(product.id, freeQuota - freeUnits);
+          const voucherLabel = appliedVoucher.code || appliedVoucher.name || 'Voucher';
           orderLines.push({
             productId: product.id,
             product,
             quantity: freeUnits,
             unitPrice: 0,
             totalPrice: 0,
-            labelSnapshot: `${product.name} (Voucher ${appliedVoucher.code})`,
-            note: `Cortesia Voucher ${appliedVoucher.code}`
+            labelSnapshot: `${product.name} (Voucher ${voucherLabel})`,
+            note: `Cortesia Voucher ${voucherLabel}`
           });
         }
 
@@ -738,7 +769,7 @@ export const createCheckin = async (req, res) => {
     if (io) {
       io.emit('new_checkin', { unitId, checkInId: outcome.checkIn.id });
       io.emit('lockers_updated', { unitId });
-      if (outcome.childVoucher || voucherCode) io.emit('vouchers_updated', { unitId });
+      if (outcome.childVoucher || voucherCode || voucherId) io.emit('vouchers_updated', { unitId });
       if (outcome.hasOrderLines) io.emit('stock_updated', { unitId });
     }
 
@@ -783,6 +814,7 @@ export const lookupClientByUsername = async (req, res) => {
         username: true,
         avatarUrl: true,
         birthDate: true,
+        createdAt: true,
         isBlocked: true,
         blockReason: true,
         _count: {
@@ -797,9 +829,10 @@ export const lookupClientByUsername = async (req, res) => {
       return res.status(404).json({ error: `Cliente @${rawUsername} não encontrado.` });
     }
 
+    const now = new Date();
     const todayRio = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'America/Sao_Paulo'
-    }).format(new Date());
+    }).format(now);
     const todayStartUtc = new Date(`${todayRio}T00:00:00.000Z`);
 
     let isBirthday = false;
@@ -808,7 +841,11 @@ export const lookupClientByUsername = async (req, res) => {
       isBirthday = birthIso.slice(5, 10) === todayRio.slice(5, 10);
     }
 
-    const activeClaim = await prisma.clientVoucherClaim.findFirst({
+    const pricing = await resolveAdmissionPricing(unitId, now);
+
+    const eligibleVouchers = [];
+
+    const activeClaims = await prisma.clientVoucherClaim.findMany({
       where: {
         unitId,
         clientId: client.id,
@@ -817,33 +854,72 @@ export const lookupClientByUsername = async (req, res) => {
       },
       include: {
         issuedCoupon: {
-          select: { id: true, code: true, isActive: true }
+          include: {
+            weekDays: true,
+            couponBenefitItemRecords: {
+              include: {
+                product: { select: { id: true, name: true, price: true } }
+              }
+            },
+            _count: { select: { couponRedemptionRecords: true } }
+          }
         }
       },
       orderBy: { issuedAt: 'desc' }
     });
 
-    let autoVoucherCode = null;
-    let autoVoucherReason = null;
+    for (const claim of activeClaims) {
+      const coupon = claim.issuedCoupon;
+      if (!coupon) continue;
+      const baseCheck = await checkVoucherEligibility(coupon, now);
+      if (!baseCheck.valid) continue;
 
-    if (activeClaim?.code && (!activeClaim.issuedCoupon || activeClaim.issuedCoupon.isActive)) {
-      autoVoucherCode = activeClaim.code;
-      autoVoucherReason = 'client_claim';
-    } else if (isBirthday) {
-      const birthdayCoupon = await prisma.coupon.findFirst({
-        where: {
-          unitId,
-          isActive: true,
-          parentCouponId: null,
-          code: { in: ['ANIVERSARIO', 'ANIVERSARIANTE', 'BIRTHDAY'] }
-        },
-        select: { code: true }
+      const effect = calculateVoucherEffect(coupon, { entryPrice: pricing.entryPrice });
+      const rules = coupon.rules || {};
+      eligibleVouchers.push({
+        id: coupon.id,
+        code: coupon.code,
+        name: coupon.name || claim.code,
+        badgeLabel: effect.badgeLabel,
+        description: String(rules.description || '').trim(),
+        discountAmount: effect.discountAmount,
+        isVip: coupon.benefitType === 'vip',
+        source: 'client_claim',
+        criteriaType: 'CLAIM',
+        criteriaLabel: 'Cupom do Site'
       });
-      if (birthdayCoupon?.code) {
-        autoVoucherCode = birthdayCoupon.code;
-        autoVoucherReason = 'birthday';
-      }
     }
+
+    const autoMatches = await findEligibleAutoVouchersForClient({
+      unitId,
+      client,
+      entryPrice: pricing.entryPrice,
+      now
+    });
+
+    for (const match of autoMatches) {
+      eligibleVouchers.push({
+        id: match.voucher.id,
+        code: match.voucher.code || null,
+        name: match.voucher.name || 'Benefício Automático',
+        badgeLabel: match.effect.badgeLabel,
+        description: match.description,
+        discountAmount: match.effect.discountAmount,
+        isVip: match.voucher.benefitType === 'vip',
+        source: 'auto_criteria',
+        criteriaType: match.criteriaType,
+        criteriaLabel: match.criteriaLabel
+      });
+    }
+
+    eligibleVouchers.sort((a, b) => {
+      if (a.isVip !== b.isVip) return b.isVip ? 1 : -1;
+      if (b.discountAmount !== a.discountAmount) return b.discountAmount - a.discountAmount;
+      if (a.source !== b.source) return a.source === 'auto_criteria' ? -1 : 1;
+      return 0;
+    });
+
+    const primaryVoucher = eligibleVouchers[0] || null;
 
     return res.json({
       client: {
@@ -856,8 +932,11 @@ export const lookupClientByUsername = async (req, res) => {
         visitsCount: client._count?.checkIns || 0,
         isBirthday
       },
-      autoVoucherCode,
-      autoVoucherReason
+      autoVoucher: primaryVoucher,
+      eligibleVouchers,
+      autoVoucherCode: primaryVoucher?.code || null,
+      autoVoucherId: primaryVoucher?.id || null,
+      autoVoucherReason: primaryVoucher?.source || null
     });
   } catch (error) {
     console.error('[CheckIn Client Lookup Error]', error);

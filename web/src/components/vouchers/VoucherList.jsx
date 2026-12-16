@@ -10,7 +10,8 @@ import {
   Users,
   Repeat,
   Clock,
-  Search
+  Search,
+  UserCheck
 } from 'lucide-react';
 
 function getBenefitSummary(voucher) {
@@ -55,6 +56,29 @@ function getValiditySummary(voucher) {
   return 'Personalizado';
 }
 
+function getClientCriteriaBadge(voucher) {
+  const rules = voucher.rules || {};
+  const type = rules.clientCriteriaType;
+  if (!type || type === 'NONE') return null;
+
+  if (type === 'BIRTHDAY') {
+    const winMap = { DAY: 'Dia', WEEK: 'Semana', MONTH: 'Mês' };
+    return `Aniversariante (${winMap[rules.birthdayWindow] || 'Dia'})`;
+  }
+  if (type === 'AGE_RANGE') {
+    const min = rules.minAge;
+    const max = rules.maxAge;
+    if (min && max) return `Idade ${min}–${max}`;
+    if (min) return `Idade ${min}+`;
+    if (max) return `Até ${max} anos`;
+    return 'Faixa Etária';
+  }
+  if (type === 'SIGNUP_PERIOD') {
+    return 'Período de Cadastro';
+  }
+  return null;
+}
+
 export function VoucherList({
   vouchers = [],
   pendingChildren = [],
@@ -77,7 +101,8 @@ export function VoucherList({
       if (q) {
         const matchName = v.name?.toLowerCase().includes(q);
         const matchCode = v.code?.toLowerCase().includes(q);
-        if (!matchName && !matchCode) return false;
+        const matchDesc = v.description?.toLowerCase().includes(q);
+        if (!matchName && !matchCode && !matchDesc) return false;
       }
       return true;
     });
@@ -99,8 +124,8 @@ export function VoucherList({
               onClick={() => setFilterTab(tab.id)}
               className={`px-4 h-10 rounded-xl text-[13px] font-semibold transition-all border cursor-pointer whitespace-nowrap ${
                 filterTab === tab.id
-                  ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
-                  : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
+                  ? 'bg-accent text-white border-accent shadow-md'
+                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-accent/50'
               }`}
             >
               {tab.label}
@@ -116,7 +141,7 @@ export function VoucherList({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar nome ou código..."
-              className="pos-input w-full h-10! rounded-xl! pl-9! pr-4! text-[13px] bg-(--color-solid-card)!"
+              className="pos-input w-full h-10! rounded-xl! pl-9! pr-4! text-[13px] bg-solid-card!"
             />
           </div>
         )}
@@ -166,9 +191,9 @@ export function VoucherList({
         </div>
       ) : (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="grid grid-cols-[2fr_1.2fr_1.4fr_1fr_1.2fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
+          <div className="grid grid-cols-[2fr_1.3fr_1.4fr_0.9fr_1.1fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
             <span>Voucher / Campanha</span>
-            <span>Gatilho</span>
+            <span>Gatilho & Critério</span>
             <span>Benefício & Validade</span>
             <span className="text-center">Usos</span>
             <span className="text-right pr-2">Ações</span>
@@ -189,15 +214,18 @@ export function VoucherList({
                 filteredVouchers.map((voucher) => {
                   const isActive = voucher.status === 'active';
                   const isAuto = voucher.triggerMode === 'AUTOMATIC';
+                  const criteriaBadge = getClientCriteriaBadge(voucher);
 
                   return (
                     <div
                       key={voucher.id}
-                      className={`list-card grid grid-cols-[2fr_1.2fr_1.4fr_1fr_1.2fr] gap-4 items-center px-5 py-3.5 group transition-all ${!isActive ? 'opacity-60' : ''}`}
+                      className={`list-card grid grid-cols-[2fr_1.3fr_1.4fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3.5 group transition-all ${!isActive ? 'opacity-60' : ''}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${isAuto ? 'bg-warning-soft text-warning border-warning/30' : 'bg-accent-soft text-accent border-accent/20'}`}>
-                          {voucher.benefitType === 'buy_x_get_y' ? (
+                          {criteriaBadge ? (
+                            <UserCheck size={17} />
+                          ) : voucher.benefitType === 'buy_x_get_y' ? (
                             <Repeat size={17} />
                           ) : voucher.benefitType === 'companion_entry' ? (
                             <Users size={17} />
@@ -209,18 +237,25 @@ export function VoucherList({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <strong className="text-sm font-bold text-ink truncate">{voucher.name}</strong>
-                          <span className="text-[11px] font-semibold text-ink-muted uppercase">{voucher.appliesTo}</span>
+                          <span className="text-[11px] font-semibold text-ink-muted truncate">
+                            {voucher.description || voucher.appliesTo}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center">
+                      <div className="flex flex-col items-start gap-1 min-w-0">
                         {isAuto ? (
-                          <span className="text-[11px] font-bold uppercase px-2.5 py-1 rounded-lg bg-warning-soft text-warning border border-warning/30">
+                          <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-lg bg-warning-soft text-warning border border-warning/30">
                             Automático
                           </span>
                         ) : (
-                          <span className="text-xs font-black tracking-widest uppercase px-2.5 py-1 rounded-lg bg-solid-panel text-accent border border-solid-border-strong">
+                          <span className="text-xs font-black tracking-widest uppercase px-2.5 py-0.5 rounded-lg bg-solid-panel text-accent border border-solid-border-strong">
                             {voucher.code}
+                          </span>
+                        )}
+                        {criteriaBadge && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-accent-soft text-accent border border-accent/25 truncate max-w-full">
+                            {criteriaBadge}
                           </span>
                         )}
                       </div>

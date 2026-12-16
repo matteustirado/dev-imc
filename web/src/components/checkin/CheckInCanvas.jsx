@@ -3,7 +3,7 @@ import {
   User,
   AtSign,
   Cake,
-  Ticket,
+  Sparkles,
   ShieldAlert,
   Fingerprint,
   Lock,
@@ -167,17 +167,37 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                         <ShieldAlert size={13} /> Conta bloqueada{state.linkedClient.blockReason ? `: ${state.linkedClient.blockReason}` : ''}
                       </span>
                     ) : (
-                      <div className="flex items-center gap-2 flex-wrap mt-1">
+                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
                         {state.linkedClient.isBirthday && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                            <Cake size={11} /> Aniversariante do Dia
+                            <Cake size={11} /> Aniversariante
                           </span>
                         )}
-                        {state.linkedClient.autoVoucherCode && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-success-soft text-success border border-success/30 flex items-center gap-1">
-                            <Ticket size={11} /> Cupom automático: {state.linkedClient.autoVoucherCode}
-                          </span>
-                        )}
+
+                        {(state.linkedClient.eligibleVouchers || []).map((ev) => {
+                          const isSelected = state.appliedVoucher?.id === ev.id;
+                          return (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              onClick={() =>
+                                actions.applyVoucher({
+                                  voucherId: ev.id,
+                                  code: ev.code,
+                                  clientAccountId: state.linkedClient.id
+                                })
+                              }
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border flex items-center gap-1 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-success text-white border-success shadow-sm'
+                                  : 'bg-success-soft/50 text-success border-success/35 hover:bg-success/20'
+                              }`}
+                            >
+                              <Sparkles size={10} />
+                              <span>{ev.name} ({ev.badgeLabel})</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
