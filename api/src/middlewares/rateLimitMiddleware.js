@@ -36,6 +36,29 @@ export const loginIpLimiter = rateLimit({
   }
 });
 
+export const badgeLoginBurstLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    error: 'Muitas leituras NFC em sequência. Aguarde um minuto e tente novamente.'
+  }
+});
+
+export const badgeLoginIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => getClientIp(req),
+  message: {
+    error: 'Muitas tentativas inválidas com crachá NFC nesta rede. Aguarde 15 minutos ou entre com usuário e senha.'
+  }
+});
+
 export const passwordChangeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,

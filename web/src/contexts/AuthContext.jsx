@@ -38,7 +38,7 @@ function createTabId() {
       return crypto.randomUUID();
     }
   } catch {
-    // fallback abaixo
+    return `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   }
   return `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -99,7 +99,7 @@ export const AuthProvider = ({ children }) => {
           const nextPath = url.pathname === '/dashboard' ? '/' : url.pathname;
           window.history.replaceState(null, '', `${nextPath}${url.search}${url.hash}`);
         } catch {
-          // Ambiente sem acesso a sessionStorage/history
+          return;
         }
       }
 
@@ -119,13 +119,13 @@ export const AuthProvider = ({ children }) => {
     try {
       channelRef.current?.postMessage(payload);
     } catch {
-      // ignora se BroadcastChannel não estiver disponível
+      return;
     }
 
     try {
       localStorage.setItem(AUTH_SYNC_STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // ignora se localStorage estiver bloqueado
+      return;
     }
   }, []);
 
@@ -295,35 +295,38 @@ export const AuthProvider = ({ children }) => {
     };
   }, [purgeSessionState, verifySession]);
 
+  const completeStaffLogin = useCallback(async (loggedUser) => {
+    const shouldPrefetchShift =
+      loggedUser?.role && !['ATTENDANT', 'BARMAN'].includes(loggedUser.role);
+
+    setAuthTransition('entering');
+    await Promise.allSettled([
+      waitForTransition(320),
+      ...(shouldPrefetchShift
+        ? [
+            queryClient.prefetchQuery({
+              queryKey: ['current-shift'],
+              queryFn: async () => {
+                const res = await api.get('/shifts/current', { skipGlobalErrorBanner: true });
+                return res.data.shift;
+              }
+            })
+          ]
+        : [])
+    ]);
+
+    setAuthError(null);
+    setUser(loggedUser);
+    broadcastAuthEvent('LOGIN', loggedUser?.id || null);
+    setAuthTransition('idle');
+    return { success: true };
+  }, [broadcastAuthEvent, queryClient]);
+
   const login = useCallback(async (username, password) => {
     try {
       await purgeSessionState();
       const response = await api.post('/auth/login', { username, password });
-      const loggedUser = response.data.user;
-      const shouldPrefetchShift =
-        loggedUser?.role && !['ATTENDANT', 'BARMAN'].includes(loggedUser.role);
-
-      setAuthTransition('entering');
-      await Promise.allSettled([
-        waitForTransition(320),
-        ...(shouldPrefetchShift
-          ? [
-              queryClient.prefetchQuery({
-                queryKey: ['current-shift'],
-                queryFn: async () => {
-                  const res = await api.get('/shifts/current', { skipGlobalErrorBanner: true });
-                  return res.data.shift;
-                }
-              })
-            ]
-          : [])
-      ]);
-
-      setAuthError(null);
-      setUser(loggedUser);
-      broadcastAuthEvent('LOGIN', loggedUser?.id || null);
-      setAuthTransition('idle');
-      return { success: true };
+      return completeStaffLogin(response.data.user);
     } catch (error) {
       setAuthTransition('idle');
       const classified = classifyApiError(error);
@@ -333,7 +336,23 @@ export const AuthProvider = ({ children }) => {
         errorKind: classified.kind
       };
     }
-  }, [purgeSessionState, broadcastAuthEvent, queryClient]);
+  }, [purgeSessionState, completeStaffLogin]);
+
+  const loginWithBadge = useCallback(async (badgeKey) => {
+    try {
+      await purgeSessionState();
+      const response = await api.post('/auth/badge-login', { badgeKey });
+      return completeStaffLogin(response.data.user);
+    } catch (error) {
+      setAuthTransition('idle');
+      const classified = classifyApiError(error);
+      return {
+        success: false,
+        message: classified.message,
+        errorKind: classified.kind
+      };
+    }
+  }, [purgeSessionState, completeStaffLogin]);
 
   const logout = useCallback(async (options) => {
     if (isLoggingOutRef.current) return;
@@ -351,7 +370,7 @@ export const AuthProvider = ({ children }) => {
         await api.post('/auth/logout');
       }
     } catch {
-      // Prossegue com limpeza local mesmo se a sessão já tiver expirado
+      return;
     } finally {
       await purgeSessionState({ clearTabView: true });
       setAuthError(null);
@@ -374,6 +393,7 @@ export const AuthProvider = ({ children }) => {
         retryAuth,
         clearAuthError,
         login,
+        loginWithBadge,
         logout
       }}
     >
