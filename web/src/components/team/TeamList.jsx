@@ -3,6 +3,7 @@ import { Loader2, Shield, Edit2, Power, Trash2, Download } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import { getRoleShortBadge } from '../../utils/rbac';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { canManageRole } from './useTeam';
 import { downloadBadgeSvg } from './badgeUtils';
 
@@ -24,13 +25,19 @@ export function TeamList({
   const { state: systemState } = useSystem();
   const companyName = systemState.settings?.companyName || 'Vórtice Club';
 
+  const tabsDrag = useDragToScroll('x');
+  const listDrag = useDragToScroll('y');
+
   const isFixed = activeTab === 'FIXED';
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
 
       <div className="bg-solid-panel rounded-3xl p-3 flex items-center gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-1">
+        <div
+          {...tabsDrag.dragProps}
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-1 cursor-grab active:cursor-grabbing select-none"
+        >
           <button
             type="button"
             onClick={() => setActiveTab('FIXED')}
@@ -71,7 +78,10 @@ export function TeamList({
         <span className="text-right pr-2">Ações</span>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+      <div
+        {...listDrag.dragProps}
+        className="flex-1 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing select-none"
+      >
         <div className="flex flex-col gap-2">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3">
