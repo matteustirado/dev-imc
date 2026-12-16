@@ -1,6 +1,6 @@
 # Operação e homologação
 
-[Voltar ao índice](README.md)
+[Voltar ao índice](../README.md)
 
 Use um ambiente de teste e contas por perfil. O seed cria a unidade e a conta `DEVELOPER`. Prepare preços, armários, produtos, vouchers e equipe antes de percorrer a homologação completa. [Instalação local](DESENVOLVIMENTO.md)
 
@@ -8,53 +8,45 @@ Use um ambiente de teste e contas por perfil. O seed cria a unidade e a conta `D
 
 | Nível | Perfil / Cargo | Modos e áreas liberadas |
 | --- | --- | --- |
-| **0** | Cliente (`CLIENT`) | Portal externo `ipanema-rio` (conta própria, avatar 1:1, emissão e carteira de cupons nominais). Sem acesso ao Vórtice. |
-| **1–2** | Consumo (`CONSUMPTION`, `ATTENDANT`, `BARMAN`) | Roteado automaticamente pelo cargo: **Atendente** entra direto no tablet `bar_soft` e **Barman** no tablet `bar_prep`, sem exigir abertura de caixa. O cargo **Chefe de Bar** recebe permissões equivalentes à Supervisão. |
-| **3** | Recepção (`RECEPTION`) | Operacional e PDV (tela do cliente). Não acessa gestão de Clientes do portal, Recrutamento, Relatórios, Sistemas ou Marketing. |
-| **4** | Supervisão (`SUPERVISOR` e `Chefe de Bar`) | Administração, Operacional, Consumo, PDV, Autoatendimento, filas de bar, **Clientes** (contas do portal) e **Equipe → Recrutamento**. |
-| **5** | Marketing (`MARKETING`) | Acesso exclusivo ao **Modo Marketing** (Site & Identidade, Espaços & Drinks, Novidades & Blog, Cupons do Site e Contato Geral). Sem acesso a caixa, operação de balcão ou telas administrativas. |
-| **6** | Administração / Gerência (`ADMIN`) | Todos os módulos operacionais e administrativos, incluindo Clientes, Recrutamento, Relatórios e Sistemas. Sem acesso ao Modo Marketing e ao Console DEV. |
+| **0** | Cliente (`CLIENT`) | Portal externo `ipanema-rio` (conta própria, avatar 1:1, carteira de cupons nominais e benefícios automáticos). Sem acesso ao Vórtice. |
+| **1–2** | Consumo (`CONSUMPTION`, `ATTENDANT`, `BARMAN`) | Roteado automaticamente pelo cargo: **Atendente** entra no tablet `bar_soft` e **Barman** no tablet `bar_prep`, sem exigir abertura de caixa. Ambos possuem ícone de **Configurações** para editar perfil, senha, tema Dia/Noite e plano de fundo. **Chefe de Bar** equivale à Supervisão. |
+| **3** | Recepção (`RECEPTION`) | Operacional e PDV (tela do cliente). Não acessa gestão de Clientes, Recrutamento, Relatórios, Sistemas ou Marketing. |
+| **4** | Supervisão (`SUPERVISOR` e `Chefe de Bar`) | Administração, Operacional, Consumo, PDV, Autoatendimento, filas de bar, **Clientes** e **Equipe → Recrutamento**. |
+| **5** | Marketing (`MARKETING`) | Acesso exclusivo ao **Modo Marketing** (Site & Identidade, Espaços & Drinks, Novidades & Blog, Cupons do Site e Contato Geral). |
+| **6** | Administração / Gerência (`ADMIN`) | Todos os módulos operacionais e administrativos, incluindo Clientes, Recrutamento, Relatórios e Sistemas. Sem acesso ao Modo Marketing e Console DEV. |
 | **7** | Desenvolvimento (`DEVELOPER`) | Acesso total a todos os modos, incluindo **Marketing** e **Suporte DEV**, sem obrigatoriedade de abertura de caixa. |
-
-A API aplica validação de perfil em cada rota. [Regras de RBAC](https://github.com/matteustirado/dev-imc/blob/main/web/src/utils/rbac.js) · [Contratos da API](API.md)
 
 ## Preparar a unidade
 
-1. Em **Sistemas**, revise identidade, tabela de preços, janelas de horário e feriados (refletidos automaticamente no `ipanema-rio`) e dados dos recibos.
+1. Em **Sistemas**, revise identidade, tabela de preços, janelas de horário e feriados (refletidos no `ipanema-rio`).
 2. Em **Equipe**, cadastre contas de teste por nível (`CONSUMPTION`, `RECEPTION`, `SUPERVISOR`, `MARKETING`, `ADMIN`).
 3. Configure níveis e posições dos armários e separe uma pulseira NFC de teste.
-4. Cadastre produtos de consumo com estação de preparo (`SOFT` / `PREP`) e componentes de estoque quando aplicável.
-5. Em **Vouchers**, crie campanhas de teste; em **Marketing → Cupons do Site**, publique uma delas para validar o resgate nominal pelo portal.
-6. Em **Marketing → Site & Identidade**, revise os textos do Hero, backdrops dos 7 capítulos, redes sociais, localização e visibilidade da lotação ao vivo.
+4. Cadastre produtos de consumo com estação (`SOFT` / `PREP`), ingredientes e alerta de alergia.
+5. Em **Vouchers**, crie campanhas manuais, campanhas publicadas no site e regras automáticas de cliente (*Aniversariante*, *Faixa Etária* e *Período de Cadastro*) preenchendo o campo de descrição.
+6. Em **Marketing → Espaços & Drinks**, vincule os drinks da carta do site aos produtos correspondentes do Cardápio.
 
 ## Validar a jornada operacional
 
 | Etapa | Resultado esperado |
 | --- | --- |
-| Abrir o turno de teste | O caixa do operador fica aberto (não exigido para `DEVELOPER`, `MARKETING` e tablets de bar). |
-| Preparar e confirmar check-in | A tarifa segue a regra configurada. A comanda abre vinculando pulseira e armário. |
-| Aplicar cupom nominal do site no check-in | Ao informar o código emitido no portal, a recepção aplica o benefício, vincula a conta do cliente na comanda e marca o cupom como `USED`. |
-| Lançar e entregar pedidos | Os itens aparecem na estação correspondente do bar e atualizam em tempo real após entrega. |
-| Consultar e liquidar a comanda | O checkout registra pagamentos, devolve armário/pulseira e gera o comprovante. |
-| Testar retorno elegível | A recepção localiza a comanda dentro do prazo em minutos e reabre a entrada. |
-| Encerrar o caixa | Conferência de valores, sangrias e notas fiscais batem com o relatório gerencial. |
+| Abrir turno e preparar check-in | Tarifa calculada conforme regra de horário/feriado; comanda vincula pulseira e armário. |
+| Check-in por `@username` com voucher automático | Ao localizar cliente elegível (aniversariante, faixa etária, período de cadastro ou cupom nominal do dia), o sistema aplica automaticamente o maior benefício (VIP primeiro) e permite alternar entre os elegíveis. |
+| Balão expansível de voucher na comanda | Qualquer voucher aplicado exibe o botão **Detalhes / Recuar** mostrando a descrição e o critério do benefício. |
+| Barman e Atendente (`bar_prep` / `bar_soft`) | Fundo segue o papel de parede personalizado do operador; o botão de engrenagem abre `SettingsModal` para alterar dados, senha e wallpaper. |
+| Lançar, entregar e liquidar comanda | Pedidos atualizam a fila em tempo real; checkout devolve armário/pulseira e gera comprovante. |
 
-## Validar portal `ipanema-rio`, Clientes, Recrutamento e Marketing
+## Validar portal `ipanema-rio`, Login Unificado, Drinks e Marketing
 
 | Fluxo | Resultado esperado |
 | --- | --- |
-| **Modo Marketing (CMS & Tradução)** | Editar uma frase em Português e sair do campo preenche automaticamente as abas `EN` e `ES`. Enviar uma imagem converte para `.webp` e exibe via `/api/media/site/...`. |
-| **Blog & Contato Geral** | Publicar um artigo com blocos aparece em `GET /api/public/posts`. Enviar `POST /api/public/contact` aparece em tempo real no card e modal **Contato Geral** do Marketing. |
-| **Recrutamento (`Equipe → Recrutamento`)** | Enviar currículo PDF em `POST /api/public/careers` gera protocolo `CAR-...`, aparece filtrado por área no modal de Equipe e permite download seguro do PDF. PDFs com scripts (`/JavaScript`) são rejeitados com HTTP `422` (`UNSAFE_PDF`). |
-| **Gestão de Clientes (`Clientes`)** | Cadastrar cliente em `POST /api/client-auth/register` lista a conta no modal **Clientes**; edição de dados críticos, reset de senha (revoga JWT anterior), bloqueio (`403 ACCOUNT_BLOCKED`) e exclusão/arquivamento (libera e-mail, `@username` e CPF) funcionam com log em `AuditEvent`. |
+| **Unicidade global de `@username`** | Tentar cadastrar no site um `@username` usado no Vórtice (ou criar/editar na Equipe ou em Clientes um `@username` já existente no outro banco) retorna erro de conflito (`409`). |
+| **Login unificado (Vórtice → Site)** | Um colaborador ativo do Vórtice faz login no `ipanema-rio` usando o mesmo `@username` (ou e-mail) e senha; o sistema cria/sincroniza seu perfil de cliente automaticamente. Alterar a senha em qualquer um dos dois sistemas atualiza o outro. |
+| **Benefícios automáticos em Meus Cupons** | Benefícios elegíveis do cliente logado aparecem na seção *Benefícios automáticos do seu perfil* com status **Ativo hoje** ou dias válidos e regras expansíveis. |
+| **Drinks clicáveis + Cardápio** | Clicar em um drink no `ipanema-rio` abre o modal completo com foto, notas, lista de ingredientes e alerta de alergia puxados do Cardápio do Vórtice (sem preço). |
+| **Blog, Contato e Recrutamento** | Publicações aparecem no site; mensagens de contato aparecem em tempo real no Marketing; currículos PDF validados aparecem em `Equipe → Recrutamento`. |
 
-## Diagnóstico de balcão e integração
+## Diagnóstico rápido
 
-- **Sessão encerrada.** Entre novamente e confirme o perfil e a unidade antes de retomar o fluxo.
-- **Falha de NFC.** Confira suporte/permissão Web NFC no navegador ou se o leitor USB envia o código seguido de Enter.
-- **Tela do cliente (PDV) sem atualização.** Mantenha ambas as abas na mesma origem e no mesmo perfil do navegador.
-- **Fila do bar sem atualização.** Verifique a conexão Socket.IO e se o produto pertence à estação aberta (`SOFT` ou `PREP`).
-- **Cupom nominal recusado no check-in.** Verifique se o cupom é para a data atual (fuso `America/Sao_Paulo`), se ainda não foi utilizado (`USED`) e se a conta do cliente não está bloqueada.
-- **Site `ipanema-rio` recebe HTTP `403` (CORS).** Confirme se a origem consta em `SITE_URL` / `CORS_ALLOWED_ORIGINS` no `.env.prod` e repassada no `docker-compose.prod.yml`.
-- **Site ou painel retorna HTTP `502` após recriar a `api`.** Reinicie o container `web` (`docker compose ... restart web`) para o Nginx atualizar o IP interno da API.
-- **Currículo recusado com `UNSAFE_PDF`.** O arquivo contém scripts ou anexos embutidos; oriente o candidato a exportar novamente o PDF como documento simples sem conteúdo ativo.
+* **Barman/Atendente sem fundo personalizado:** confirme que o build de produção de `web` inclui `App.jsx` e `BarQueue.jsx` atualizados e recarregue o navegador sem cache (`Ctrl+Shift+R`).
+* **Cupom automático não aplicou no check-in:** verifique se o voucher está **Ativo**, em modo **Promoção Automática**, com o critério de cliente configurado, dentro dos dias/horários permitidos e abaixo do limite de usos por cliente.
+* **Erro `502` após recriar a `api`:** reinicie o container `web` (`docker compose -f docker-compose.prod.yml --env-file .env.prod restart web`) para atualizar o IP interno da API no Nginx.
