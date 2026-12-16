@@ -172,8 +172,10 @@ function AppContent() {
   const effectiveRole = useMemo(() => resolveEffectiveRole(user), [user]);
   const allowedViews = useMemo(() => getAllowedViewsForUser(user), [user]);
   const fallbackView = useMemo(() => getDefaultViewForUser(user), [user]);
+  const isSystemTerminal = effectiveRole === 'SYSTEM';
+  const isLockedTerminal = isLockedDirectTerminal(user);
   const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
-  const canOpenSupport = effectiveRole !== 'ADMIN';
+  const canOpenSupport = effectiveRole !== 'ADMIN' && !isSystemTerminal;
   const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
   const handleSelectView = useCallback((nextView) => {
@@ -183,10 +185,23 @@ function AppContent() {
 
   const activeView = currentView && allowedViews.includes(currentView) ? currentView : fallbackView;
   const isCustomerDisplay = activeView === 'pdv';
+  const isSilentCustomerScreen = CUSTOMER_FACING_VIEWS.includes(activeView);
 
   useEffect(() => {
     activeViewRef.current = activeView;
   }, [activeView]);
+
+  useEffect(() => {
+    if (!user || !isSystemTerminal) return;
+    const handleKeyDown = (e) => {
+      if (e.ctrlKey && e.shiftKey && String(e.key || '').toLowerCase() === 'l') {
+        e.preventDefault();
+        logout();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, isSystemTerminal, logout]);
 
   useEffect(() => {
     const syncPeriod = () => setIsLoginDay(isDaytimePeriod());
@@ -240,10 +255,10 @@ function AppContent() {
     user?.unitId,
     Boolean(user) && canReadOperational && !isCustomerDisplay
   );
-  const { data: profileData, updatePreferences } = useProfile(Boolean(user));
-  useChatSummary(Boolean(user) && !isCustomerDisplay);
-  useNotifications(Boolean(user) && !isCustomerDisplay);
-  const health = useSystemHealth(socket, Boolean(user) && !isCustomerDisplay);
+  const { data: profileData, updatePreferences } = useProfile(Boolean(user) && !isSystemTerminal);
+  useChatSummary(Boolean(user) && !isSilentCustomerScreen && !isSystemTerminal);
+  useNotifications(Boolean(user) && !isSilentCustomerScreen && !isSystemTerminal);
+  const health = useSystemHealth(socket, Boolean(user) && !isSilentCustomerScreen && !isSystemTerminal);
 
   useEffect(() => {
     soundEnabledRef.current = profileData?.preferences?.soundNotifications ?? true;
@@ -322,6 +337,7 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+      queryClient.invalidateQueries({ queryKey: ['automaticPromotions'] });
       queryClient.invalidateQueries({ queryKey: ['team'] });
       queryClient.invalidateQueries({ queryKey: ['clients'] });
       queryClient.invalidateQueries({ queryKey: ['client-detail'] });
@@ -597,7 +613,7 @@ function AppContent() {
       <CustomerDisplay
         attendantName={user.name}
         unitName={profileData?.user?.unitName}
-        onExitDisplay={() => handleSelectView(fallbackView)}
+        onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
       />
     );
   }
@@ -606,13 +622,12 @@ function AppContent() {
     return (
       <SelfService
         unitId={user.unitId}
-        onExitDisplay={() => handleSelectView(fallbackView)}
+        onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
       />
     );
   }
 
   const isBarTerminal = Boolean(user) && (activeView === 'bar_soft' || activeView === 'bar_prep');
-  const isLockedTerminal = isLockedDirectTerminal(user);
   const isWorkspaceVisible = workspaceEntered && authTransition !== 'exiting';
 
   const showWorkspaceBackdrop =

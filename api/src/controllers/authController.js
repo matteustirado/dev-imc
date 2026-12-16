@@ -7,7 +7,8 @@ import {
   isStaffPortalRole,
   resolveAccessLevel,
   resolveConsumptionProfile,
-  resolveEffectiveRole
+  resolveEffectiveRole,
+  resolveSystemTerminalProfile
 } from '../utils/rbac.js';
 
 const DUMMY_PASSWORD_HASH = bcrypt.hashSync('vortice_timing_guard_placeholder', 10);
@@ -38,8 +39,11 @@ function safeExactMatch(a, b) {
 }
 
 function issueStaffSession(req, res, user, auditAction, extraAuditDetails = {}) {
+  const sector = user.staffProfile?.sector || null;
   const position = user.staffProfile?.position || null;
+  const schedule = user.staffProfile?.schedule || null;
   const consumptionProfile = resolveConsumptionProfile(user.role, position);
+  const systemTerminal = resolveSystemTerminalProfile(user.role, position, schedule);
   const effectiveRole = resolveEffectiveRole(user.role, position);
 
   const token = jwt.sign(
@@ -85,10 +89,15 @@ function issueStaffSession(req, res, user, auditAction, extraAuditDetails = {}) 
       username: user.username,
       role: user.role,
       effectiveRole,
-      accessLevel: resolveAccessLevel(user.role),
+      accessLevel: resolveAccessLevel(user.role, position),
+      sector,
       position,
+      schedule,
       consumptionStation: consumptionProfile.station,
       isBarChief: consumptionProfile.isBarChief,
+      systemRelease: systemTerminal?.key || null,
+      systemReleaseView: systemTerminal?.view || null,
+      systemReleaseLabel: systemTerminal?.label || null,
       unitId: user.unitId,
       avatarBase64: user.staffProfile?.avatarBase64 || null
     }
@@ -125,7 +134,9 @@ export const login = async (req, res) => {
         staffProfile: {
           select: {
             nickname: true,
+            sector: true,
             position: true,
+            schedule: true,
             avatarBase64: true
           }
         }
@@ -200,7 +211,9 @@ export const badgeLogin = async (req, res) => {
         staffProfile: {
           select: {
             nickname: true,
+            sector: true,
             position: true,
+            schedule: true,
             avatarBase64: true
           }
         }
@@ -259,23 +272,33 @@ export const me = async (req, res) => {
       where: { userId: req.user.id },
       select: {
         nickname: true,
+        sector: true,
         position: true,
+        schedule: true,
         avatarBase64: true
       }
     });
 
+    const sector = staffProfile?.sector || req.user.sector || null;
     const position = staffProfile?.position || req.user.position || null;
+    const schedule = staffProfile?.schedule || req.user.schedule || null;
     const consumptionProfile = resolveConsumptionProfile(req.user.role, position);
+    const systemTerminal = resolveSystemTerminalProfile(req.user.role, position, schedule);
 
     return res.json({
       user: {
         ...req.user,
         nickname: staffProfile?.nickname || null,
+        sector,
         position,
+        schedule,
         effectiveRole: resolveEffectiveRole(req.user.role, position),
-        accessLevel: resolveAccessLevel(req.user.role),
+        accessLevel: resolveAccessLevel(req.user.role, position),
         consumptionStation: consumptionProfile.station,
         isBarChief: consumptionProfile.isBarChief,
+        systemRelease: systemTerminal?.key || null,
+        systemReleaseView: systemTerminal?.view || null,
+        systemReleaseLabel: systemTerminal?.label || null,
         avatarBase64: staffProfile?.avatarBase64 || null
       }
     });

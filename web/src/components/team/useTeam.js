@@ -4,6 +4,8 @@ import { api } from '../../services/api';
 import {
   ROLE_LEVELS as CENTRAL_ROLE_LEVELS,
   STAFF_ROLE_OPTIONS,
+  SYSTEM_TERMINAL_RELEASES,
+  DEFAULT_SYSTEM_RELEASE,
   resolveEffectiveRole
 } from '../../utils/rbac';
 
@@ -11,13 +13,21 @@ export const ROLE_LEVELS = CENTRAL_ROLE_LEVELS;
 
 export const ROLE_OPTIONS = STAFF_ROLE_OPTIONS;
 
+export { DEFAULT_SYSTEM_RELEASE };
+
+export const SYSTEM_RELEASE_OPTIONS = SYSTEM_TERMINAL_RELEASES.map((item) => ({
+  value: item.value,
+  label: item.label
+}));
+
 export const SECTOR_POSITIONS = {
   'Recepção': ['Recepcionista', 'Atendente', 'Supervisor'],
   'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
   'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador'],
-  'Gerência': []
+  'Gerência': [],
+  'DEV': ['Desenvolvedor', 'Sistema']
 };
 
 export const SECTOR_OPTIONS = Object.keys(SECTOR_POSITIONS);
@@ -29,14 +39,19 @@ export const SHIFT_OPTIONS = [
   { value: 'Turno 2 (13:00 às 23:00)', label: 'Turno 2 · 13h às 23h' },
   { value: 'Turno 3 (19:00 às 05:00)', label: 'Turno 3 · 19h às 05h' },
   { value: 'Turno 4 (23:00 às 09:00)', label: 'Turno 4 · 23h às 09h' },
-  { value: 'Integral', label: 'Integral (Gerência / Marketing)' }
+  { value: 'Integral', label: 'Integral (Gerência / Marketing / DEV)' }
 ];
 
 export function canManageRole(actorRoleOrUser, targetRole, targetPosition = null) {
   const actorEffective = resolveEffectiveRole(actorRoleOrUser);
   if (actorEffective === 'DEVELOPER') return true;
-  if (actorEffective === 'MARKETING') return false;
+  if (actorEffective === 'MARKETING' || actorEffective === 'SYSTEM') return false;
+
   const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
+  if (targetRole === 'DEVELOPER' || targetEffective === 'DEVELOPER' || targetEffective === 'SYSTEM') {
+    return false;
+  }
+
   const actorLvl = ROLE_LEVELS[actorEffective] ?? 1;
   const targetLvl = ROLE_LEVELS[targetEffective] ?? 1;
   return actorLvl > targetLvl;
@@ -53,7 +68,8 @@ export function getDefaultRoleForPosition(sector, position, actorRole) {
   if (isNoSystemAccessPosition(sector, position)) return 'NONE';
 
   let suggested = 'RECEPTION';
-  if (sector === 'Gerência') suggested = 'ADMIN';
+  if (sector === 'DEV') suggested = 'DEVELOPER';
+  else if (sector === 'Gerência') suggested = 'ADMIN';
   else if (sector === 'Marketing') suggested = 'MARKETING';
   else if (position === 'Supervisor') suggested = 'SUPERVISOR';
   else if (sector === 'Bar') suggested = 'CONSUMPTION';

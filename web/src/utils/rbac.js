@@ -8,7 +8,8 @@ export const ROLE_LEVELS = {
   SUPERVISOR: 4,
   MARKETING: 5,
   ADMIN: 6,
-  DEVELOPER: 7
+  DEVELOPER: 7,
+  SYSTEM: 7
 };
 
 export const ROLE_LABELS = {
@@ -21,7 +22,8 @@ export const ROLE_LABELS = {
   SUPERVISOR: 'Supervisão',
   MARKETING: 'Marketing',
   ADMIN: 'Gerência',
-  DEVELOPER: 'DEV'
+  DEVELOPER: 'DEV',
+  SYSTEM: 'Sistema'
 };
 
 export const STAFF_ROLE_OPTIONS = [
@@ -34,12 +36,44 @@ export const STAFF_ROLE_OPTIONS = [
   { value: 'DEVELOPER', label: 'Nível 7 - DEV', short: 'Nível 7 · DEV' }
 ];
 
+export const SYSTEM_TERMINAL_RELEASES = [
+  {
+    key: 'SELF_SERVICE',
+    value: 'Modo de Autoatendimento',
+    label: 'Modo de Autoatendimento',
+    shortLabel: 'Autoatendimento',
+    view: 'autoatendimento'
+  }
+];
+
+export const DEFAULT_SYSTEM_RELEASE = SYSTEM_TERMINAL_RELEASES[0].value;
+
 function normalizeText(value) {
   return String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase();
+}
+
+export function isSystemTerminalPosition(role, position) {
+  return role === 'DEVELOPER' && normalizeText(position) === 'sistema';
+}
+
+export function resolveSystemTerminalProfile(role, position, schedule) {
+  if (!isSystemTerminalPosition(role, position)) {
+    return null;
+  }
+
+  const normalized = normalizeText(schedule);
+  const matched = SYSTEM_TERMINAL_RELEASES.find(
+    (item) =>
+      normalizeText(item.value) === normalized ||
+      normalizeText(item.key) === normalized ||
+      normalizeText(item.view) === normalized
+  );
+
+  return matched || SYSTEM_TERMINAL_RELEASES[0];
 }
 
 export function resolveConsumptionProfile(role, position) {
@@ -70,6 +104,9 @@ export function resolveEffectiveRole(userOrRole, position = null) {
     if (userOrRole.effectiveRole) return userOrRole.effectiveRole;
     return resolveEffectiveRole(userOrRole.role, userOrRole.position);
   }
+  if (isSystemTerminalPosition(userOrRole, position)) {
+    return 'SYSTEM';
+  }
   if (userOrRole === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(userOrRole, position);
     return profile.isBarChief ? 'SUPERVISOR' : 'CONSUMPTION';
@@ -81,6 +118,13 @@ export function getDefaultViewForUser(user) {
   if (!user) return 'admin';
   const effectiveRole = resolveEffectiveRole(user);
 
+  if (effectiveRole === 'SYSTEM') {
+    return (
+      user.systemReleaseView ||
+      resolveSystemTerminalProfile(user.role, user.position, user.schedule)?.view ||
+      'autoatendimento'
+    );
+  }
   if (user.role === 'ATTENDANT') return 'bar_soft';
   if (user.role === 'BARMAN') return 'bar_prep';
   if (effectiveRole === 'CONSUMPTION') {
@@ -97,6 +141,9 @@ export function getAllowedViewsForUser(user) {
   if (!user) return [];
   const effectiveRole = resolveEffectiveRole(user);
 
+  if (effectiveRole === 'SYSTEM') {
+    return [getDefaultViewForUser(user)];
+  }
   if (user.role === 'ATTENDANT') return ['bar_soft'];
   if (user.role === 'BARMAN') return ['bar_prep'];
   if (effectiveRole === 'CONSUMPTION') {
@@ -118,6 +165,7 @@ export function isLockedDirectTerminal(user) {
   if (!user) return false;
   const effectiveRole = resolveEffectiveRole(user);
   return (
+    effectiveRole === 'SYSTEM' ||
     user.role === 'ATTENDANT' ||
     user.role === 'BARMAN' ||
     effectiveRole === 'CONSUMPTION' ||
@@ -125,7 +173,11 @@ export function isLockedDirectTerminal(user) {
   );
 }
 
-export function getRoleShortBadge(role, position = null) {
+export function getRoleShortBadge(role, position = null, schedule = null) {
+  if (isSystemTerminalPosition(role, position)) {
+    const terminal = resolveSystemTerminalProfile(role, position, schedule);
+    return `Sistema · ${terminal?.shortLabel || 'Terminal'}`;
+  }
   if (role === 'CONSUMPTION' || role === 'ATTENDANT' || role === 'BARMAN') {
     const profile = resolveConsumptionProfile(role, position);
     if (profile.isBarChief) return 'Nível 2 · Chefe de Bar';

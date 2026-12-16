@@ -6,7 +6,8 @@ import {
   isStaffPortalRole,
   resolveAccessLevel,
   resolveConsumptionProfile,
-  resolveEffectiveRole
+  resolveEffectiveRole,
+  resolveSystemTerminalProfile
 } from '../utils/rbac.js';
 
 export function getAuthCookieOptions() {
@@ -71,7 +72,9 @@ export const requireAuth = async (req, res, next) => {
         password: true,
         staffProfile: {
           select: {
-            position: true
+            sector: true,
+            position: true,
+            schedule: true
           }
         }
       }
@@ -110,8 +113,11 @@ export const requireAuth = async (req, res, next) => {
       }
     }
 
+    const sector = user.staffProfile?.sector || null;
     const position = user.staffProfile?.position || null;
+    const schedule = user.staffProfile?.schedule || null;
     const consumptionProfile = resolveConsumptionProfile(user.role, position);
+    const systemTerminal = resolveSystemTerminalProfile(user.role, position, schedule);
     const effectiveRole = resolveEffectiveRole(user.role, position);
 
     req.user = {
@@ -120,10 +126,15 @@ export const requireAuth = async (req, res, next) => {
       name: user.name,
       role: user.role,
       effectiveRole,
-      accessLevel: resolveAccessLevel(user.role),
+      accessLevel: resolveAccessLevel(user.role, position),
+      sector,
       position,
+      schedule,
       consumptionStation: consumptionProfile.station,
       isBarChief: consumptionProfile.isBarChief,
+      systemRelease: systemTerminal?.key || null,
+      systemReleaseView: systemTerminal?.view || null,
+      systemReleaseLabel: systemTerminal?.label || null,
       unitId: user.unitId,
       isActive: user.isActive
     };

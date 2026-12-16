@@ -53,6 +53,13 @@ function clearCustomerDisplayMirror() {
   }
 }
 
+function shouldPrefetchCurrentShift(user) {
+  if (!user?.role) return false;
+  if (['ATTENDANT', 'BARMAN', 'MARKETING'].includes(user.role)) return false;
+  if (['CONSUMPTION', 'MARKETING', 'SYSTEM'].includes(user.effectiveRole)) return false;
+  return true;
+}
+
 export const AuthProvider = ({ children }) => {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
@@ -142,7 +149,7 @@ export const AuthProvider = ({ children }) => {
           await purgeSessionState({ clearTabView: true });
         }
 
-        if (nextUser?.role && !['ATTENDANT', 'BARMAN'].includes(nextUser.role)) {
+        if (shouldPrefetchCurrentShift(nextUser)) {
           await queryClient.prefetchQuery({
             queryKey: ['current-shift'],
             queryFn: async () => {
@@ -296,8 +303,7 @@ export const AuthProvider = ({ children }) => {
   }, [purgeSessionState, verifySession]);
 
   const completeStaffLogin = useCallback(async (loggedUser) => {
-    const shouldPrefetchShift =
-      loggedUser?.role && !['ATTENDANT', 'BARMAN'].includes(loggedUser.role);
+    const shouldPrefetchShift = shouldPrefetchCurrentShift(loggedUser);
 
     setAuthTransition('entering');
     await Promise.allSettled([

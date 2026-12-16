@@ -85,7 +85,8 @@ export function TeamList({
           ) : members?.map((member) => {
             const isSelf = isFixed && member.id === actorId;
             const allowedToManage = !isFixed || canManageRole(actorRole, member.role, member.position);
-            const roleBadge = getRoleShortBadge(member.role, member.position);
+            const roleBadge = getRoleShortBadge(member.role, member.position, member.shift);
+            const isSystemTerminal = isFixed && member.sector === 'DEV' && member.position === 'Sistema';
 
             return (
               <div key={member.id} className={`list-card grid grid-cols-[2fr_1.5fr_1.2fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3 group ${!member.isActive ? 'opacity-60 grayscale hover:grayscale-0' : ''}`}>
@@ -116,7 +117,9 @@ export function TeamList({
                   <span className="text-xs font-semibold text-ink truncate">
                     {isFixed ? `${member.sector || 'Geral'}${member.position ? ` · ${member.position}` : ''}` : member.date}
                   </span>
-                  <span className="text-[10px] text-ink-muted font-bold truncate">{member.shift}</span>
+                  <span className="text-[10px] text-ink-muted font-bold truncate">
+                    {isSystemTerminal ? `Liberação: ${member.shift}` : member.shift}
+                  </span>
                 </div>
 
                 <div className="flex justify-center">

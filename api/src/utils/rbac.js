@@ -8,7 +8,8 @@ export const ROLE_LEVELS = {
   SUPERVISOR: 4,
   MARKETING: 5,
   ADMIN: 6,
-  DEVELOPER: 7
+  DEVELOPER: 7,
+  SYSTEM: 7
 };
 
 export const ROLE_LABELS = {
@@ -21,7 +22,8 @@ export const ROLE_LABELS = {
   SUPERVISOR: 'Supervisão',
   MARKETING: 'Marketing',
   ADMIN: 'Gerência',
-  DEVELOPER: 'DEV'
+  DEVELOPER: 'DEV',
+  SYSTEM: 'Sistema'
 };
 
 export const CONSUMPTION_POSITIONS = {
@@ -30,12 +32,44 @@ export const CONSUMPTION_POSITIONS = {
   BAR_CHIEF: 'Chefe de Bar'
 };
 
+export const SYSTEM_TERMINAL_RELEASES = [
+  {
+    key: 'SELF_SERVICE',
+    label: 'Modo de Autoatendimento',
+    shortLabel: 'Autoatendimento',
+    view: 'autoatendimento',
+    roleKey: 'SYSTEM_SELF_SERVICE'
+  }
+];
+
+export const DEFAULT_SYSTEM_RELEASE = SYSTEM_TERMINAL_RELEASES[0].label;
+
 export function normalizeText(value) {
   return String(value || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase();
+}
+
+export function isSystemTerminalPosition(role, position) {
+  return role === 'DEVELOPER' && normalizeText(position) === 'sistema';
+}
+
+export function resolveSystemTerminalProfile(role, position, schedule) {
+  if (!isSystemTerminalPosition(role, position)) {
+    return null;
+  }
+
+  const normalized = normalizeText(schedule);
+  const matched = SYSTEM_TERMINAL_RELEASES.find(
+    (item) =>
+      normalizeText(item.label) === normalized ||
+      normalizeText(item.key) === normalized ||
+      normalizeText(item.view) === normalized
+  );
+
+  return matched || SYSTEM_TERMINAL_RELEASES[0];
 }
 
 export function resolveConsumptionProfile(role, position) {
@@ -62,6 +96,9 @@ export function resolveConsumptionProfile(role, position) {
 
 export function resolveEffectiveRole(role, position) {
   if (!role) return 'NONE';
+  if (isSystemTerminalPosition(role, position)) {
+    return 'SYSTEM';
+  }
   if (role === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(role, position);
     if (profile.isBarChief) return 'SUPERVISOR';
@@ -70,7 +107,10 @@ export function resolveEffectiveRole(role, position) {
   return role;
 }
 
-export function resolveAccessLevel(role) {
+export function resolveAccessLevel(role, position = null) {
+  if (isSystemTerminalPosition(role, position)) {
+    return 2;
+  }
   return ROLE_LEVELS[role] ?? 1;
 }
 
@@ -78,6 +118,11 @@ export function getGrantedRoleKeys(user) {
   const role = user?.role;
   const position = user?.position;
   if (!role || role === 'NONE' || role === 'CLIENT') return [];
+
+  if (isSystemTerminalPosition(role, position)) {
+    const terminal = resolveSystemTerminalProfile(role, position, user?.schedule || user?.systemRelease);
+    return terminal ? ['SYSTEM', terminal.roleKey] : ['SYSTEM'];
+  }
 
   const keys = new Set([role]);
 

@@ -1,9 +1,10 @@
 import { useRef, useState, useEffect } from 'react';
-import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw, Info } from 'lucide-react';
+import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw, Info, Monitor } from 'lucide-react';
 import { useNfcReader } from '../../hooks/useNfcReader';
 import { resolveConsumptionProfile } from '../../utils/rbac';
 import {
   DEFAULT_SHIFT,
+  DEFAULT_SYSTEM_RELEASE,
   validateCPF,
   isNoSystemAccessPosition,
   getDefaultRoleForPosition,
@@ -113,6 +114,7 @@ export function TeamForm({
   roleOptions,
   sectorOptions,
   shiftOptions,
+  releaseOptions = [],
   sectorPositions
 }) {
   const fileInputRef = useRef(null);
@@ -131,6 +133,8 @@ export function TeamForm({
 
   const availablePositions = sectorPositions[formData.sector] || [];
   const isPositionDisabled = availablePositions.length === 0;
+  const isDevSector = formData.sector === 'DEV';
+  const isSystemTerminal = isDevSector && formData.position === 'Sistema';
   const forcedNoAccess = isNoSystemAccessPosition(formData.sector, formData.position);
   const hasSystemAccess = !forcedNoAccess && formData.role !== 'NONE';
   const consumptionProfile =
@@ -138,37 +142,64 @@ export function TeamForm({
       ? resolveConsumptionProfile('CONSUMPTION', formData.position)
       : null;
 
+  const isReleaseValue = (val) => releaseOptions.some((opt) => (opt.value || opt) === val);
+
   const handleSectorChange = (newSector) => {
     const newPositions = sectorPositions[newSector] || [];
     const nextPosition = newPositions.length > 0 ? newPositions[0] : '';
     const nextRole = getDefaultRoleForPosition(newSector, nextPosition, actorRole);
-    const shouldBeIntegral = newSector === 'Gerência' || newSector === 'Marketing';
+    const shouldBeIntegral = newSector === 'Gerência' || newSector === 'Marketing' || newSector === 'DEV';
     setFormData((prev) => ({
       ...prev,
       sector: newSector,
       position: nextPosition,
       role: nextRole,
-      shift: shouldBeIntegral ? 'Integral' : (prev.shift === 'Integral' ? DEFAULT_SHIFT : prev.shift)
+      shift: shouldBeIntegral
+        ? 'Integral'
+        : prev.shift === 'Integral' || isReleaseValue(prev.shift)
+          ? DEFAULT_SHIFT
+          : prev.shift
     }));
   };
 
   const handlePositionChange = (newPosition) => {
     const nextRole = getDefaultRoleForPosition(formData.sector, newPosition, actorRole);
-    setFormData((prev) => ({
-      ...prev,
-      position: newPosition,
-      role: nextRole
-    }));
+    setFormData((prev) => {
+      let nextShift = prev.shift;
+      if (formData.sector === 'DEV' && newPosition === 'Sistema') {
+        nextShift = isReleaseValue(prev.shift) ? prev.shift : DEFAULT_SYSTEM_RELEASE;
+      } else if (formData.sector === 'DEV') {
+        nextShift = isReleaseValue(prev.shift) ? 'Integral' : prev.shift || 'Integral';
+      } else if (isReleaseValue(prev.shift)) {
+        nextShift = DEFAULT_SHIFT;
+      }
+      return {
+        ...prev,
+        position: newPosition,
+        role: nextRole,
+        shift: nextShift
+      };
+    });
   };
 
   const handleRoleChange = (newRole) => {
     setFormData((prev) => {
+      if (newRole === 'DEVELOPER' && prev.sector !== 'DEV') {
+        return {
+          ...prev,
+          role: newRole,
+          sector: 'DEV',
+          position: 'Desenvolvedor',
+          shift: 'Integral'
+        };
+      }
       if (newRole === 'CONSUMPTION' && prev.sector !== 'Bar') {
         return {
           ...prev,
           role: newRole,
           sector: 'Bar',
-          position: 'Atendente'
+          position: 'Atendente',
+          shift: isReleaseValue(prev.shift) ? DEFAULT_SHIFT : prev.shift
         };
       }
       if (newRole === 'MARKETING' && prev.sector !== 'Marketing') {
@@ -286,11 +317,11 @@ export function TeamForm({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-ink-muted pointer-events-none">Apelido</label>
-                  <input type="text" required value={formData.nickname || ''} onChange={(e) => setFormData({ ...formData, nickname: e.target.value })} placeholder="Ex: João" className="pos-input font-semibold" />
+                  <input type="text" required value={formData.nickname || ''} onChange={(e) => setFormData({ ...formData, nickname: e.target.value })} placeholder={isSystemTerminal ? 'Ex: Totem 01' : 'Ex: João'} className="pos-input font-semibold" />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-ink-muted pointer-events-none">Nome Completo</label>
-                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: João da Silva" className="pos-input font-semibold" />
+                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder={isSystemTerminal ? 'Ex: Totem Autoatendimento Salão' : 'Ex: João da Silva'} className="pos-input font-semibold" />
                 </div>
               </div>
 
@@ -363,9 +394,10 @@ export function TeamForm({
               disabled={isPositionDisabled}
             />
             <CustomSelect
-              label="Turno Padrão"
-              value={formData.shift}
-              options={shiftOptions}
+              label={isSystemTerminal ? 'Liberação' : 'Turno Padrão'}
+              icon={isSystemTerminal ? <Monitor size={13} className="text-accent" /> : null}
+              value={isSystemTerminal ? (isReleaseValue(formData.shift) ? formData.shift : DEFAULT_SYSTEM_RELEASE) : formData.shift}
+              options={isSystemTerminal ? releaseOptions : shiftOptions}
               onChange={(v) => setFormData({ ...formData, shift: v })}
             />
           </div>
@@ -388,9 +420,14 @@ export function TeamForm({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <CustomSelect
                   label="Nível de Acesso (Sistema)"
-                  value={formData.role}
-                  options={roleOptions}
+                  value={isSystemTerminal ? 'SYSTEM_LOCKED' : formData.role}
+                  options={
+                    isSystemTerminal
+                      ? [{ value: 'SYSTEM_LOCKED', label: 'Sistema · Terminal Restrito' }]
+                      : roleOptions
+                  }
                   onChange={handleRoleChange}
+                  disabled={isDevSector}
                 />
                 {hasSystemAccess && (
                   <div className="flex flex-col gap-1.5">
@@ -400,12 +437,21 @@ export function TeamForm({
                       required
                       value={formData.username || ''}
                       onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/\s/g, '') })}
-                      placeholder="Ex: joaosilva"
+                      placeholder={isSystemTerminal ? 'Ex: totem.salao' : 'Ex: joaosilva'}
                       className="pos-input font-semibold"
                     />
                   </div>
                 )}
               </div>
+
+              {isSystemTerminal && (
+                <div className="p-3.5 rounded-2xl bg-accent-soft/40 border border-accent/25 flex items-center gap-3 text-xs font-semibold text-ink">
+                  <Monitor size={16} className="text-accent shrink-0" />
+                  <span>
+                    Conta travada exclusivamente em <strong>{formData.shift || DEFAULT_SYSTEM_RELEASE}</strong>, sem acesso administrativo ou painel DEV. Para encerrar a sessão no terminal use <strong>Ctrl + Shift + L</strong>.
+                  </span>
+                </div>
+              )}
 
               {consumptionProfile && (
                 <div className="p-3.5 rounded-2xl bg-accent-soft/40 border border-accent/25 flex items-center gap-3 text-xs font-semibold text-ink">

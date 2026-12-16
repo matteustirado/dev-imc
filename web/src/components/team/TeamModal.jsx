@@ -11,6 +11,7 @@ import {
   SECTOR_POSITIONS,
   SECTOR_OPTIONS,
   SHIFT_OPTIONS,
+  SYSTEM_RELEASE_OPTIONS,
   canManageRole,
   isNoSystemAccessPosition,
   generateHash,
@@ -42,11 +43,16 @@ export function TeamModal({ originRect, onClose }) {
 
   const assignableSectorOptions = useMemo(() => {
     return SECTOR_OPTIONS.filter((sector) => {
+      if (sector === 'DEV' && actorRole !== 'DEVELOPER') return false;
       if (sector === 'Gerência' && !canManageRole(actorRole, 'ADMIN')) return false;
       if (sector === 'Marketing' && !canManageRole(actorRole, 'MARKETING')) return false;
       return true;
     });
   }, [actorRole]);
+
+  const freelaSectorOptions = useMemo(() => {
+    return SECTOR_OPTIONS.filter((sector) => sector !== 'DEV');
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -263,6 +269,7 @@ export function TeamModal({ originRect, onClose }) {
                     roleOptions={assignableRoleOptions}
                     sectorOptions={assignableSectorOptions}
                     shiftOptions={SHIFT_OPTIONS}
+                    releaseOptions={SYSTEM_RELEASE_OPTIONS}
                     sectorPositions={SECTOR_POSITIONS}
                   />
                   <TeamBadge formData={formData} onSave={handleSaveFixed} isPending={mutations.saveFixedMutation.isPending} />
@@ -274,7 +281,7 @@ export function TeamModal({ originRect, onClose }) {
                   error={error}
                   onSave={handleSaveFreela}
                   isPending={mutations.saveFreelaMutation.isPending}
-                  sectorOptions={SECTOR_OPTIONS}
+                  sectorOptions={freelaSectorOptions}
                 />
               )}
             </div>

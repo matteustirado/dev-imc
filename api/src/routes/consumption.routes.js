@@ -11,8 +11,8 @@ const router = Router();
 
 router.use(requireAuth);
 
-router.get('/tab/:identifier', requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getCustomerTab);
-router.post('/order', requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), createConsumptionOrder);
+router.get('/tab/:identifier', requireRole(['SYSTEM_SELF_SERVICE', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getCustomerTab);
+router.post('/order', requireRole(['SYSTEM_SELF_SERVICE', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), createConsumptionOrder);
 router.get('/queue', requireRole(['ATTENDANT', 'BARMAN', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getBarQueue);
 router.patch('/queue/:orderItemId/deliver', requireRole(['ATTENDANT', 'BARMAN', 'RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), deliverQueueItem);
 
