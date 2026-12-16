@@ -865,6 +865,8 @@ function AppContent() {
               station={activeView === 'bar_prep' ? 'PREP' : 'SOFT'}
               unitId={user.unitId}
               socket={socket}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
               onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
               onOpenChat={handleOpenChat}
               onOpenSettings={handleOpenSettings}

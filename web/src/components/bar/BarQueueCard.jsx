@@ -1,198 +1,161 @@
-import { useState } from 'react';
-import {
-  RefreshCw,
-  Wine,
-  Coffee,
-  Loader2,
-  CheckCircle2,
-  LogOut,
-  Wifi,
-  WifiOff,
-  MessageCircle,
-  Settings
-} from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
-import { useBarQueue } from '../components/bar/useBarQueue';
-import { BarQueueCard } from '../components/bar/BarQueueCard';
-import { BarRecipeModal } from '../components/bar/BarRecipeModal';
-import { CopyrightFooter } from '../components/common/CopyrightFooter';
+import { useRef, useEffect } from 'react';
+import { Clock, BookOpen, AlertTriangle, User } from 'lucide-react';
 
-export function BarQueue({
-  station = 'SOFT',
-  unitId,
-  socket,
-  onExitDisplay,
-  onOpenChat,
-  onOpenSettings,
-  unreadChatCount = 0
+function formatElapsed(requestedAt, nowMs) {
+  const diffSec = Math.max(0, Math.floor((nowMs - new Date(requestedAt).getTime()) / 1000));
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  if (mins === 0) return `${secs}s`;
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
+}
+
+export function BarQueueCard({
+  item,
+  position,
+  station,
+  nowMs,
+  onDeliver,
+  onInspectRecipe
 }) {
-  const { logout } = useAuth();
-  const { state, actions, mutations } = useBarQueue({ station, unitId, socket });
-  const [selectedRecipeItem, setSelectedRecipeItem] = useState(null);
+  const clickTimerRef = useRef(null);
 
+  useEffect(() => {
+    return () => {
+      if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
+    };
+  }, []);
+
+  const elapsedMinutes = Math.max(0, Math.floor((nowMs - new Date(item.requestedAt).getTime()) / 60000));
+  const isUrgent = elapsedMinutes >= 10;
+  const isWarning = elapsedMinutes >= 5 && elapsedMinutes < 10;
   const isPrep = station === 'PREP';
 
+  const handleCardClick = () => {
+    if (!isPrep) return;
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+      return;
+    }
+    clickTimerRef.current = setTimeout(() => {
+      clickTimerRef.current = null;
+      onInspectRecipe(item);
+    }, 230);
+  };
+
+  const handleCardDoubleClick = () => {
+    if (clickTimerRef.current) {
+      clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    onDeliver(item.id);
+  };
+
   return (
-    <div className="w-full h-screen overflow-hidden relative flex flex-col bg-transparent text-ink">
-      <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto px-5 pt-5 pb-7 md:px-7 md:pt-7 md:pb-8 gap-5 min-h-0">
-        <header className="surface-solid rounded-3xl px-6 py-4 flex items-center justify-between gap-4 border border-solid-border-strong shrink-0 shadow-xl">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isPrep ? 'bg-accent/20 text-accent' : 'bg-emerald-500/20 text-emerald-400'}`}>
-              {isPrep ? <Wine size={24} /> : <Coffee size={24} />}
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-ink truncate">
-                {isPrep ? 'Tablet Barman · Preparo' : 'Tablet Atendente · Itens Prontos'}
-              </h1>
-              <p className="text-xs text-ink-muted mt-0.5 truncate">
-                {isPrep
-                  ? 'Clique 1x ou em Detalhar para ver a receita · Clique 2x para marcar como entregue'
-                  : 'Águas, latas, cervejas e alimentos prontos · Clique 2x no card para entregar'}
-              </p>
-            </div>
-          </div>
+    <div
+      onClick={handleCardClick}
+      onDoubleClick={handleCardDoubleClick}
+      className={`surface-solid rounded-3xl p-5 flex flex-col gap-4 border-2 transition-all duration-200 select-none cursor-pointer hover:scale-[1.01] active:scale-[0.98] shadow-lg ${
+        isUrgent
+          ? 'border-danger/60 bg-danger-soft/15'
+          : isWarning
+            ? 'border-warning/50'
+            : 'border-solid-border-strong hover:border-accent/50'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="w-7 h-7 rounded-xl bg-solid-panel border border-solid-border-strong text-xs font-black text-ink-muted flex items-center justify-center tabular-nums">
+            #{position}
+          </span>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+            {item.category || (isPrep ? 'Preparo' : 'Pronto')}
+          </span>
+        </div>
 
-          <div className="flex items-center gap-2.5 md:gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-solid-panel border border-solid-border-strong text-xs font-bold">
-              {state.isConnected ? (
-                <>
-                  <Wifi size={14} className="text-success" />
-                  <span className="text-success">Ao vivo</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff size={14} className="text-warning" />
-                  <span className="text-warning">Sincronizando</span>
-                </>
-              )}
-            </div>
-
-            <div className="px-4 py-2 rounded-2xl bg-accent-soft border border-accent/25 text-accent text-sm font-black tabular-nums">
-              {state.queue.length} na fila
-            </div>
-
-            {onOpenSettings && (
-              <button
-                type="button"
-                onClick={onOpenSettings}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors"
-                title="Configurações Pessoais"
-                aria-label="Configurações Pessoais"
-              >
-                <Settings size={18} />
-              </button>
-            )}
-
-            {onOpenChat && (
-              <button
-                type="button"
-                onClick={onOpenChat}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors relative"
-                title="Chat Interno"
-                aria-label="Chat Interno"
-              >
-                <MessageCircle size={18} />
-                {unreadChatCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md">
-                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => actions.refetch()}
-              className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors"
-              title="Atualizar fila"
-              aria-label="Atualizar fila"
-            >
-              <RefreshCw size={18} className={state.isFetching ? 'animate-spin text-accent' : ''} />
-            </button>
-
-            {onExitDisplay ? (
-              <button
-                type="button"
-                onClick={onExitDisplay}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-danger-soft hover:text-danger border border-solid-border-strong text-ink-muted flex items-center justify-center cursor-pointer transition-colors"
-                title="Voltar ao painel"
-                aria-label="Voltar ao painel"
-              >
-                <LogOut size={18} />
-              </button>
-            ) : logout ? (
-              <button
-                type="button"
-                onClick={logout}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-danger-soft hover:text-danger border border-solid-border-strong text-ink-muted flex items-center justify-center cursor-pointer transition-colors"
-                title="Encerrar sessão"
-                aria-label="Encerrar sessão"
-              >
-                <LogOut size={18} />
-              </button>
-            ) : null}
-          </div>
-        </header>
-
-        {state.deliverError && (
-          <div className="px-5 py-3 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold shrink-0">
-            {state.deliverError}
-          </div>
-        )}
-
-        <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2">
-          {state.isLoading ? (
-            <div className="w-full h-full flex items-center justify-center px-6">
-              <div className="surface-solid rounded-3xl px-8 py-6 border border-solid-border-strong shadow-xl flex flex-col items-center gap-3 text-accent">
-                <Loader2 size={36} className="animate-spin" />
-                <span className="text-sm font-bold text-ink-muted">Carregando fila de pedidos...</span>
-              </div>
-            </div>
-          ) : state.queue.length === 0 ? (
-            <div className="w-full h-full flex items-center justify-center px-6">
-              <div className="surface-solid rounded-4xl px-10 py-9 border border-solid-border-strong shadow-xl flex flex-col items-center gap-4 text-center max-w-md w-full">
-                <div className="w-20 h-20 rounded-3xl bg-success-soft border border-success/30 text-success flex items-center justify-center">
-                  <CheckCircle2 size={40} />
-                </div>
-                <div>
-                  <h2 className="text-2xl font-black text-ink">Fila zerada</h2>
-                  <p className="text-sm text-ink-muted mt-1">
-                    Novos pedidos de {isPrep ? 'preparo' : 'itens prontos'} aparecerão aqui automaticamente.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {state.queue.map((item, idx) => (
-                <BarQueueCard
-                  key={item.id}
-                  item={item}
-                  position={idx + 1}
-                  station={station}
-                  nowMs={state.nowMs}
-                  onDeliver={actions.deliverItem}
-                  onInspectRecipe={(selected) => setSelectedRecipeItem(selected)}
-                />
-              ))}
-            </div>
-          )}
-        </main>
+        <span
+          className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums flex items-center gap-1.5 border ${
+            isUrgent
+              ? 'bg-danger text-white border-danger'
+              : isWarning
+                ? 'bg-warning-soft text-warning border-warning/40'
+                : 'bg-solid-panel text-ink-muted border-solid-border-strong'
+          }`}
+        >
+          <Clock size={12} />
+          {formatElapsed(item.requestedAt, nowMs)}
+        </span>
       </div>
 
-      <CopyrightFooter
-        tone="over-media"
-        className="absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6"
-      />
+      <div className="flex items-start gap-3">
+        {item.imageBase64 && (
+          <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 border border-solid-border-strong bg-solid-panel shadow-sm">
+            <img src={item.imageBase64} alt={item.productName} className="w-full h-full object-cover" />
+          </div>
+        )}
+        <div className="px-3 py-1.5 rounded-2xl bg-accent text-white font-black text-xl tabular-nums shrink-0 leading-none">
+          {item.quantity}x
+        </div>
+        <div className="flex flex-col min-w-0 flex-1">
+          <h3 className="text-lg font-black text-ink leading-snug wrap-break-word">
+            {item.productName}
+          </h3>
+          {item.note && (
+            <span className="text-xs font-semibold text-accent mt-1 wrap-break-word">
+              {item.note}
+            </span>
+          )}
+          {item.allergyAlert && (
+            <span className="text-[11px] font-bold text-warning flex items-center gap-1 mt-1">
+              <AlertTriangle size={12} className="shrink-0" /> Alerta de alergia
+            </span>
+          )}
+        </div>
+      </div>
 
-      {isPrep && selectedRecipeItem && (
-        <BarRecipeModal
-          item={selectedRecipeItem}
-          onClose={() => setSelectedRecipeItem(null)}
-          onDeliver={actions.deliverItem}
-          isDelivering={mutations.deliverMutation.isPending}
-        />
-      )}
+      <div className="rounded-2xl bg-solid-panel border border-solid-border p-3.5 flex flex-col gap-1.5 mt-auto">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-bold text-ink flex items-center gap-1.5 truncate">
+            <User size={14} className="text-accent shrink-0" />
+            <span className="truncate">{item.guestName}</span>
+          </span>
+          <span className="text-xs font-black text-sky-500 uppercase tracking-wider shrink-0 tabular-nums">
+            {item.comandaCode}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-ink-muted">
+          <span className="truncate" title={item.playerUuid}>
+            UUID: {item.playerUuid}
+          </span>
+          {item.lockerNumber && (
+            <span className="shrink-0 font-sans font-bold">Arm. #{item.lockerNumber}</span>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted opacity-70">
+          2x clique para entregar
+        </span>
+
+        {isPrep && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (clickTimerRef.current) {
+                clearTimeout(clickTimerRef.current);
+                clickTimerRef.current = null;
+              }
+              onInspectRecipe(item);
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="h-9 px-3.5 rounded-xl bg-accent-soft text-accent hover:bg-accent hover:text-white border border-accent/25 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+          >
+            <BookOpen size={13} /> Detalhar
+          </button>
+        )}
+      </div>
     </div>
   );
 }
