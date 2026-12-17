@@ -177,11 +177,8 @@ export function getAllowedViewsForUser(user) {
   if (effectiveRole === 'RECEPTION') return ['operacional', 'pdv'];
   if (effectiveRole === 'MARKETING') return ['marketing'];
   if (effectiveRole === 'DJ') return ['dj'];
-  if (effectiveRole === 'SUPERVISOR') {
+  if (effectiveRole === 'SUPERVISOR' || effectiveRole === 'ADMIN') {
     return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
-  }
-  if (effectiveRole === 'ADMIN') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin', 'dj'];
   }
   if (effectiveRole === 'DEVELOPER') {
     return [

@@ -8,6 +8,7 @@ import {
   reorderPlaylistItems,
   activateUnitPlaylist
 } from '../../services/dj/playlists.service.js';
+import { syncNextTrackAfterExternalChange } from '../../services/dj/conductor.service.js';
 
 function emitDjEvent(req, unitId, eventName, payload = {}) {
   const io = req.app.get('io');
@@ -100,6 +101,7 @@ export const addPlaylistItems = async (req, res) => {
       action: 'items_added',
       playlistId: result.playlist.id
     });
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'playlist_items_added').catch(() => {});
     return res.json({ success: true, ...result });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message });
@@ -120,6 +122,7 @@ export const removePlaylistItem = async (req, res) => {
       action: 'item_removed',
       playlistId: playlist.id
     });
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'playlist_item_removed').catch(() => {});
     return res.json({ success: true, playlist });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message });
@@ -140,6 +143,7 @@ export const reorderPlaylist = async (req, res) => {
       action: 'reordered',
       playlistId: playlist.id
     });
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'playlist_reordered').catch(() => {});
     return res.json({ success: true, playlist });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message });
@@ -159,10 +163,7 @@ export const activatePlaylist = async (req, res) => {
       action: 'activated',
       playlistId: result.activePlaylistId
     });
-    emitDjEvent(req, req.user.unitId, 'dj_playback_state_changed', {
-      source: 'playlist_activated',
-      activePlaylistId: result.activePlaylistId
-    });
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'playlist_activated').catch(() => {});
     return res.json({ success: true, ...result });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message });

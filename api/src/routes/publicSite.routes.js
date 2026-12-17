@@ -4,6 +4,7 @@ import multer from 'multer';
 import {
   getPublicSiteData,
   getPublicOccupancy,
+  getPublicNowPlaying,
   getPublicPosts,
   getPublicPostBySlug,
   submitContactMessage,
@@ -59,6 +60,7 @@ function handleResumeUpload(req, res, next) {
 router.get('/events', streamPublicEvents);
 router.get('/site-data', publicReadLimiter, getPublicSiteData);
 router.get('/occupancy', publicReadLimiter, getPublicOccupancy);
+router.get('/now-playing', publicReadLimiter, getPublicNowPlaying);
 router.get('/posts', publicReadLimiter, getPublicPosts);
 router.get('/posts/:slug', publicReadLimiter, getPublicPostBySlug);
 

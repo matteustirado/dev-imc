@@ -1,6 +1,15 @@
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { getPasswordVersion, getTokenIssuedAtMs } from '../middlewares/authMiddleware.js';
+import {
+  resolveEffectiveRole,
+  resolveSystemTerminalProfile
+} from '../utils/rbac.js';
+import { getDjRoomNames } from '../services/dj/djNotifier.service.js';
+import {
+  handleDisplayConnected,
+  handleDisplayDisconnected
+} from '../services/dj/conductor.service.js';
 
 const MAX_SOCKETS_PER_USER = 20;
 const REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
@@ -143,7 +152,14 @@ export function initializeSocketServer(rawIo) {
           role: true,
           unitId: true,
           isActive: true,
-          password: true
+          password: true,
+          staffProfile: {
+            select: {
+              sector: true,
+              position: true,
+              schedule: true
+            }
+          }
         }
       });
 
@@ -185,11 +201,21 @@ export function initializeSocketServer(rawIo) {
         return next(new Error('TOO_MANY_CONNECTIONS'));
       }
 
+      const position = user.staffProfile?.position || null;
+      const schedule = user.staffProfile?.schedule || null;
+      const effectiveRole = resolveEffectiveRole(user.role, position);
+      const systemTerminal = resolveSystemTerminalProfile(user.role, position, schedule);
+
       socket.user = {
         id: user.id,
         username: user.username,
         name: user.name,
         role: user.role,
+        effectiveRole,
+        position,
+        schedule,
+        systemRelease: systemTerminal?.key || null,
+        systemRoleKey: systemTerminal?.roleKey || null,
         unitId: user.unitId,
         isActive: user.isActive
       };
@@ -204,21 +230,57 @@ export function initializeSocketServer(rawIo) {
   });
 
   rawIo.on('connection', (socket) => {
-    const { id, name, role, unitId } = socket.user;
+    const { id, name, role, effectiveRole, systemRoleKey, unitId } = socket.user;
+    const djRooms = getDjRoomNames(unitId);
 
     socket.join(`unit:${unitId}`);
     socket.join(`unit:${unitId}:role:${role}`);
     socket.join(`user:${id}`);
-    if (role === 'DEVELOPER') {
+
+    if (effectiveRole === 'DEVELOPER') {
       socket.join('global:developers');
     }
 
-    console.log(`🔌 Terminal autenticado: ${socket.id} (${name} | ${role} | Unidade ${unitId})`);
+    if (effectiveRole === 'DJ' || effectiveRole === 'DEVELOPER') {
+      socket.join(djRooms.controller);
+    }
+
+    if (systemRoleKey === 'SYSTEM_JUKEBOX' || effectiveRole === 'DEVELOPER') {
+      socket.join(djRooms.jukebox);
+    }
+
+    socket.isDjDisplay = false;
+    if (systemRoleKey === 'SYSTEM_CLIP_SCREEN') {
+      socket.join(djRooms.display);
+      socket.isDjDisplay = true;
+      handleDisplayConnected(unitId);
+    }
+
+    socket.on('dj:register_display', () => {
+      if (systemRoleKey !== 'SYSTEM_CLIP_SCREEN' && effectiveRole !== 'DEVELOPER') return;
+      if (socket.isDjDisplay) return;
+      socket.join(djRooms.display);
+      socket.isDjDisplay = true;
+      handleDisplayConnected(unitId);
+    });
+
+    socket.on('dj:unregister_display', () => {
+      if (!socket.isDjDisplay) return;
+      socket.leave(djRooms.display);
+      socket.isDjDisplay = false;
+      handleDisplayDisconnected(unitId);
+    });
+
+    console.log(`🔌 Terminal autenticado: ${socket.id} (${name} | ${effectiveRole} | Unidade ${unitId})`);
 
     broadcastPresence(rawIo, unitId);
 
     socket.on('disconnect', () => {
       console.log(`❌ Terminal desconectado: ${socket.id} (${name})`);
+      if (socket.isDjDisplay) {
+        socket.isDjDisplay = false;
+        handleDisplayDisconnected(unitId);
+      }
       broadcastPresence(rawIo, unitId, socket.id);
     });
   });
@@ -251,7 +313,13 @@ export function initializeSocketServer(rawIo) {
             role: true,
             unitId: true,
             isActive: true,
-            password: true
+            password: true,
+            staffProfile: {
+              select: {
+                position: true,
+                schedule: true
+              }
+            }
           }
         }),
         prisma.auditEvent.groupBy({
@@ -274,12 +342,20 @@ export function initializeSocketServer(rawIo) {
       for (const sock of activeSockets) {
         const dbUser = userMap.get(sock.user.id);
         const expectedPwv = dbUser ? getPasswordVersion(dbUser.password) : null;
+        const dbPosition = dbUser?.staffProfile?.position || null;
+        const dbSchedule = dbUser?.staffProfile?.schedule || null;
+        const dbEffective = dbUser ? resolveEffectiveRole(dbUser.role, dbPosition) : null;
+        const dbTerminal = dbUser
+          ? resolveSystemTerminalProfile(dbUser.role, dbPosition, dbSchedule)
+          : null;
 
         if (
           !dbUser ||
           !dbUser.isActive ||
           dbUser.role === 'NONE' ||
           dbUser.role !== sock.user.role ||
+          dbEffective !== sock.user.effectiveRole ||
+          (dbTerminal?.key || null) !== (sock.user.systemRelease || null) ||
           dbUser.unitId !== sock.user.unitId ||
           expectedPwv !== sock.authPwv
         ) {

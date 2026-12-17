@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { Server } from 'socket.io';
 
 import { initializeSocketServer } from './sockets/socketManager.js';
+import { bindDjSocketServer } from './services/dj/djNotifier.service.js';
 import { noStoreCache } from './middlewares/authMiddleware.js';
 import mediaRoutes from './routes/media.routes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -94,6 +95,7 @@ const rawIo = new Server(server, {
 });
 
 const io = initializeSocketServer(rawIo);
+bindDjSocketServer(io);
 app.set('io', io);
 
 app.use('/api/public', publicSiteRoutes);

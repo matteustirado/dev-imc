@@ -11,6 +11,10 @@ import {
   broadcastPublicSiteUpdate
 } from '../services/publicEvents.service.js';
 import {
+  getPublicNowPlaying as fetchPublicNowPlaying,
+  invalidateNowPlayingCache
+} from '../services/dj/conductor.service.js';
+import {
   DEFAULT_SITE_CONFIG,
   getRioDateString,
   formatRioIsoTimestamp,
@@ -31,6 +35,7 @@ let siteDataCache = { expiresAt: 0, baseUrl: '', payload: null };
 export function invalidatePublicSiteCache(scope = 'all') {
   siteDataCache = { expiresAt: 0, baseUrl: '', payload: null };
   occupancyCache = { expiresAt: 0, payload: null };
+  invalidateNowPlayingCache();
   broadcastPublicSiteUpdate(scope);
 }
 
@@ -331,6 +336,21 @@ export const getPublicOccupancy = async (_req, res) => {
     return res.status(500).json({
       code: 'INTERNAL_ERROR',
       message: 'Erro ao consultar lotação atual.',
+      details: {}
+    });
+  }
+};
+
+export const getPublicNowPlaying = async (_req, res) => {
+  try {
+    const unitId = await resolvePublicUnitId();
+    const payload = await fetchPublicNowPlaying(unitId);
+    return res.json(payload);
+  } catch (error) {
+    console.error('[Public NowPlaying Error]', error);
+    return res.status(500).json({
+      code: 'INTERNAL_ERROR',
+      message: 'Erro ao consultar música tocando agora.',
       details: {}
     });
   }
