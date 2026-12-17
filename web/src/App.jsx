@@ -5,6 +5,8 @@ import { Dashboard } from './pages/Dashboard';
 import { Operational } from './pages/Operational';
 import { Consumption } from './pages/Consumption';
 import { Marketing } from './pages/Marketing';
+import { DjMode } from './pages/DjMode';
+import { DjTerminalPlaceholder } from './pages/DjTerminalPlaceholder';
 import { CustomerDisplay } from './pages/CustomerDisplay';
 import { SelfService } from './pages/SelfService';
 import { BarQueue } from './pages/BarQueue';
@@ -56,8 +58,15 @@ import {
 const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
 const LOGIN_NIGHT_WALLPAPER = '/assets/wallpapers/login-night.webp';
 
-const PERSISTABLE_TERMINAL_VIEWS = ['pdv', 'autoatendimento', 'bar_soft', 'bar_prep'];
-const CUSTOMER_FACING_VIEWS = ['pdv', 'autoatendimento'];
+const PERSISTABLE_TERMINAL_VIEWS = [
+  'pdv',
+  'autoatendimento',
+  'jukebox',
+  'telao_clipes',
+  'bar_soft',
+  'bar_prep'
+];
+const CUSTOMER_FACING_VIEWS = ['pdv', 'autoatendimento', 'jukebox', 'telao_clipes'];
 const TAB_VIEW_STORAGE_KEY = 'vortice_tab_view';
 const LAST_THEME_STORAGE_KEY = 'vortice_last_theme';
 const CLOSING_SHIFT_FLAG = 'vortice_closing_shift';
@@ -346,6 +355,8 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['marketing-posts'] });
       queryClient.invalidateQueries({ queryKey: ['marketing-coupons'] });
       queryClient.invalidateQueries({ queryKey: ['marketing-contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['dj-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['dj-tracks'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
@@ -452,6 +463,10 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['marketing-contacts'] });
     };
 
+    const invalidateDjSettings = () => {
+      queryClient.invalidateQueries({ queryKey: ['dj-settings'] });
+    };
+
     const handlePresenceUpdated = (payload) => {
       if (Array.isArray(payload?.onlineUserIds)) {
         setOnlineUserIds(payload.onlineUserIds);
@@ -555,6 +570,7 @@ function AppContent() {
     socket.on('clients_updated', invalidateClients);
     socket.on('recruitment_updated', invalidateRecruitment);
     socket.on('site_contact_updated', invalidateSiteContacts);
+    socket.on('dj_settings_updated', invalidateDjSettings);
     socket.on('presence_updated', handlePresenceUpdated);
     socket.on('chat_message', handleChatMessage);
     socket.on('chat_read', handleChatRead);
@@ -590,6 +606,7 @@ function AppContent() {
       socket.off('clients_updated', invalidateClients);
       socket.off('recruitment_updated', invalidateRecruitment);
       socket.off('site_contact_updated', invalidateSiteContacts);
+      socket.off('dj_settings_updated', invalidateDjSettings);
       socket.off('presence_updated', handlePresenceUpdated);
       socket.off('chat_message', handleChatMessage);
       socket.off('chat_read', handleChatRead);
@@ -650,6 +667,15 @@ function AppContent() {
     return (
       <SelfService
         unitId={user.unitId}
+        onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
+      />
+    );
+  }
+
+  if (user && (activeView === 'jukebox' || activeView === 'telao_clipes')) {
+    return (
+      <DjTerminalPlaceholder
+        mode={activeView}
         onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
       />
     );
@@ -755,9 +781,12 @@ function AppContent() {
     if (activeView === 'pdv') return 'PDV';
     if (activeView === 'dev') return 'Desenvolvedor';
     if (activeView === 'marketing') return 'Marketing';
+    if (activeView === 'dj') return 'Modo DJ';
     if (activeView === 'operacional') return 'Operacional';
     if (activeView === 'consumo') return 'Consumo';
     if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
+    if (activeView === 'jukebox') return 'Totem Jukebox';
+    if (activeView === 'telao_clipes') return 'Telão de Clipes';
     if (activeView === 'bar_soft') return 'Tablet Atendente (Soft)';
     if (activeView === 'bar_prep') return 'Tablet Barman (Preparo)';
     return 'Administração';
@@ -765,6 +794,8 @@ function AppContent() {
 
   const MODE_ITEMS = [
     { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
+    { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
+    { id: 'telao_clipes', label: 'Telão de Clipes', group: 'terminals' },
     { id: 'bar_soft', label: 'Tablet Atendente (Soft)', group: 'terminals' },
     { id: 'bar_prep', label: 'Tablet Barman (Preparo)', group: 'terminals' },
     { id: 'pdv', label: 'PDV', group: 'main' },
@@ -772,6 +803,7 @@ function AppContent() {
     { id: 'operacional', label: 'Operacional', group: 'main' },
     { id: 'admin', label: 'Administração', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
+    { id: 'dj', label: 'Modo DJ', group: 'main' },
     { id: 'dev', label: 'Desenvolvedor', group: 'main' }
   ].filter((item) => allowedViews.includes(item.id));
 
@@ -942,7 +974,6 @@ function AppContent() {
             className={`absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${shellMotionClass}`}
           >
             <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
-
               <div className="flex items-center gap-2 shrink-0">
                 <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
                   <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
@@ -1063,7 +1094,9 @@ function AppContent() {
             </header>
 
             <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
-              {activeView === 'marketing' ? (
+              {activeView === 'dj' ? (
+                <DjMode unitId={user.unitId} />
+              ) : activeView === 'marketing' ? (
                 <Marketing unitId={user.unitId} />
               ) : activeView === 'operacional' ? (
                 <Operational unitId={user.unitId} currentView={activeView} />
@@ -1095,7 +1128,7 @@ function AppContent() {
                 </button>
               </div>
 
-              {canReadOperational && activeView !== 'marketing' && (
+              {canReadOperational && activeView !== 'marketing' && activeView !== 'dj' && (
                 <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
                   <button
                     type="button"
@@ -1217,3 +1250,4 @@ export default function App() {
     </AuthProvider>
   );
 }
+  
