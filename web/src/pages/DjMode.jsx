@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Disc3, ListMusic, Radio, Sparkles, Clock } from 'lucide-react';
 import { StageReveal } from '../components/common/StageReveal';
 import { DjTracksTab } from '../components/dj/tracks/DjTracksTab';
+import { DjPlaylistsTab } from '../components/dj/playlists/DjPlaylistsTab';
 
 const DJ_TABS = [
   { id: 'tracks', label: 'Acervo', icon: Disc3, ready: true },
-  { id: 'playlists', label: 'Playlists & Grade', icon: ListMusic, ready: false, stage: 'Etapa 3' },
+  { id: 'playlists', label: 'Playlists', icon: ListMusic, ready: true },
   { id: 'live', label: 'Mesa ao Vivo', icon: Radio, ready: false, stage: 'Etapa 6' },
   { id: 'suggestions', label: 'Sugestões', icon: Sparkles, ready: false, stage: 'Etapa 7' }
 ];
@@ -47,6 +48,8 @@ export function DjMode() {
 
       {activeTab === 'tracks' ? (
         <DjTracksTab />
+      ) : activeTab === 'playlists' ? (
+        <DjPlaylistsTab />
       ) : (
         <div className="flex-1 surface-glass rounded-3xl p-8 flex flex-col items-center justify-center text-center gap-3">
           <div className="w-14 h-14 rounded-2xl bg-accent/15 border border-accent/30 text-accent flex items-center justify-center">

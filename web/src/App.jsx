@@ -357,6 +357,7 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['marketing-contacts'] });
       queryClient.invalidateQueries({ queryKey: ['dj-settings'] });
       queryClient.invalidateQueries({ queryKey: ['dj-tracks'] });
+      queryClient.invalidateQueries({ queryKey: ['dj-playlists'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
@@ -467,6 +468,10 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['dj-settings'] });
     };
 
+    const invalidateDjPlaylists = () => {
+      queryClient.invalidateQueries({ queryKey: ['dj-playlists'] });
+    };
+
     const handlePresenceUpdated = (payload) => {
       if (Array.isArray(payload?.onlineUserIds)) {
         setOnlineUserIds(payload.onlineUserIds);
@@ -571,6 +576,7 @@ function AppContent() {
     socket.on('recruitment_updated', invalidateRecruitment);
     socket.on('site_contact_updated', invalidateSiteContacts);
     socket.on('dj_settings_updated', invalidateDjSettings);
+    socket.on('dj_playlists_updated', invalidateDjPlaylists);
     socket.on('presence_updated', handlePresenceUpdated);
     socket.on('chat_message', handleChatMessage);
     socket.on('chat_read', handleChatRead);
@@ -607,6 +613,7 @@ function AppContent() {
       socket.off('recruitment_updated', invalidateRecruitment);
       socket.off('site_contact_updated', invalidateSiteContacts);
       socket.off('dj_settings_updated', invalidateDjSettings);
+      socket.off('dj_playlists_updated', invalidateDjPlaylists);
       socket.off('presence_updated', handlePresenceUpdated);
       socket.off('chat_message', handleChatMessage);
       socket.off('chat_read', handleChatRead);
@@ -1250,4 +1257,3 @@ export default function App() {
     </AuthProvider>
   );
 }
-  
