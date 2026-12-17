@@ -63,7 +63,6 @@ const PERSISTABLE_TERMINAL_VIEWS = [
   'pdv',
   'autoatendimento',
   'jukebox',
-  'telao_clipes',
   'bar_soft',
   'bar_prep'
 ];
@@ -693,12 +692,7 @@ function AppContent() {
   }
 
   if (user && activeView === 'telao_clipes') {
-    return (
-      <DjTerminalPlaceholder
-        mode={activeView}
-        onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
-      />
-    );
+    return <DjTerminalPlaceholder onLogout={logout} />;
   }
 
   const isBarTerminal = Boolean(user) && (activeView === 'bar_soft' || activeView === 'bar_prep');
@@ -806,7 +800,6 @@ function AppContent() {
     if (activeView === 'consumo') return 'Consumo';
     if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
     if (activeView === 'jukebox') return 'Totem Jukebox';
-    if (activeView === 'telao_clipes') return 'Telão de Clipes';
     if (activeView === 'bar_soft') return 'Tablet Atendente (Soft)';
     if (activeView === 'bar_prep') return 'Tablet Barman (Preparo)';
     return 'Administração';
@@ -815,7 +808,6 @@ function AppContent() {
   const MODE_ITEMS = [
     { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
     { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
-    { id: 'telao_clipes', label: 'Telão de Clipes', group: 'terminals' },
     { id: 'bar_soft', label: 'Tablet Atendente (Soft)', group: 'terminals' },
     { id: 'bar_prep', label: 'Tablet Barman (Preparo)', group: 'terminals' },
     { id: 'pdv', label: 'PDV', group: 'main' },

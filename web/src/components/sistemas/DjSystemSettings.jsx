@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   CheckCircle2
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 
 function minutesToTimeInput(minutes) {
   if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes))) return '';
@@ -72,6 +73,7 @@ export function DjSystemSettings({
 }) {
   const fileInputRef = useRef(null);
   const [uploadError, setUploadError] = useState('');
+  const contentDrag = useDragToScroll('y');
 
   if (!formData) return null;
 
@@ -104,7 +106,10 @@ export function DjSystemSettings({
   };
 
   return (
-    <div className="h-full overflow-y-auto no-scrollbar pr-1 pb-8 flex flex-col gap-5">
+    <div
+      {...contentDrag.dragProps}
+      className="h-full overflow-y-auto no-scrollbar pr-1 pb-8 flex flex-col gap-5 cursor-grab active:cursor-grabbing"
+    >
       {saveError && (
         <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold flex items-center gap-2 shrink-0">
           <AlertTriangle size={15} className="shrink-0" />

@@ -56,7 +56,7 @@ export const SYSTEM_TERMINAL_RELEASES = [
   {
     key: 'CLIP_SCREEN',
     value: 'Telão de Clipes',
-    label: 'Telão de Clipes',
+    label: 'Telão de Clipes (App Electron)',
     shortLabel: 'Telão de Clipes',
     view: 'telao_clipes'
   }
@@ -172,7 +172,7 @@ export function getAllowedViewsForUser(user) {
   if (user.role === 'BARMAN') return ['bar_prep'];
   if (effectiveRole === 'CONSUMPTION') {
     const station = user.consumptionStation || resolveConsumptionProfile(user.role, user.position).station;
-    return station === 'PREP' ? ['bar_prep'] : ['bar_soft'];
+    return station === 'PREP' ? 'bar_prep' : 'bar_soft';
   }
   if (effectiveRole === 'RECEPTION') return ['operacional', 'pdv'];
   if (effectiveRole === 'MARKETING') return ['marketing'];
@@ -184,7 +184,6 @@ export function getAllowedViewsForUser(user) {
     return [
       'autoatendimento',
       'jukebox',
-      'telao_clipes',
       'bar_soft',
       'bar_prep',
       'pdv',
