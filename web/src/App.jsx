@@ -358,6 +358,7 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['dj-settings'] });
       queryClient.invalidateQueries({ queryKey: ['dj-tracks'] });
       queryClient.invalidateQueries({ queryKey: ['dj-playlists'] });
+      queryClient.invalidateQueries({ queryKey: ['dj-conductor-state'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });

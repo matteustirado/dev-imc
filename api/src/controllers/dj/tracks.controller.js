@@ -5,6 +5,7 @@ import {
   updateUnitTrack,
   deleteUnitTrack
 } from '../../services/dj/tracks.service.js';
+import { emitToAllDjClients } from '../../services/dj/djNotifier.service.js';
 
 function emitTracksUpdated(req, unitId, action, trackId = null) {
   const io = req.app.get('io');
@@ -73,6 +74,15 @@ export const updateTrack = async (req, res) => {
       payload: req.body
     });
     emitTracksUpdated(req, req.user.unitId, 'updated', track.id);
+
+    if (req.body?.manualGainDb !== undefined) {
+      emitToAllDjClients(req.user.unitId, 'dj_track_gain_updated', {
+        trackId: track.id,
+        manualGainDb: track.manualGainDb,
+        loudnessDb: track.loudnessDb
+      });
+    }
+
     return res.json({ success: true, track });
   } catch (error) {
     if (error?.status) {
