@@ -93,7 +93,7 @@ export function DjNowPlayingDeck({
   };
 
   return (
-    <div className="surface-glass rounded-3xl md:rounded-4xl p-5 md:p-6 flex flex-col justify-between gap-5 min-h-0 overflow-hidden relative">
+    <div className="surface-glass rounded-3xl md:rounded-4xl p-5 md:p-6 flex flex-col justify-between gap-4 relative h-full">
       <div className="flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <span
@@ -129,9 +129,9 @@ export function DjNowPlayingDeck({
       </div>
 
       {currentTrack ? (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <div className="relative w-full sm:w-44 aspect-video rounded-2xl overflow-hidden bg-black/50 border border-white/15 shrink-0 shadow-lg">
+            <div className="relative w-full sm:w-40 aspect-video rounded-2xl overflow-hidden bg-black/50 border border-white/15 shrink-0 shadow-lg">
               {currentTrack.thumbnailUrl ? (
                 <img
                   src={currentTrack.thumbnailUrl}
@@ -151,14 +151,14 @@ export function DjNowPlayingDeck({
             </div>
 
             <div className="min-w-0 flex-1 w-full">
-              <h3 className="text-xl md:text-2xl font-black tracking-tight leading-tight line-clamp-2">
+              <h3 className="text-lg md:text-xl font-black tracking-tight leading-tight line-clamp-2">
                 {currentTrack.title}
               </h3>
               <p className="text-sm font-semibold opacity-75 mt-1 truncate">
                 {currentTrack.artist}
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 mt-3 text-[11px] font-semibold opacity-70">
+              <div className="flex flex-wrap items-center gap-3 mt-2.5 text-[11px] font-semibold opacity-70">
                 <span className="tabular-nums">Duração: {formatDuration(durationSec)}</span>
                 {currentTrack.loudnessDb !== null && currentTrack.loudnessDb !== undefined && (
                   <span className="tabular-nums">YouTube: {currentTrack.loudnessDb} dB</span>
@@ -170,7 +170,7 @@ export function DjNowPlayingDeck({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1">
             <div className="w-full h-2 rounded-full bg-white/10 overflow-hidden">
               <div
                 className="h-full bg-accent transition-all duration-700 ease-linear"
@@ -189,7 +189,7 @@ export function DjNowPlayingDeck({
                 type="button"
                 disabled={controlsBlocked}
                 onClick={handleTogglePlay}
-                className="btn-primary flex-1 h-12! rounded-2xl! text-xs! font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
+                className="btn-primary flex-1 h-11! rounded-2xl! text-xs! font-black flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40"
               >
                 {playMutation.isPending || pauseMutation.isPending ? (
                   <Loader2 size={16} className="animate-spin" />
@@ -205,7 +205,7 @@ export function DjNowPlayingDeck({
                 type="button"
                 disabled={controlsBlocked}
                 onClick={handleSkipClick}
-                className="h-12 px-5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
+                className="h-11 px-5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
               >
                 {skipMutation.isPending ? (
                   <Loader2 size={15} className="animate-spin" />
@@ -216,7 +216,7 @@ export function DjNowPlayingDeck({
               </button>
             </div>
 
-            <div className="md:col-span-6 p-3 rounded-2xl bg-black/25 border border-white/10 flex flex-col gap-1.5">
+            <div className="md:col-span-6 p-2.5 rounded-2xl bg-black/25 border border-white/10 flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                 <span className="flex items-center gap-1.5 opacity-80">
                   <Volume2 size={13} className="text-accent" /> Ganho da Faixa
@@ -256,7 +256,7 @@ export function DjNowPlayingDeck({
           </div>
 
           {confirmSkipJukebox && (
-            <div className="p-3.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 text-xs text-amber-200">
                 <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
                 <span>
@@ -284,9 +284,9 @@ export function DjNowPlayingDeck({
           )}
         </div>
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 py-8">
-          <div className="w-16 h-16 rounded-3xl bg-white/10 border border-white/15 flex items-center justify-center opacity-75">
-            <Music2 size={30} />
+        <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 py-6">
+          <div className="w-14 h-14 rounded-3xl bg-white/10 border border-white/15 flex items-center justify-center opacity-75">
+            <Music2 size={28} />
           </div>
           <div className="max-w-sm">
             <h3 className="text-base font-bold">Nenhuma música tocando no momento</h3>
@@ -308,7 +308,7 @@ export function DjNowPlayingDeck({
         </div>
       )}
 
-      <div className="pt-3.5 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
+      <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <span className="text-[10.5px] font-black uppercase tracking-wider opacity-60 shrink-0">
             A Seguir

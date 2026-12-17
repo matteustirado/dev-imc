@@ -52,7 +52,6 @@ export const badgeLoginIpLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  skipSuccessfulRequests: true,
   keyGenerator: (req) => getClientIp(req),
   message: {
     error: 'Muitas tentativas inválidas com crachá NFC nesta rede. Aguarde 15 minutos ou entre com usuário e senha.'
@@ -78,6 +77,28 @@ export const sensitiveLookupLimiter = rateLimit({
   keyGenerator: (req) => req.user?.id || getClientIp(req),
   message: {
     error: 'Muitas consultas em sequência. Aguarde alguns segundos.'
+  }
+});
+
+export const jukeboxRequestLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || getClientIp(req),
+  message: {
+    error: 'Muitos pedidos em sequência neste totem. Aguarde alguns segundos.'
+  }
+});
+
+export const jukeboxSuggestionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id || getClientIp(req),
+  message: {
+    error: 'Limite temporário de sugestões atingido neste terminal. Aguarde alguns minutos.'
   }
 });
 

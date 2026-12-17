@@ -19,8 +19,10 @@ import { useDjTracks } from '../components/dj/tracks/useDjTracks';
 import { DjTracksTab } from '../components/dj/tracks/DjTracksTab';
 import { useDjPlaylists } from '../components/dj/playlists/useDjPlaylists';
 import { DjPlaylistsTab } from '../components/dj/playlists/DjPlaylistsTab';
+import { useDjSuggestions } from '../components/dj/suggestions/useDjSuggestions';
+import { DjSuggestionsTab } from '../components/dj/suggestions/DjSuggestionsTab';
 import { DjSectionModal } from '../components/dj/DjSectionModal';
-import { DjSuggestionsPlaceholder } from '../components/dj/DjSuggestionsPlaceholder';
+import { DjQuickNav } from '../components/dj/DjQuickNav';
 import { useDjController } from '../components/dj/live/useDjController';
 import { DjNowPlayingDeck } from '../components/dj/live/DjNowPlayingDeck';
 import { DjQueuePanel } from '../components/dj/live/DjQueuePanel';
@@ -34,6 +36,7 @@ export function DjMode() {
 
   const tracksData = useDjTracks(true);
   const playlistsData = useDjPlaylists(true);
+  const suggestionsData = useDjSuggestions(true);
   const controller = useDjController(true);
 
   const conductorState = controller.state;
@@ -42,6 +45,7 @@ export function DjMode() {
   const jukeboxOpen = Boolean(settings?.jukeboxWindowOpenNow);
   const displayOnline = Boolean(conductorState?.displayOnline);
   const displayCount = conductorState?.displayCount || 0;
+  const newSuggestionsCount = suggestionsData.counts?.NEW || 0;
 
   const readyPlaylists = useMemo(
     () => playlistsData.playlists.filter((p) => p.isActive && p.activeTracksCount > 0),
@@ -55,6 +59,14 @@ export function DjMode() {
     if (e?.stopPropagation) e.stopPropagation();
     const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
     setActiveModal({ id, rect });
+  };
+
+  const handleQuickSwitch = (sectionId) => {
+    if (!sectionId) {
+      setActiveModal(null);
+      return;
+    }
+    setActiveModal({ id: sectionId, rect: null });
   };
 
   const handleQuickSwitchPlaylist = (playlistId, playImmediately = false) => {
@@ -101,12 +113,22 @@ export function DjMode() {
         </div>
       );
     }
+    if (activeModal.id === 'suggestions') {
+      return (
+        <div className="flex flex-col items-end">
+          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-60">Pendentes</span>
+          <span className="text-sm font-bold text-amber-400 tabular-nums">
+            {newSuggestionsCount} nova(s)
+          </span>
+        </div>
+      );
+    }
     return null;
   };
 
   return (
     <>
-      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-5 px-3 py-3 md:px-5 md:py-4">
+      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-5 px-3 py-3 md:px-5 md:py-4">
         <div className="surface-glass rounded-3xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -218,6 +240,11 @@ export function DjMode() {
               >
                 <Sparkles size={13} className="text-amber-400 shrink-0" />
                 <span>Sugestões</span>
+                {newSuggestionsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-black tabular-nums leading-none">
+                    {newSuggestionsCount}
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -329,7 +356,7 @@ export function DjMode() {
           </div>
         </div>
 
-        <div className="w-full flex-1 min-h-96 grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 pb-2">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 pb-4 shrink-0">
           {controller.isLoading && !conductorState ? (
             <div className="lg:col-span-12 surface-glass rounded-3xl flex flex-col items-center justify-center gap-3 py-16">
               <Loader2 size={28} className="animate-spin text-accent" />
@@ -337,7 +364,7 @@ export function DjMode() {
             </div>
           ) : (
             <>
-              <div className="lg:col-span-7 flex flex-col min-h-0">
+              <div className="lg:col-span-7 flex flex-col">
                 <DjNowPlayingDeck
                   state={conductorState}
                   liveElapsedSec={controller.liveElapsedSec}
@@ -354,7 +381,7 @@ export function DjMode() {
                 />
               </div>
 
-              <div className="lg:col-span-5 flex flex-col min-h-0">
+              <div className="lg:col-span-5 flex flex-col lg:max-h-104">
                 <DjQueuePanel
                   queue={conductorState?.queue || []}
                   recentHistory={conductorState?.recentHistory || []}
@@ -371,6 +398,12 @@ export function DjMode() {
         </div>
       </StageReveal>
 
+      <DjQuickNav
+        activeModule={activeModal?.id || null}
+        onSwitch={handleQuickSwitch}
+        newSuggestionsCount={newSuggestionsCount}
+      />
+
       <div className="contents pointer-events-auto">
         {activeModal && (
           <DjSectionModal
@@ -382,7 +415,7 @@ export function DjMode() {
           >
             {activeModal.id === 'tracks' && <DjTracksTab />}
             {activeModal.id === 'playlists' && <DjPlaylistsTab />}
-            {activeModal.id === 'suggestions' && <DjSuggestionsPlaceholder />}
+            {activeModal.id === 'suggestions' && <DjSuggestionsTab />}
           </DjSectionModal>
         )}
 

@@ -6,6 +6,7 @@ import { Operational } from './pages/Operational';
 import { Consumption } from './pages/Consumption';
 import { Marketing } from './pages/Marketing';
 import { DjMode } from './pages/DjMode';
+import { Jukebox } from './pages/Jukebox';
 import { DjTerminalPlaceholder } from './pages/DjTerminalPlaceholder';
 import { CustomerDisplay } from './pages/CustomerDisplay';
 import { SelfService } from './pages/SelfService';
@@ -359,6 +360,8 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['dj-tracks'] });
       queryClient.invalidateQueries({ queryKey: ['dj-playlists'] });
       queryClient.invalidateQueries({ queryKey: ['dj-conductor-state'] });
+      queryClient.invalidateQueries({ queryKey: ['dj-suggestions'] });
+      queryClient.invalidateQueries({ queryKey: ['jukebox-bootstrap'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
@@ -680,7 +683,16 @@ function AppContent() {
     );
   }
 
-  if (user && (activeView === 'jukebox' || activeView === 'telao_clipes')) {
+  if (user && activeView === 'jukebox') {
+    return (
+      <Jukebox
+        unitId={user.unitId}
+        onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
+      />
+    );
+  }
+
+  if (user && activeView === 'telao_clipes') {
     return (
       <DjTerminalPlaceholder
         mode={activeView}
