@@ -272,7 +272,6 @@ function minuteMatchesWindow(minute, startMin, endMin) {
   if (startMin <= endMin) {
     return minute >= startMin && minute <= endMin;
   }
-  // Faixa que vira a meia-noite (ex.: 15:00 -> 05:59)
   return minute >= startMin || minute <= endMin;
 }
 
@@ -311,8 +310,8 @@ export function buildPublicPricing(settings, priceRules = []) {
     )
   ).sort();
 
-  const DAY_PROBE = 10 * 60; // 10:00 (06h00–14h59)
-  const NIGHT_PROBE = 20 * 60; // 20:00 (15h00–05h59)
+  const DAY_PROBE = 10 * 60;
+  const NIGHT_PROBE = 20 * 60;
 
   const monWedDay = resolvePriceForSlot(priceRules, [1, 2, 3], DAY_PROBE, basePrice);
   const monWedNight = resolvePriceForSlot(priceRules, [1, 2, 3], NIGHT_PROBE, basePrice);
@@ -444,19 +443,35 @@ function buildDefaultCouponLabels(coupon) {
 
 export function extractCouponJsWeekdays(coupon) {
   const siteMeta = coupon.siteMeta || {};
-  if (Array.isArray(siteMeta.weekdays) && siteMeta.weekdays.length > 0) {
-    return Array.from(
-      new Set(siteMeta.weekdays.map(mapWeekdayTokenToJsDay).filter((d) => d !== null))
-    ).sort((a, b) => a - b);
+  const metaWeekdays = Array.isArray(siteMeta.weekdays)
+    ? Array.from(
+        new Set(siteMeta.weekdays.map(mapWeekdayTokenToJsDay).filter((d) => d !== null))
+      ).sort((a, b) => a - b)
+    : [];
+
+  const ruleWeekdays =
+    coupon.validityType === 'semanal' && Array.isArray(coupon.weekDays) && coupon.weekDays.length > 0
+      ? Array.from(
+          new Set(
+            coupon.weekDays
+              .map((w) => mapWeekdayTokenToJsDay(NUM_TO_WEEKDAY[w.weekday] || w.weekday))
+              .filter((d) => d !== null)
+          )
+        ).sort((a, b) => a - b)
+      : [];
+
+  if (ruleWeekdays.length > 0) {
+    if (metaWeekdays.length > 0 && metaWeekdays.length < 7) {
+      const intersection = ruleWeekdays.filter((d) => metaWeekdays.includes(d));
+      if (intersection.length > 0) {
+        return intersection;
+      }
+    }
+    return ruleWeekdays;
   }
 
-  if (coupon.validityType === 'semanal' && Array.isArray(coupon.weekDays) && coupon.weekDays.length > 0) {
-    const mapped = coupon.weekDays
-      .map((w) => mapWeekdayTokenToJsDay(NUM_TO_WEEKDAY[w.weekday] || w.weekday))
-      .filter((d) => d !== null);
-    if (mapped.length > 0) {
-      return Array.from(new Set(mapped)).sort((a, b) => a - b);
-    }
+  if (metaWeekdays.length > 0) {
+    return metaWeekdays;
   }
 
   return [0, 1, 2, 3, 4, 5, 6];
