@@ -352,6 +352,7 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
       queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['my-approvals'] });
       queryClient.invalidateQueries({ queryKey: ['profile-me'] });
     };
 
@@ -502,6 +503,31 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
     };
 
+    const handleApprovalResolved = (payload) => {
+      queryClient.invalidateQueries({ queryKey: ['my-approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      if (payload?.approvalType === 'CASH_MOVEMENT_APPROVAL') {
+        queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
+      }
+
+      window.dispatchEvent(new CustomEvent('vortice:approval-resolved', { detail: payload }));
+
+      if (CUSTOMER_FACING_VIEWS.includes(activeViewRef.current)) return;
+
+      const approved = payload?.decision === 'APPROVED';
+      showToast({
+        id: `approval-resolved-${payload?.approvalId || Date.now()}`,
+        isResolutionFeedback: true,
+        severity: approved ? 'INFO' : 'WARNING',
+        title: approved ? 'Solicitação Aprovada' : 'Solicitação Recusada',
+        body: `${payload?.decidedByName || 'Gestão'} ${approved ? 'aprovou' : 'recusou'}: ${payload?.title || 'solicitação'}.${payload?.decisionNote ? ` (${payload.decisionNote})` : ''}`
+      });
+
+      if (soundEnabledRef.current) {
+        playNotificationChime('notification');
+      }
+    };
+
     const handleDevPing = (payload) => {
       if (CUSTOMER_FACING_VIEWS.includes(activeViewRef.current)) return;
       setDevPingBanner(`Ping Socket.IO recebido (${payload?.by || 'DEV'}) · ${payload?.roomSize || 1} terminal(is)`);
@@ -534,6 +560,7 @@ function AppContent() {
     socket.on('chat_read', handleChatRead);
     socket.on('notification_new', handleNotificationNew);
     socket.on('notification_updated', handleNotificationUpdated);
+    socket.on('approval_resolved', handleApprovalResolved);
     socket.on('dev_test_ping', handleDevPing);
 
     if (!socket.connected) {
@@ -568,6 +595,7 @@ function AppContent() {
       socket.off('chat_read', handleChatRead);
       socket.off('notification_new', handleNotificationNew);
       socket.off('notification_updated', handleNotificationUpdated);
+      socket.off('approval_resolved', handleApprovalResolved);
       socket.off('dev_test_ping', handleDevPing);
       socket.disconnect();
       setConnected(false);
@@ -1105,14 +1133,20 @@ function AppContent() {
           {activeToast && (
             <div
               onClick={() => {
+                const isResolution = Boolean(activeToast.isResolutionFeedback);
                 clearToast();
-                setIsNotifOpen(true);
+                if (!isResolution) setIsNotifOpen(true);
               }}
               className="fixed top-20 left-1/2 -translate-x-1/2 z-130 max-w-md w-[calc(100vw-32px)] surface-solid border border-accent/40 rounded-2xl px-4 py-3 shadow-2xl flex items-start justify-between gap-3 cursor-pointer pointer-events-auto animate-in fade-in slide-in-from-top-3"
             >
               <div className="flex flex-col min-w-0">
                 <strong className="text-xs font-bold text-ink truncate">{activeToast.title}</strong>
                 <span className="text-[11px] text-ink-muted line-clamp-2 mt-0.5">{activeToast.body}</span>
+                {activeToast.isApprovalRequest && (
+                  <span className="text-[10px] font-bold text-accent mt-1">
+                    Clique para aprovar ou recusar
+                  </span>
+                )}
               </div>
               <button
                 type="button"

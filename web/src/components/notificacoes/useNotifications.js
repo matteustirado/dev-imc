@@ -53,6 +53,21 @@ export function useNotifications(enabled = true) {
     }
   });
 
+  const decideApprovalMutation = useMutation({
+    mutationFn: async ({ notificationId, decision, note = '' }) => {
+      const response = await api.patch(`/notifications/${notificationId}/decision`, {
+        decision,
+        note
+      });
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['my-approvals'] });
+      queryClient.invalidateQueries({ queryKey: ['close-shift-data'] });
+    }
+  });
+
   return {
     notifications: query.data?.notifications || [],
     totalUnread: query.data?.totalUnread || 0,
@@ -61,7 +76,14 @@ export function useNotifications(enabled = true) {
     markRead: (id) => markReadMutation.mutate(id),
     markAllRead: () => markAllReadMutation.mutate(),
     confirmNotification: (id) => confirmMutation.mutate(id),
+    decideApproval: (notificationId, decision, note = '') =>
+      decideApprovalMutation.mutate({ notificationId, decision, note }),
     isConfirmingId: confirmMutation.isPending ? confirmMutation.variables : null,
+    isDecidingId: decideApprovalMutation.isPending
+      ? decideApprovalMutation.variables?.notificationId
+      : null,
+    decideError: decideApprovalMutation.error?.response?.data?.error || '',
+    clearDecideError: () => decideApprovalMutation.reset(),
     isMarkingAll: markAllReadMutation.isPending
   };
 }

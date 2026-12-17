@@ -182,14 +182,16 @@ export const getCheckoutAccount = async (req, res) => {
 export const processCheckout = async (req, res) => {
   const unitId = req.user.unitId;
   const actorId = req.user.id;
-  const actorRole = req.user.role;
+  const effectiveRole = req.user.effectiveRole || req.user.role;
   const {
     shiftId,
     accounts = [],
     payments = [],
     invoiceCpf = null,
-    voucherCode = null
-  } = req.body;
+    voucherCode = null,
+    voidApprovalIds = [],
+    manualDiscounts = []
+  } = req.body || {};
 
   if (!Array.isArray(accounts) || accounts.length === 0 || accounts.length > 4) {
     return res.status(400).json({ error: 'Informe entre 1 e 4 comandas válidas para fechamento.' });
@@ -202,6 +204,10 @@ export const processCheckout = async (req, res) => {
 
   if (!Array.isArray(payments) || payments.length > 20) {
     return res.status(400).json({ error: 'Lista de pagamentos inválida.' });
+  }
+
+  if (!Array.isArray(manualDiscounts) || manualDiscounts.length > 10) {
+    return res.status(400).json({ error: 'Lista de descontos inválida.' });
   }
 
   const parsedPayments = [];
@@ -223,6 +229,25 @@ export const processCheckout = async (req, res) => {
     }
   }
 
+  const parsedManualDiscounts = [];
+  for (const d of manualDiscounts) {
+    const rawAmount = parseFloat(String(d?.amount ?? '').replace(',', '.'));
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 1000000) {
+      return res.status(400).json({ error: 'Valor de desconto manual inválido.' });
+    }
+    parsedManualDiscounts.push({
+      amount: Number(rawAmount.toFixed(2)),
+      reason: String(d?.reason || '').trim().slice(0, 240) || null,
+      approvalId: d?.approvalId ? String(d.approvalId).trim() : null
+    });
+  }
+
+  const preferredVoidApprovalSet = new Set(
+    (Array.isArray(voidApprovalIds) ? voidApprovalIds : [])
+      .map((id) => String(id || '').trim())
+      .filter(Boolean)
+  );
+
   const cleanCpf = invoiceCpf ? String(invoiceCpf).replace(/\D/g, '') : null;
   if (cleanCpf && cleanCpf.length !== 11) {
     return res.status(400).json({ error: 'CPF para comprovante inválido.' });
@@ -230,7 +255,8 @@ export const processCheckout = async (req, res) => {
 
   try {
     const now = new Date();
-    const isManagerOrAbove = MANAGER_ROLES.includes(actorRole);
+    const isManagerOrAbove = MANAGER_ROLES.includes(effectiveRole);
+    const twelveHoursAgo = new Date(now.getTime() - 12 * 60 * 60 * 1000);
 
     const outcome = await prisma.$transaction(async (tx) => {
       const lockedShifts = shiftId
@@ -265,8 +291,6 @@ export const processCheckout = async (req, res) => {
       const depositFee = nfcEnabled && settings?.lostCardFeeActive
         ? parseFloat(settings.lostCardFeeValue || 0)
         : 0;
-      const enforceCancelPin = Boolean(settings?.managerPinForCancel);
-      const toleranceMinutes = Math.max(0, Number(settings?.cancelToleranceTime || 0));
 
       const rawReturnMinutes = Number(settings?.returnTimeLimit);
       const returnLimitMinutes =
@@ -309,6 +333,110 @@ export const processCheckout = async (req, res) => {
         throw { status: 409, message: 'Uma ou mais comandas já foram fechadas ou não pertencem a esta unidade.' };
       }
 
+      const candidateApprovals = !isManagerOrAbove
+        ? await tx.notification.findMany({
+            where: {
+              unitId,
+              createdById: actorId,
+              requiresConfirmation: true,
+              confirmedAt: { not: null },
+              createdAt: { gte: twelveHoursAgo }
+            },
+            orderBy: { confirmedAt: 'desc' },
+            take: 80
+          })
+        : [];
+
+      const approvedPool = candidateApprovals.filter((n) => {
+        const meta = n.metadata && typeof n.metadata === 'object' ? n.metadata : {};
+        return (
+          meta.isApprovalRequest === true &&
+          meta.approvalStatus === 'APPROVED' &&
+          !meta.consumedByCheckoutId
+        );
+      });
+
+      const claimedApprovalIds = new Set();
+      const approvalsToConsume = [];
+
+      const claimVoidApproval = (checkInId, targetKey, label) => {
+        if (isManagerOrAbove) return null;
+
+        const matching = approvedPool.filter((n) => {
+          if (claimedApprovalIds.has(n.id)) return false;
+          const meta = n.metadata || {};
+          return (
+            meta.approvalType === 'CHECKOUT_VOID_ITEM' &&
+            meta.payload?.checkInId === checkInId &&
+            meta.payload?.targetKey === targetKey
+          );
+        });
+
+        const selected =
+          matching.find((n) => preferredVoidApprovalSet.has(n.id)) || matching[0];
+
+        if (!selected) {
+          throw {
+            status: 403,
+            message: `O estorno de "${label}" precisa ser aprovado por um Supervisor ou Gerente online antes de fechar a conta.`
+          };
+        }
+
+        claimedApprovalIds.add(selected.id);
+        approvalsToConsume.push(selected);
+        return selected;
+      };
+
+      const checkInIdSet = new Set(checkInIds);
+      const validatedManualDiscounts = [];
+      let manualDiscountTotal = 0;
+
+      for (const discountEntry of parsedManualDiscounts) {
+        if (isManagerOrAbove) {
+          manualDiscountTotal += discountEntry.amount;
+          validatedManualDiscounts.push({
+            amount: discountEntry.amount,
+            reason: discountEntry.reason,
+            approvalId: null,
+            approvedByName: req.user.name
+          });
+          continue;
+        }
+
+        const matched = approvedPool.find((n) => {
+          if (claimedApprovalIds.has(n.id)) return false;
+          const meta = n.metadata || {};
+          if (meta.approvalType !== 'CHECKOUT_MIXED_DISCOUNT') return false;
+          if (discountEntry.approvalId && n.id !== discountEntry.approvalId) return false;
+          const approvedAmount = Number(parseFloat(meta.payload?.amount || 0).toFixed(2));
+          if (Math.abs(approvedAmount - discountEntry.amount) > 0.01) return false;
+          const approvedCheckInIds = Array.isArray(meta.payload?.checkInIds)
+            ? meta.payload.checkInIds
+            : [];
+          if (approvedCheckInIds.length === 0) return false;
+          return approvedCheckInIds.every((id) => checkInIdSet.has(id));
+        });
+
+        if (!matched) {
+          throw {
+            status: 403,
+            message: `O desconto de R$ ${discountEntry.amount.toFixed(2)} precisa ser aprovado por um Supervisor ou Gerente online.`
+          };
+        }
+
+        claimedApprovalIds.add(matched.id);
+        approvalsToConsume.push(matched);
+        manualDiscountTotal += discountEntry.amount;
+        validatedManualDiscounts.push({
+          amount: discountEntry.amount,
+          reason: discountEntry.reason || matched.metadata?.payload?.reason || null,
+          approvalId: matched.id,
+          approvedByName: matched.metadata?.decidedByName || null
+        });
+      }
+
+      manualDiscountTotal = Number(manualDiscountTotal.toFixed(2));
+
       const checkInMap = new Map(dbCheckIns.map((ci) => [ci.id, ci]));
 
       let combinedEntryBase = 0;
@@ -339,13 +467,14 @@ export const processCheckout = async (req, res) => {
           ? Number((extraDays * parseFloat(settings?.basePrice || 0)).toFixed(2))
           : 0;
 
-        if ((acc.cancelEntry && originalEntryNet > 0) || (acc.cancelExtraDays && originalExtraCharge > 0)) {
-          if (enforceCancelPin && !isManagerOrAbove) {
-            throw {
-              status: 403,
-              message: 'Apenas Supervisor ou Gerente pode remover entrada ou diária extra no checkout.'
-            };
-          }
+        let entryApproval = null;
+        if (acc.cancelEntry && originalEntryNet > 0) {
+          entryApproval = claimVoidApproval(ci.id, 'base-entry', 'Entrada');
+        }
+
+        let extraDaysApproval = null;
+        if (acc.cancelExtraDays && originalExtraCharge > 0) {
+          extraDaysApproval = claimVoidApproval(ci.id, 'base-entry-extra', '+24 horas');
         }
 
         const entryNet = acc.cancelEntry ? 0 : originalEntryNet;
@@ -356,7 +485,8 @@ export const processCheckout = async (req, res) => {
           auditCanceledEntries.push({
             comandaCode: ci.comandaCode,
             type: 'ENTRY',
-            amount: originalEntryNet
+            amount: originalEntryNet,
+            approvalId: entryApproval?.id || null
           });
         }
 
@@ -365,7 +495,8 @@ export const processCheckout = async (req, res) => {
           auditCanceledEntries.push({
             comandaCode: ci.comandaCode,
             type: 'EXTRA_DAYS',
-            amount: originalExtraCharge
+            amount: originalExtraCharge,
+            approvalId: extraDaysApproval?.id || null
           });
         }
 
@@ -377,36 +508,35 @@ export const processCheckout = async (req, res) => {
         let originalConsumptionSum = 0;
 
         for (const order of ci.orders) {
-          const orderAgeMinutes = (now.getTime() - new Date(order.createdAt).getTime()) / 60000;
-
           for (const item of order.items) {
             const itemTotal = parseFloat(item.totalPrice || 0);
             originalConsumptionSum += itemTotal;
 
             if (voidedSet.has(item.id)) {
-              if (enforceCancelPin && !isManagerOrAbove && (toleranceMinutes <= 0 || orderAgeMinutes > toleranceMinutes)) {
-                throw {
-                  status: 403,
-                  message: `Prazo de tolerância excedido para estornar "${item.labelSnapshot || 'item'}". Solicite um Supervisor ou Gerente.`
-                };
-              }
+              const itemLabel = item.labelSnapshot || 'Item';
+              const voidApproval = claimVoidApproval(ci.id, item.id, itemLabel);
 
               voidedItemsCount += item.quantity;
               voidedTotalValue += itemTotal;
               auditVoidedItems.push({
                 orderItemId: item.id,
                 comandaCode: ci.comandaCode,
-                label: item.labelSnapshot || 'Item',
+                label: itemLabel,
                 qty: item.quantity,
-                total: Number(itemTotal.toFixed(2))
+                total: Number(itemTotal.toFixed(2)),
+                approvalId: voidApproval?.id || null
               });
+
+              const voidReasonNote = voidApproval?.metadata?.payload?.reason
+                ? `Estorno aprovado: ${voidApproval.metadata.payload.reason}`
+                : 'Removido no checkout';
 
               await tx.orderItem.update({
                 where: { id: item.id },
                 data: {
                   voidedAt: now,
                   voidedById: actorId,
-                  voidReason: 'Removido no checkout'
+                  voidReason: voidReasonNote.slice(0, 240)
                 }
               });
             } else {
@@ -437,7 +567,7 @@ export const processCheckout = async (req, res) => {
       }
 
       let appliedVoucher = null;
-      let totalDiscount = 0;
+      let voucherDiscount = 0;
 
       const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
       if (cleanVoucherCode) {
@@ -462,10 +592,20 @@ export const processCheckout = async (req, res) => {
         });
 
         appliedVoucher = voucher;
-        totalDiscount = effect.discountAmount;
+        voucherDiscount = Number(effect.discountAmount.toFixed(2));
       }
 
       const combinedSubtotal = Number((combinedEntryBase + combinedConsumptionBase + combinedDepositBase).toFixed(2));
+      const maxManualAllowed = Number(Math.max(0, combinedSubtotal - voucherDiscount).toFixed(2));
+
+      if (manualDiscountTotal > maxManualAllowed + 0.01) {
+        throw {
+          status: 400,
+          message: `O desconto total (R$ ${manualDiscountTotal.toFixed(2)}) excede o valor restante da conta (R$ ${maxManualAllowed.toFixed(2)}).`
+        };
+      }
+
+      const totalDiscount = Number(Math.min(combinedSubtotal, voucherDiscount + manualDiscountTotal).toFixed(2));
       const grandTotal = Number(Math.max(0, combinedSubtotal - totalDiscount).toFixed(2));
 
       if (grandTotal > 0 && parsedPayments.length === 0) {
@@ -630,7 +770,24 @@ export const processCheckout = async (req, res) => {
             couponId: appliedVoucher.id,
             checkInId: perAccountTotals[0].checkIn.id,
             checkoutId: checkout.id,
-            discount: totalDiscount
+            discount: voucherDiscount
+          }
+        });
+      }
+
+      for (const approvalNotif of approvalsToConsume) {
+        const currentMeta =
+          approvalNotif.metadata && typeof approvalNotif.metadata === 'object'
+            ? approvalNotif.metadata
+            : {};
+        await tx.notification.update({
+          where: { id: approvalNotif.id },
+          data: {
+            metadata: {
+              ...currentMeta,
+              consumedByCheckoutId: checkout.id,
+              consumedAt: now.toISOString()
+            }
           }
         });
       }
@@ -649,7 +806,7 @@ export const processCheckout = async (req, res) => {
           entityType: 'Checkout',
           entityId: checkout.id,
           details: {
-            actorRole,
+            actorRole: effectiveRole,
             shiftId: activeShift.id,
             comandaCodes: dbCheckIns.map((ci) => ci.comandaCode),
             previousTotal: Number(grossTotalBeforeAdjustments.toFixed(2)),
@@ -657,9 +814,13 @@ export const processCheckout = async (req, res) => {
             totalPaid,
             change,
             voucherCode: appliedVoucher?.code || null,
+            voucherDiscount,
+            manualDiscount: manualDiscountTotal,
+            manualDiscounts: validatedManualDiscounts,
             discount: totalDiscount,
             canceledEntries: auditCanceledEntries,
             voidedItems: auditVoidedItems,
+            consumedApprovalIds: approvalsToConsume.map((n) => n.id),
             payments: parsedPayments.map((p) => ({ method: p.method, amount: p.amount }))
           }
         }
@@ -671,6 +832,8 @@ export const processCheckout = async (req, res) => {
         totalPaid,
         change,
         discount: totalDiscount,
+        voucherDiscount,
+        manualDiscount: manualDiscountTotal,
         comandaCodes: dbCheckIns.map((ci) => ci.comandaCode),
         voidedItemsCount,
         voidedTotalValue: Number(voidedTotalValue.toFixed(2)),
@@ -693,25 +856,40 @@ export const processCheckout = async (req, res) => {
       if (voucherCode) io.emit('vouchers_updated', { unitId });
     }
 
-    if (outcome.voidedItemsCount > 0 || outcome.canceledEntriesTotal > 0) {
-      const totalReduced = Number((outcome.voidedTotalValue + outcome.canceledEntriesTotal).toFixed(2));
+    if (
+      isManagerOrAbove &&
+      (outcome.voidedItemsCount > 0 || outcome.canceledEntriesTotal > 0 || outcome.manualDiscount > 0)
+    ) {
+      const totalReduced = Number(
+        (outcome.voidedTotalValue + outcome.canceledEntriesTotal + outcome.manualDiscount).toFixed(2)
+      );
       const formattedReduced = totalReduced.toLocaleString('pt-BR', {
         style: 'currency',
         currency: 'BRL'
       });
+
+      const parts = [];
+      if (outcome.voidedItemsCount > 0) parts.push(`${outcome.voidedItemsCount} item(ns) estornado(s)`);
+      if (outcome.canceledEntriesTotal > 0) parts.push('entrada/diária removida');
+      if (outcome.manualDiscount > 0) {
+        parts.push(
+          `desconto de ${outcome.manualDiscount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+        );
+      }
 
       await dispatchNotification({
         io,
         unitId,
         category: 'SECURITY',
         severity: 'WARNING',
-        title: 'Estorno / Abatimento no Checkout',
-        body: `${req.user.name} abateu ${formattedReduced} (${outcome.voidedItemsCount} item(ns) estornado(s)${outcome.canceledEntriesTotal > 0 ? ' + entrada/diária removida' : ''}) no fechamento da(s) comanda(s) ${outcome.comandaCodes.join(', ')}.`,
+        title: 'Estorno / Desconto no Checkout',
+        body: `${req.user.name} abateu ${formattedReduced} (${parts.join(' + ')}) no fechamento da(s) comanda(s) ${outcome.comandaCodes.join(', ')}.`,
         metadata: {
           checkoutId: outcome.checkoutId,
           voidedItemsCount: outcome.voidedItemsCount,
           voidedTotalValue: outcome.voidedTotalValue,
-          canceledEntriesTotal: outcome.canceledEntriesTotal
+          canceledEntriesTotal: outcome.canceledEntriesTotal,
+          manualDiscount: outcome.manualDiscount
         },
         createdById: actorId,
         targetRoles: ['SUPERVISOR', 'ADMIN'],

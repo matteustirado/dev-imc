@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { isSystemTerminalPosition } from '../utils/rbac.js';
 
 export function isScheduleActiveNow(schedule, now = new Date()) {
   const normalized = String(schedule || '').trim().toLowerCase();
@@ -21,6 +22,7 @@ export function isScheduleActiveNow(schedule, now = new Date()) {
 
 export function formatNotificationRecord(recipientRow) {
   const n = recipientRow.notification;
+  const meta = n.metadata && typeof n.metadata === 'object' ? n.metadata : null;
   return {
     id: n.id,
     recipientId: recipientRow.id,
@@ -29,8 +31,11 @@ export function formatNotificationRecord(recipientRow) {
     severity: n.severity,
     title: n.title,
     body: n.body,
-    metadata: n.metadata || null,
+    metadata: meta,
     requiresConfirmation: Boolean(n.requiresConfirmation),
+    isApprovalRequest: Boolean(meta?.isApprovalRequest),
+    approvalType: meta?.approvalType || null,
+    approvalStatus: meta?.approvalStatus || null,
     confirmedAt: n.confirmedAt ? n.confirmedAt.toISOString() : null,
     confirmedByName: n.confirmedBy?.name || null,
     createdByName: n.createdBy?.name || 'Sistema',
@@ -38,6 +43,40 @@ export function formatNotificationRecord(recipientRow) {
     readAt: recipientRow.readAt ? recipientRow.readAt.toISOString() : null,
     isRead: Boolean(recipientRow.readAt)
   };
+}
+
+export async function resolveOnlineApprovers({
+  io,
+  unitId,
+  roles = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'],
+  excludeUserId = null
+}) {
+  if (!unitId) return [];
+
+  const onlineIds = io?.getOnlineUsers ? io.getOnlineUsers(unitId) : [];
+  if (!Array.isArray(onlineIds) || onlineIds.length === 0) return [];
+
+  const candidates = await prisma.user.findMany({
+    where: {
+      id: { in: onlineIds },
+      isActive: true,
+      role: { in: roles },
+      OR: [
+        { unitId },
+        { role: 'DEVELOPER' }
+      ]
+    },
+    select: {
+      id: true,
+      role: true,
+      staffProfile: { select: { position: true } }
+    }
+  });
+
+  return candidates
+    .filter((u) => !isSystemTerminalPosition(u.role, u.staffProfile?.position))
+    .filter((u) => !excludeUserId || u.id !== excludeUserId)
+    .map((u) => u.id);
 }
 
 async function resolveRecipientIds({
@@ -104,9 +143,15 @@ async function resolveRecipientIds({
         isActive: true,
         role: { in: validRoles }
       },
-      select: { id: true }
+      select: {
+        id: true,
+        role: true,
+        staffProfile: { select: { position: true } }
+      }
     });
-    users.forEach((u) => recipientSet.add(u.id));
+    users
+      .filter((u) => !isSystemTerminalPosition(u.role, u.staffProfile?.position))
+      .forEach((u) => recipientSet.add(u.id));
   } else if (Array.isArray(targetRoles) && targetRoles.length > 0 && unitId) {
     const users = await prisma.user.findMany({
       where: {
@@ -114,9 +159,15 @@ async function resolveRecipientIds({
         isActive: true,
         role: { in: targetRoles.filter((r) => r !== 'NONE') }
       },
-      select: { id: true }
+      select: {
+        id: true,
+        role: true,
+        staffProfile: { select: { position: true } }
+      }
     });
-    users.forEach((u) => recipientSet.add(u.id));
+    users
+      .filter((u) => !isSystemTerminalPosition(u.role, u.staffProfile?.position))
+      .forEach((u) => recipientSet.add(u.id));
   }
 
   if (excludeUserId && recipientSet.size > 1) {
@@ -191,4 +242,102 @@ export async function dispatchNotification({
     console.error('Erro ao despachar notificação:', error);
     return null;
   }
+}
+
+export async function dispatchApprovalRequest({
+  io,
+  unitId,
+  category = 'SECURITY',
+  title,
+  body,
+  approvalType,
+  payload = {},
+  actor,
+  approverRoles = ['SUPERVISOR', 'ADMIN', 'DEVELOPER']
+}) {
+  const approverIds = await resolveOnlineApprovers({
+    io,
+    unitId,
+    roles: approverRoles,
+    excludeUserId: actor.id
+  });
+
+  if (approverIds.length === 0) {
+    throw {
+      status: 409,
+      message: 'Nenhum Supervisor ou Gerente está online no momento para aprovar esta solicitação.'
+    };
+  }
+
+  const metadata = {
+    isApprovalRequest: true,
+    approvalType,
+    approvalStatus: 'PENDING',
+    requestedById: actor.id,
+    requestedByName: actor.name,
+    payload
+  };
+
+  const created = await prisma.notification.create({
+    data: {
+      unitId,
+      category,
+      severity: 'ACTION_REQUIRED',
+      title,
+      body,
+      metadata,
+      requiresConfirmation: true,
+      createdById: actor.id,
+      recipients: {
+        create: approverIds.map((userId) => ({ userId }))
+      }
+    },
+    include: {
+      createdBy: { select: { name: true } },
+      confirmedBy: { select: { name: true } },
+      recipients: true
+    }
+  });
+
+  await prisma.auditEvent
+    .create({
+      data: {
+        unitId,
+        actorId: actor.id,
+        action: 'APPROVAL_REQUESTED',
+        entityType: 'Notification',
+        entityId: created.id,
+        details: {
+          approvalType,
+          title,
+          approversCount: approverIds.length,
+          payload
+        }
+      }
+    })
+    .catch(() => {});
+
+  if (io?.toUser) {
+    for (const rec of created.recipients) {
+      const formatted = formatNotificationRecord({
+        ...rec,
+        notification: created
+      });
+      io.toUser(rec.userId, 'notification_new', { notification: formatted });
+    }
+  }
+
+  return {
+    id: created.id,
+    approvalType,
+    approvalStatus: 'PENDING',
+    title: created.title,
+    body: created.body,
+    payload,
+    approversCount: approverIds.length,
+    createdAt: created.createdAt.toISOString(),
+    decidedAt: null,
+    decidedByName: null,
+    decisionNote: null
+  };
 }

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
 import { useDragScroll } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import {
@@ -13,6 +14,7 @@ import {
 
 const CONFIRMATION_DURATION_MS = 5000;
 const CLOSING_SHIFT_FLAG = 'vortice_closing_shift';
+const MANAGER_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
 
 function sanitizeNonNegativeDecimal(raw) {
   const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
@@ -38,6 +40,10 @@ export function useClose(unitId, onShiftClosed) {
   const { state: systemState } = useSystem();
   const isLoggingOutRef = useRef(false);
   const closeDeadlineRef = useRef(0);
+  const printedMovementIdsRef = useRef(new Set());
+
+  const effectiveRole = resolveEffectiveRole(user);
+  const isManager = MANAGER_ROLES.includes(effectiveRole);
 
   const { data: closeData, isLoading } = useQuery({
     queryKey: ['close-shift-data', unitId],
@@ -51,6 +57,7 @@ export function useClose(unitId, onShiftClosed) {
   const [counts, setCounts] = useState({ pix: '', credit: '', debit: '', cash: '' });
   const [observations, setObservations] = useState('');
   const [apiError, setApiError] = useState('');
+  const [approvalFeedback, setApprovalFeedback] = useState('');
 
   const [confirmationData, setConfirmationData] = useState(null);
   const [remainingMs, setRemainingMs] = useState(0);
@@ -64,6 +71,10 @@ export function useClose(unitId, onShiftClosed) {
   const company = closeData?.company || null;
   const openCheckInsCount = closeData?.openCheckInsCount || 0;
   const movements = useMemo(() => closeData?.movements || [], [closeData?.movements]);
+  const pendingApprovals = useMemo(
+    () => closeData?.pendingApprovals || [],
+    [closeData?.pendingApprovals]
+  );
 
   const sangrias = useMemo(() => {
     return movements
@@ -91,6 +102,35 @@ export function useClose(unitId, onShiftClosed) {
         time: new Date(m.occurredAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       }));
   }, [movements]);
+
+  const pendingSangrias = useMemo(() => {
+    return pendingApprovals
+      .filter((a) => a.kind === 'WITHDRAWAL')
+      .map((a) => ({
+        ...a,
+        time: new Date(a.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      }));
+  }, [pendingApprovals]);
+
+  const pendingNfs = useMemo(() => {
+    return pendingApprovals
+      .filter((a) => a.kind === 'FISCAL_EXPENSE')
+      .map((a) => ({
+        ...a,
+        fileName: a.fiscalNumber || null,
+        time: new Date(a.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      }));
+  }, [pendingApprovals]);
+
+  const pendingSangriasCount = useMemo(
+    () => pendingSangrias.filter((p) => p.status === 'PENDING').length,
+    [pendingSangrias]
+  );
+
+  const pendingNfsCount = useMemo(
+    () => pendingNfs.filter((p) => p.status === 'PENDING').length,
+    [pendingNfs]
+  );
 
   const finishAndReloadShift = useCallback(async () => {
     if (isLoggingOutRef.current) return;
@@ -168,6 +208,46 @@ export function useClose(unitId, onShiftClosed) {
     [company, shift?.shortCode, systemState.settings, user?.name]
   );
 
+  useEffect(() => {
+    const handleApprovalResolved = (event) => {
+      const detail = event?.detail;
+      if (!detail || detail.approvalType !== 'CASH_MOVEMENT_APPROVAL') return;
+
+      queryClient.invalidateQueries({ queryKey: ['close-shift-data', unitId] });
+
+      if (detail.decision === 'APPROVED') {
+        setApiError('');
+        setApprovalFeedback(
+          `Solicitação aprovada por ${detail.decidedByName || 'Gestão'} e lançada no caixa.`
+        );
+        const mov = detail.movement;
+        if (mov?.id && !printedMovementIdsRef.current.has(mov.id)) {
+          printedMovementIdsRef.current.add(mov.id);
+          const label = mov.kind === 'WITHDRAWAL' ? 'SANGRIA' : 'NF AVULSA';
+          printWithdrawalReceipt({
+            typeLabel: label,
+            amount: mov.amount,
+            reason: mov.kind === 'FISCAL_EXPENSE' ? mov.reason : '',
+            fiscalNumber: mov.fiscalNumber || null,
+            occurredAt: mov.occurredAt,
+            actorName: mov.actorName,
+            receiptCompany: detail.company,
+            shiftShortCode: detail.shiftShortCode,
+            isReprint: false
+          });
+        }
+      } else if (detail.decision === 'REJECTED') {
+        setApprovalFeedback('');
+        setApiError(
+          `Solicitação recusada por ${detail.decidedByName || 'Gestão'}${detail.decisionNote ? `: ${detail.decisionNote}` : '.'}`
+        );
+      }
+    };
+
+    window.addEventListener('vortice:approval-resolved', handleApprovalResolved);
+    return () => window.removeEventListener('vortice:approval-resolved', handleApprovalResolved);
+  }, [unitId, queryClient, printWithdrawalReceipt]);
+
   const printCloseReceipt = useCallback(
     (snapshot, isReprint = false) => {
       const paperWidth = getSavedThermalPaperWidth();
@@ -226,6 +306,20 @@ export function useClose(unitId, onShiftClosed) {
     onSuccess: (data, variables) => {
       setApiError('');
       queryClient.invalidateQueries({ queryKey: ['close-shift-data', unitId] });
+
+      if (data?.pendingApproval) {
+        setApprovalFeedback(
+          variables.kind === 'WITHDRAWAL'
+            ? 'Solicitação de sangria enviada para Supervisor/Gerente online. Aguardando aprovação.'
+            : 'Solicitação de NF avulsa enviada para Supervisor/Gerente online. Aguardando aprovação.'
+        );
+        return;
+      }
+
+      setApprovalFeedback('');
+      if (data?.movement?.id) {
+        printedMovementIdsRef.current.add(data.movement.id);
+      }
       const label = variables.kind === 'WITHDRAWAL' ? 'SANGRIA' : 'NF AVULSA';
       printWithdrawalReceipt({
         typeLabel: label,
@@ -240,6 +334,7 @@ export function useClose(unitId, onShiftClosed) {
       });
     },
     onError: (err) => {
+      setApprovalFeedback('');
       setApiError(err.response?.data?.error || 'Erro ao lançar movimentação.');
     }
   });
@@ -264,6 +359,7 @@ export function useClose(unitId, onShiftClosed) {
       return;
     }
     setApiError('');
+    setApprovalFeedback('');
     addMovementMutation.mutate({ kind: 'WITHDRAWAL', amount: val });
   };
 
@@ -279,6 +375,7 @@ export function useClose(unitId, onShiftClosed) {
       return;
     }
     setApiError('');
+    setApprovalFeedback('');
     addMovementMutation.mutate({
       kind: 'FISCAL_EXPENSE',
       amount: val,
@@ -379,6 +476,7 @@ export function useClose(unitId, onShiftClosed) {
   return {
     state: {
       isLoading,
+      isManager,
       shift,
       company,
       unitSettings: systemState.settings,
@@ -386,6 +484,10 @@ export function useClose(unitId, onShiftClosed) {
       counts,
       sangrias,
       nfs,
+      pendingSangrias,
+      pendingNfs,
+      pendingSangriasCount,
+      pendingNfsCount,
       observations,
       totalPix,
       totalCredit,
@@ -399,7 +501,8 @@ export function useClose(unitId, onShiftClosed) {
       remainingMs,
       isLoggingOut,
       showCloseConfirm,
-      apiError
+      apiError,
+      approvalFeedback
     },
     actions: {
       handleCountChange,
@@ -416,7 +519,8 @@ export function useClose(unitId, onShiftClosed) {
       setRemainingMs,
       setShowCloseConfirm,
       confirmClose,
-      finishAndReloadShift
+      finishAndReloadShift,
+      clearApprovalFeedback: () => setApprovalFeedback('')
     },
     drags: { canvasScrollDrag, commandScrollDrag },
     mutations: { closeMutation, addMovementMutation, removeMovementMutation }

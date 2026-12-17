@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Printer, Loader2, Ticket, X, ChevronUp, Trash2, CheckCircle2, Fingerprint } from 'lucide-react';
+import {
+  Printer,
+  Loader2,
+  Ticket,
+  X,
+  ChevronUp,
+  Trash2,
+  CheckCircle2,
+  Fingerprint,
+  Clock,
+  Send
+} from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 export function CheckoutCommand({ checkout }) {
@@ -8,6 +19,7 @@ export function CheckoutCommand({ checkout }) {
   const [isEditingVoucher, setIsEditingVoucher] = useState(false);
   const [tempVoucher, setTempVoucher] = useState('');
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
 
   const handleRemoveAndCheckOverlay = (id) => {
     actions.handleRemovePayment(id);
@@ -25,11 +37,20 @@ export function CheckoutCommand({ checkout }) {
     }
   };
 
+  const handleConfirmVoid = async () => {
+    const ok = await actions.confirmVoidDraft(voidReason);
+    if (ok) {
+      setVoidReason('');
+    }
+  };
+
   const subtitleText = state.items.length === 0
     ? 'Vincule uma comanda para iniciar o fechamento'
-    : state.hasNfcDepositItems
-      ? 'Confirme a devolução da pulseira ou toque em um item para estornar'
-      : 'Toque em um item da lista caso precise estornar';
+    : state.isManager
+      ? state.hasNfcDepositItems
+        ? 'Confirme a devolução da pulseira ou toque em um item para estornar'
+        : 'Toque em um item da lista caso precise estornar'
+      : 'Toque em um item para solicitar estorno ao Supervisor/Gerente';
 
   return (
     <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
@@ -97,6 +118,72 @@ export function CheckoutCommand({ checkout }) {
         </div>
       )}
 
+      {state.voidDraft && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          className="mb-2.5 p-3 rounded-2xl bg-warning-soft/55 border border-warning/40 flex flex-col gap-2 shrink-0 animate-in fade-in duration-150"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-warning block">
+                Solicitar estorno ao Supervisor / Gerente
+              </span>
+              <span className="text-[11px] opacity-80 block truncate mt-0.5">
+                {state.voidDraft.label} · {formatCurrency(state.voidDraft.amount)}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setVoidReason('');
+                actions.cancelVoidDraft();
+              }}
+              className="w-6 h-6 rounded-full bg-current/10 hover:bg-current/20 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X size={12} />
+            </button>
+          </div>
+
+          <input
+            type="text"
+            value={voidReason}
+            onChange={(e) => setVoidReason(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleConfirmVoid();
+              }
+            }}
+            placeholder="Motivo do estorno (opcional)..."
+            maxLength={200}
+            className="pos-input h-9! rounded-xl! px-3 text-xs font-semibold"
+            autoFocus
+          />
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setVoidReason('');
+                actions.cancelVoidDraft();
+              }}
+              className="flex-1 h-8 rounded-xl bg-solid-card border border-solid-border text-xs font-bold cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={state.isRequestingVoid}
+              onClick={handleConfirmVoid}
+              className="flex-1 h-8 rounded-xl bg-warning text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:brightness-110 disabled:opacity-50"
+            >
+              {state.isRequestingVoid ? <Loader2 size={13} className="animate-spin" /> : <Send size={12} />}
+              <span>Solicitar</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 relative flex flex-col border-t border-b border-current/10 overflow-hidden">
 
         <div {...drags.commandScrollDrag.scrollProps} className={`absolute inset-0 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-3 py-4 pr-0.5 transition-opacity duration-300 ${showPaymentDetails ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
@@ -107,6 +194,10 @@ export function CheckoutCommand({ checkout }) {
               {state.items.map((item) => {
                 const isNfc = item.id === 'base-nfc';
                 const isExtraDay = item.id === 'base-entry-extra';
+                const targetKey = item.orderItemId || item.id;
+                const vKey = `${item.checkInId}:${targetKey}`;
+                const pendingVoid = state.pendingVoids?.[vKey];
+                const approvedVoid = state.approvedVoids?.[vKey];
 
                 if (isNfc) {
                   return (
@@ -144,17 +235,38 @@ export function CheckoutCommand({ checkout }) {
                 }
 
                 return (
-                  <div key={item.uid} onClick={() => actions.toggleItemRemoval(item.uid)} className={`flex justify-between items-start gap-3 p-1.5 -mx-1.5 rounded-lg transition-colors cursor-pointer hover:bg-current/5 group ${item.isCanceled ? 'opacity-40' : ''}`}>
+                  <div
+                    key={item.uid}
+                    onClick={() => actions.toggleItemRemoval(item.uid)}
+                    className={`flex justify-between items-start gap-3 p-1.5 -mx-1.5 rounded-lg transition-colors cursor-pointer hover:bg-current/5 group ${
+                      item.isCanceled
+                        ? 'opacity-45'
+                        : pendingVoid
+                          ? 'bg-warning-soft/35 border border-warning/35 px-2 mx-0'
+                          : ''
+                    }`}
+                  >
                     <div className="min-w-0 flex-1 flex items-center">
-                      <div className="flex-1">
+                      <div className="flex-1 min-w-0">
                         <span className={`block font-medium transition-all ${item.isCanceled ? 'line-through opacity-60' : isExtraDay ? 'text-purple-500 font-bold' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
                           {item.label}
                         </span>
-                        <span className={`text-[11px] opacity-60 ${item.isCanceled ? 'opacity-40' : ''}`}>
-                          {item.isCanceled
-                            ? 'Estornado (toque para restaurar)'
-                            : `Qtd: ${item.qty}${isExtraDay ? ' (Diária Automática)' : ''}`}
-                        </span>
+                        {pendingVoid ? (
+                          <span className="text-[11px] font-bold text-warning flex items-center gap-1 mt-0.5">
+                            <Clock size={11} className="animate-pulse shrink-0" />
+                            Aguardando aprovação de estorno
+                          </span>
+                        ) : item.isCanceled ? (
+                          <span className="text-[11px] opacity-70">
+                            {approvedVoid
+                              ? `Estorno aprovado por ${approvedVoid.approvedByName} (toque para restaurar)`
+                              : 'Estornado (toque para restaurar)'}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] opacity-60">
+                            Qtd: {item.qty}{isExtraDay ? ' (Diária Automática)' : ''}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <span className={`tabular font-bold min-w-16 text-right pt-0.5 transition-all ${item.isCanceled ? 'line-through opacity-60' : isExtraDay ? 'text-purple-500' : item.isFree ? 'text-success' : 'group-hover:opacity-100'}`}>
@@ -164,14 +276,22 @@ export function CheckoutCommand({ checkout }) {
                 );
               })}
 
-              {state.discountAmt > 0 && (
+              {(state.voucherDiscountAmt > 0 || state.manualDiscountAmt > 0) && (
                 <>
                   <div className="w-full h-px bg-current/10 my-1 shrink-0" />
-                  <div className="flex flex-col items-end text-success font-bold shrink-0 pt-1 px-1.5">
-                    <div className="flex justify-between w-full">
-                      <span>{state.discountLabel}</span>
-                      <span className="tabular">- {formatCurrency(state.discountAmt)}</span>
-                    </div>
+                  <div className="flex flex-col gap-1.5 text-success font-bold shrink-0 pt-1 px-1.5">
+                    {state.voucherDiscountAmt > 0 && (
+                      <div className="flex justify-between w-full text-xs">
+                        <span>Voucher ({state.appliedVoucher?.code})</span>
+                        <span className="tabular">- {formatCurrency(state.voucherDiscountAmt)}</span>
+                      </div>
+                    )}
+                    {state.manualDiscountAmt > 0 && (
+                      <div className="flex justify-between w-full text-xs">
+                        <span>Desconto{state.manualDiscounts.some((d) => d.approvalId) ? ' (Aprovado)' : ''}</span>
+                        <span className="tabular">- {formatCurrency(state.manualDiscountAmt)}</span>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -208,6 +328,19 @@ export function CheckoutCommand({ checkout }) {
       </div>
 
       <div className="shrink-0 pt-4 flex flex-col gap-2.5">
+        {state.approvalFeedback && (
+          <div className="text-xs font-bold text-success bg-success-soft border border-success/30 p-3 rounded-xl flex items-center justify-between gap-2">
+            <span>{state.approvalFeedback}</span>
+            <button
+              type="button"
+              onClick={actions.clearApprovalFeedback}
+              className="opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
         {state.apiError && (
           <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 p-3 rounded-xl text-center">
             {state.apiError}

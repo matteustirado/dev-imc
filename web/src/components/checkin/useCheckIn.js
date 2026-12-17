@@ -12,6 +12,19 @@ export function formatCurrency(val) {
   return `R$ ${(Number(val) || 0).toFixed(2).replace('.', ',')}`;
 }
 
+function pickRandomAvailableLocker(lockers, tierId, excludeLockerId = null) {
+  const available = (lockers || []).filter(
+    (l) => l.tierId === tierId && l.status === 'AVAILABLE'
+  );
+  if (available.length === 0) return null;
+  const pool =
+    excludeLockerId && available.length > 1
+      ? available.filter((l) => l.id !== excludeLockerId)
+      : available;
+  const index = Math.floor(Math.random() * pool.length);
+  return pool[index] || null;
+}
+
 export function useDragScroll(axis = 'x') {
   const containerRef = useRef(null);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -107,6 +120,7 @@ export function useCheckIn(unitId, shiftId) {
 
   const [selectedTierId, setSelectedTierId] = useState(null);
   const [selectedLocker, setSelectedLocker] = useState(null);
+  const [isLockerAutoPicked, setIsLockerAutoPicked] = useState(false);
 
   const [expandedSection, setExpandedSection] = useState('lockers');
   const [additionalSearch, setAdditionalSearch] = useState('');
@@ -213,6 +227,28 @@ export function useCheckIn(unitId, shiftId) {
     return () => clearTimeout(timer);
   }, [confirmationData, isCardHovered, remainingMs]);
 
+  useEffect(() => {
+    if (!selectedLocker) return;
+    const lockers = lockerState.lockers || [];
+    if (lockers.length === 0) return;
+
+    const current = lockers.find((l) => l.id === selectedLocker.id);
+    if (!current || current.status !== 'AVAILABLE') {
+      if (isLockerAutoPicked && selectedTierId) {
+        const replacement = pickRandomAvailableLocker(lockers, selectedTierId, selectedLocker.id);
+        setSelectedLocker(replacement);
+        if (!replacement) {
+          setSelectedTierId(null);
+          setIsLockerAutoPicked(false);
+        }
+      } else {
+        setSelectedLocker(null);
+        setSelectedTierId(null);
+        setIsLockerAutoPicked(false);
+      }
+    }
+  }, [lockerState.lockers, selectedLocker, isLockerAutoPicked, selectedTierId]);
+
   const lockerTiers = useMemo(() => {
     return (lockerState.tiers || []).map((tier) => {
       const availableCount = (lockerState.lockers || []).filter(
@@ -241,21 +277,44 @@ export function useCheckIn(unitId, shiftId) {
     return null;
   }, [lockerTiers, selectedTierId, selectedLocker]);
 
-  const selectLockerTier = (tierId) => {
-    setSelectedLocker(null);
-    setSelectedTierId((prev) => (prev === tierId ? null : tierId));
-  };
+  const selectLockerTier = useCallback((tierId) => {
+    if (selectedTierId === tierId) {
+      setSelectedLocker(null);
+      setSelectedTierId(null);
+      setIsLockerAutoPicked(false);
+      return;
+    }
+    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId);
+    setSelectedTierId(tierId);
+    setSelectedLocker(picked);
+    setIsLockerAutoPicked(true);
+  }, [selectedTierId, lockerState.lockers]);
 
-  const selectSpecificLocker = (locker) => {
+  const rerollLocker = useCallback(() => {
+    if (!selectedTierId) return;
+    const picked = pickRandomAvailableLocker(
+      lockerState.lockers,
+      selectedTierId,
+      selectedLocker?.id || null
+    );
+    if (picked) {
+      setSelectedLocker(picked);
+      setIsLockerAutoPicked(true);
+    }
+  }, [selectedTierId, selectedLocker?.id, lockerState.lockers]);
+
+  const selectSpecificLocker = useCallback((locker) => {
     if (!locker) return;
     setSelectedLocker(locker);
     setSelectedTierId(locker.tierId);
-  };
+    setIsLockerAutoPicked(false);
+  }, []);
 
-  const clearLockerSelection = () => {
+  const clearLockerSelection = useCallback(() => {
     setSelectedLocker(null);
     setSelectedTierId(null);
-  };
+    setIsLockerAutoPicked(false);
+  }, []);
 
   const updateAdditionalQty = (id, delta) => {
     setAdditionalQuantities((prev) => {
@@ -518,6 +577,7 @@ export function useCheckIn(unitId, shiftId) {
     nfcReaderRef.current.stopScanning();
     setSelectedTierId(null);
     setSelectedLocker(null);
+    setIsLockerAutoPicked(false);
     setExpandedSection('lockers');
     setAdditionalQuantities({});
     setAppliedVoucher(null);
@@ -677,6 +737,7 @@ export function useCheckIn(unitId, shiftId) {
       selectedTierId,
       selectedTier,
       selectedLocker,
+      isLockerAutoPicked,
       lockerPrice,
       wristbandCharge,
       additionalCatalog,
@@ -713,6 +774,7 @@ export function useCheckIn(unitId, shiftId) {
         setNfcError('');
       },
       selectLockerTier,
+      rerollLocker,
       selectSpecificLocker,
       clearLockerSelection,
       applyVoucher,

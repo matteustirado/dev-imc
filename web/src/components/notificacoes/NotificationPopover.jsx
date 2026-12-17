@@ -4,6 +4,7 @@ import {
   X,
   CheckCheck,
   CheckCircle2,
+  XCircle,
   Banknote,
   Tag,
   Ticket,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useNotifications } from './useNotifications';
 import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
 
 function formatNotifTime(isoString) {
   if (!isoString) return '';
@@ -49,7 +51,8 @@ function getCategoryMeta(category) {
 
 export function NotificationPopover({ isOpen, onClose }) {
   const { user } = useAuth();
-  const canConfirm = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
+  const effectiveRole = resolveEffectiveRole(user);
+  const canConfirm = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
   const {
     notifications,
@@ -59,7 +62,11 @@ export function NotificationPopover({ isOpen, onClose }) {
     markRead,
     markAllRead,
     confirmNotification,
+    decideApproval,
     isConfirmingId,
+    isDecidingId,
+    decideError,
+    clearDecideError,
     isMarkingAll
   } = useNotifications(isOpen);
 
@@ -80,6 +87,12 @@ export function NotificationPopover({ isOpen, onClose }) {
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen && decideError) {
+      clearDecideError();
+    }
+  }, [isOpen, decideError, clearDecideError]);
 
   const filtered = useMemo(() => {
     if (activeTab === 'UNREAD') return notifications.filter((n) => !n.isRead);
@@ -178,6 +191,19 @@ export function NotificationPopover({ isOpen, onClose }) {
           ))}
         </div>
 
+        {decideError && (
+          <div className="mx-3 mt-3 px-3.5 py-2.5 rounded-xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold flex items-center justify-between gap-2 shrink-0">
+            <span className="min-w-0">{decideError}</span>
+            <button
+              type="button"
+              onClick={clearDecideError}
+              className="shrink-0 opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
         <div
           ref={listScrollRef}
           onPointerDown={handlePointerDown}
@@ -198,7 +224,10 @@ export function NotificationPopover({ isOpen, onClose }) {
             filtered.map((item) => {
               const meta = getCategoryMeta(item.category);
               const Icon = meta.icon;
+              const isApproval = Boolean(item.isApprovalRequest || item.metadata?.isApprovalRequest);
+              const approvalStatus = item.approvalStatus || item.metadata?.approvalStatus || null;
               const isConfirming = isConfirmingId === item.id;
+              const isDeciding = isDecidingId === item.id;
 
               return (
                 <div
@@ -236,26 +265,64 @@ export function NotificationPopover({ isOpen, onClose }) {
                   {item.requiresConfirmation && (
                     <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-2">
                       {item.confirmedAt ? (
-                        <span className="text-[11px] font-bold text-success flex items-center gap-1.5">
-                          <CheckCircle2 size={14} />
-                          Confirmado por {item.confirmedByName} às {formatNotifTime(item.confirmedAt)}
-                        </span>
+                        isApproval && approvalStatus === 'REJECTED' ? (
+                          <span className="text-[11px] font-bold text-danger flex items-center gap-1.5">
+                            <XCircle size={14} />
+                            Recusado por {item.confirmedByName} às {formatNotifTime(item.confirmedAt)}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-bold text-success flex items-center gap-1.5">
+                            <CheckCircle2 size={14} />
+                            {isApproval ? 'Aprovado' : 'Confirmado'} por {item.confirmedByName} às {formatNotifTime(item.confirmedAt)}
+                          </span>
+                        )
                       ) : canConfirm ? (
-                        <button
-                          type="button"
-                          disabled={isConfirming}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            confirmNotification(item.id);
-                          }}
-                          className="w-full h-9 rounded-xl bg-success hover:brightness-110 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
-                        >
-                          {isConfirming ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                          Confirmar Comprovante
-                        </button>
+                        isApproval ? (
+                          <div className="w-full grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={isDeciding}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearDecideError();
+                                decideApproval(item.id, 'REJECTED');
+                              }}
+                              className="h-9 rounded-xl bg-danger-soft hover:bg-danger text-danger hover:text-white border border-danger/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              {isDeciding ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
+                              Recusar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isDeciding}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                clearDecideError();
+                                decideApproval(item.id, 'APPROVED');
+                              }}
+                              className="h-9 rounded-xl bg-success hover:brightness-110 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              {isDeciding ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                              Aprovar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isConfirming}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              confirmNotification(item.id);
+                            }}
+                            className="w-full h-9 rounded-xl bg-success hover:brightness-110 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            {isConfirming ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                            Confirmar Comprovante
+                          </button>
+                        )
                       ) : (
                         <span className="text-[11px] font-semibold text-warning">
-                          Aguardando confirmação da supervisão
+                          {isApproval ? 'Aguardando aprovação da supervisão' : 'Aguardando confirmação da supervisão'}
                         </span>
                       )}
                     </div>

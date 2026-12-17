@@ -13,7 +13,11 @@ import {
   X,
   ChevronDown,
   ArrowLeft,
-  Loader2
+  Loader2,
+  Clock,
+  XCircle,
+  CheckCircle2,
+  Send
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
@@ -132,6 +136,32 @@ export function CloseCanvas({ closeLogic, initialTab }) {
     setIsDropdownOpen(false);
   };
 
+  const renderStatusBanners = () => (
+    <>
+      {state.approvalFeedback && (
+        <div className="mb-4 px-4 py-3 rounded-2xl bg-success-soft border border-success/35 text-success text-xs font-bold flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 size={15} className="shrink-0" />
+            <span>{state.approvalFeedback}</span>
+          </div>
+          <button
+            type="button"
+            onClick={actions.clearApprovalFeedback}
+            className="opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+      {state.apiError && (
+        <div className="mb-4 px-4 py-3 rounded-2xl bg-danger-soft border border-danger/35 text-danger text-xs font-bold flex items-center gap-2">
+          <XCircle size={15} className="shrink-0" />
+          <span>{state.apiError}</span>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div {...drags.canvasScrollDrag.scrollProps} className="flex flex-col min-h-0 shrink-0 lg:shrink lg:overflow-y-auto overflow-x-hidden no-scrollbar lg:pr-2 select-none cursor-grab active:cursor-grabbing relative">
 
@@ -182,14 +212,26 @@ export function CloseCanvas({ closeLogic, initialTab }) {
               onClick={() => setActiveTab('sangria')}
               className="flex-1 h-14 px-4 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
             >
-              <Banknote size={18} strokeWidth={2.5} /> Sangrias do Turno ({state.sangrias.length})
+              <Banknote size={18} strokeWidth={2.5} />
+              <span>Sangrias do Turno ({state.sangrias.length})</span>
+              {state.pendingSangriasCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-black/25 text-[11px] font-black tabular-nums">
+                  +{state.pendingSangriasCount} pend.
+                </span>
+              )}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('nf')}
               className="flex-1 h-14 px-4 rounded-2xl bg-warning text-white hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
             >
-              <FileText size={18} strokeWidth={2.5} /> NFs Avulsas ({state.nfs.length})
+              <FileText size={18} strokeWidth={2.5} />
+              <span>NFs Avulsas ({state.nfs.length})</span>
+              {state.pendingNfsCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-black/25 text-[11px] font-black tabular-nums">
+                  +{state.pendingNfsCount} pend.
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -206,23 +248,65 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             </button>
             <div>
               <h3 className="text-lg md:text-xl font-bold flex items-center gap-2"><Banknote size={20} className="text-warning" /> Sangrias do Turno</h3>
-              <p className="text-xs opacity-60 mt-1">Registre retiradas de dinheiro em espécie para o cofre geral.</p>
+              <p className="text-xs opacity-60 mt-1">
+                {state.isManager
+                  ? 'Registre retiradas de dinheiro em espécie para o cofre geral.'
+                  : 'Solicite a retirada em espécie. A sangria só entra no caixa após aprovação de um Supervisor ou Gerente online.'}
+              </p>
             </div>
           </div>
+
+          {renderStatusBanners()}
 
           <div className="flex flex-col sm:flex-row gap-3 mb-6">
             <input type="text" inputMode="decimal" placeholder="Valor (R$)" value={tempSangria} onChange={(e) => setTempSangria(sanitizeNonNegativeDecimal(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && handleAddSangria()} className="pos-input flex-1 h-14! rounded-2xl! text-base! font-bold tabular-nums" />
             <button type="button" onClick={handleAddSangria} disabled={!tempSangria || mutations.addMovementMutation.isPending} className="h-14 px-8 rounded-2xl bg-warning text-white font-bold text-sm hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 shrink-0">
-              {mutations.addMovementMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />} Lançar Sangria
+              {mutations.addMovementMutation.isPending ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : state.isManager ? (
+                <Plus size={18} />
+              ) : (
+                <Send size={16} />
+              )}
+              <span>{state.isManager ? 'Lançar Sangria' : 'Solicitar Sangria'}</span>
             </button>
           </div>
 
           {state.isLoading ? (
             <div className="py-10 flex justify-center"><Loader2 size={24} className="animate-spin text-warning" /></div>
-          ) : state.sangrias.length === 0 ? (
+          ) : state.sangrias.length === 0 && state.pendingSangrias.length === 0 ? (
             <div className="py-10 text-center opacity-50 text-sm font-medium border border-dashed border-current/20 rounded-2xl">Nenhuma sangria registrada neste turno.</div>
           ) : (
             <div className="flex flex-col gap-3">
+              {state.pendingSangrias.map((req) => {
+                const isRejected = req.status === 'REJECTED';
+                return (
+                  <div
+                    key={req.id}
+                    className={`flex flex-wrap justify-between items-center p-4 rounded-2xl gap-3 border ${
+                      isRejected
+                        ? 'bg-danger-soft/60 border-danger/35'
+                        : 'bg-warning-soft/50 border-warning/40'
+                    }`}
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <span className={`text-xs font-bold flex items-center gap-1.5 ${isRejected ? 'text-danger' : 'text-warning'}`}>
+                        {isRejected ? <XCircle size={14} /> : <Clock size={14} className="animate-pulse" />}
+                        {isRejected
+                          ? `Sangria recusada por ${req.decidedByName || 'Gestão'}`
+                          : 'Aguardando aprovação de Supervisor / Gerente online'}
+                      </span>
+                      <span className="text-xs opacity-65 mt-0.5">
+                        Solicitada às {req.time}{req.decisionNote ? ` · ${req.decisionNote}` : ''}
+                      </span>
+                    </div>
+                    <span className={`text-lg font-bold tabular-nums ml-auto ${isRejected ? 'text-danger line-through opacity-75' : 'text-warning'}`}>
+                      {formatCurrency(req.amount)}
+                    </span>
+                  </div>
+                );
+              })}
+
               {state.sangrias.map((s) => (
                 <div key={s.id} className="flex flex-wrap justify-between items-center surface-solid p-4 rounded-2xl gap-3">
                   <span className="text-sm font-semibold opacity-80">Sangria registrada às {s.time}</span>
@@ -237,15 +321,17 @@ export function CloseCanvas({ closeLogic, initialTab }) {
                       <Printer size={14} />
                       <span className="hidden sm:inline">Reimprimir</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={mutations.removeMovementMutation.isPending}
-                      onClick={() => actions.removeSangria(s.id)}
-                      className="w-8 h-8 rounded-full flex items-center justify-center bg-current/5 opacity-50 hover:bg-danger-soft hover:text-danger hover:opacity-100 transition-colors cursor-pointer disabled:opacity-30"
-                      title="Remover sangria"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {state.isManager && (
+                      <button
+                        type="button"
+                        disabled={mutations.removeMovementMutation.isPending}
+                        onClick={() => actions.removeSangria(s.id)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center bg-current/5 opacity-50 hover:bg-danger-soft hover:text-danger hover:opacity-100 transition-colors cursor-pointer disabled:opacity-30"
+                        title="Remover sangria"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -265,9 +351,15 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             </button>
             <div>
               <h3 className="text-lg md:text-xl font-bold flex items-center gap-2"><FileText size={20} className="text-warning" /> NFs Avulsas</h3>
-              <p className="text-xs opacity-60 mt-1">Registre despesas e retiradas de urgência para compras pontuais.</p>
+              <p className="text-xs opacity-60 mt-1">
+                {state.isManager
+                  ? 'Registre despesas e retiradas de urgência para compras pontuais.'
+                  : 'Solicite a despesa avulsa. A NF só entra no caixa após aprovação de um Supervisor ou Gerente online.'}
+              </p>
             </div>
           </div>
+
+          {renderStatusBanners()}
 
           <div className="flex flex-col md:flex-row gap-3 mb-6">
             <input type="text" inputMode="decimal" placeholder="Valor (R$)" value={tempNfAmount} onChange={(e) => setTempNfAmount(sanitizeNonNegativeDecimal(e.target.value))} className="pos-input w-full md:w-36 h-14! rounded-2xl! text-base! font-bold tabular-nums shrink-0" />
@@ -321,16 +413,56 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             </div>
 
             <button type="button" onClick={handleAddNf} disabled={!tempNfAmount || mutations.addMovementMutation.isPending} className="h-14 px-8 rounded-2xl bg-warning text-white font-bold text-sm hover:brightness-110 shadow-md active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 disabled:opacity-50">
-              {mutations.addMovementMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />} Lançar
+              {mutations.addMovementMutation.isPending ? (
+                <Loader2 size={18} className="animate-spin" />
+              ) : state.isManager ? (
+                <Plus size={18} />
+              ) : (
+                <Send size={16} />
+              )}
+              <span>{state.isManager ? 'Lançar' : 'Solicitar NF'}</span>
             </button>
           </div>
 
           {state.isLoading ? (
             <div className="py-10 flex justify-center"><Loader2 size={24} className="animate-spin text-warning" /></div>
-          ) : state.nfs.length === 0 ? (
+          ) : state.nfs.length === 0 && state.pendingNfs.length === 0 ? (
             <div className="py-10 text-center opacity-50 text-sm font-medium border border-dashed border-current/20 rounded-2xl">Nenhuma NF avulsa registrada neste turno.</div>
           ) : (
             <div className="flex flex-col gap-3">
+              {state.pendingNfs.map((req) => {
+                const isRejected = req.status === 'REJECTED';
+                return (
+                  <div
+                    key={req.id}
+                    className={`flex flex-wrap justify-between items-center p-4 rounded-2xl gap-3 border ${
+                      isRejected
+                        ? 'bg-danger-soft/60 border-danger/35'
+                        : 'bg-warning-soft/50 border-warning/40'
+                    }`}
+                  >
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-base font-bold truncate">{req.reason}</span>
+                      <span className={`text-xs font-bold flex items-center gap-1.5 mt-0.5 ${isRejected ? 'text-danger' : 'text-warning'}`}>
+                        {isRejected ? <XCircle size={14} /> : <Clock size={14} className="animate-pulse" />}
+                        {isRejected
+                          ? `Recusada por ${req.decidedByName || 'Gestão'}`
+                          : 'Aguardando aprovação de Supervisor / Gerente online'}
+                      </span>
+                      <div className="flex items-center gap-3 mt-1">
+                        <span className="text-xs font-semibold opacity-55">Solicitada às {req.time}</span>
+                        {req.fileName && (
+                          <span className="text-[11px] font-bold text-warning bg-warning-soft border border-warning/20 px-2 py-0.5 rounded-md flex items-center gap-1.5"><Paperclip size={11} /> {req.fileName}</span>
+                        )}
+                      </div>
+                    </div>
+                    <span className={`text-lg font-bold tabular-nums ml-auto ${isRejected ? 'text-danger line-through opacity-75' : 'text-warning'}`}>
+                      {formatCurrency(req.amount)}
+                    </span>
+                  </div>
+                );
+              })}
+
               {state.nfs.map((nf) => (
                 <div key={nf.id} className="flex flex-wrap justify-between items-center surface-solid p-4 rounded-2xl gap-3">
                   <div className="flex flex-col min-w-0">
@@ -353,15 +485,17 @@ export function CloseCanvas({ closeLogic, initialTab }) {
                       <Printer size={14} />
                       <span className="hidden sm:inline">Reimprimir</span>
                     </button>
-                    <button
-                      type="button"
-                      disabled={mutations.removeMovementMutation.isPending}
-                      onClick={() => actions.removeNf(nf.id)}
-                      className="w-8 h-8 rounded-full flex items-center justify-center bg-current/5 opacity-50 hover:bg-danger-soft hover:text-danger hover:opacity-100 transition-colors cursor-pointer disabled:opacity-30"
-                      title="Remover NF avulsa"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {state.isManager && (
+                      <button
+                        type="button"
+                        disabled={mutations.removeMovementMutation.isPending}
+                        onClick={() => actions.removeNf(nf.id)}
+                        className="w-8 h-8 rounded-full flex items-center justify-center bg-current/5 opacity-50 hover:bg-danger-soft hover:text-danger hover:opacity-100 transition-colors cursor-pointer disabled:opacity-30"
+                        title="Remover NF avulsa"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

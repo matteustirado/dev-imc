@@ -1,9 +1,22 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
-import { useDragScroll } from '../checkin/useCheckIn';
+import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
+import { useDragScroll, formatCurrency } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
+
+const MANAGER_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
+
+function getVoidTargetKey(item) {
+  if (!item) return '';
+  return item.orderItemId || item.id;
+}
+
+function makeVoidKey(checkInId, targetKey) {
+  return `${checkInId}:${targetKey}`;
+}
 
 function validateCPF(cpfRaw) {
   const cpf = cpfRaw.replace(/[^\d]+/g, '');
@@ -23,8 +36,12 @@ function validateCPF(cpfRaw) {
 }
 
 export function useCheckout(unitId, shiftId) {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const { state: systemState } = useSystem();
+
+  const effectiveRole = resolveEffectiveRole(user);
+  const isManager = MANAGER_ROLES.includes(effectiveRole);
 
   const [linkedWristbands, setLinkedWristbands] = useState([]);
   const [items, setItems] = useState([]);
@@ -36,6 +53,16 @@ export function useCheckout(unitId, shiftId) {
   const [voucherError, setVoucherError] = useState('');
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
 
+  const [manualDiscounts, setManualDiscounts] = useState([]);
+  const [pendingDiscounts, setPendingDiscounts] = useState([]);
+  const [isRequestingDiscount, setIsRequestingDiscount] = useState(false);
+
+  const [approvedVoids, setApprovedVoids] = useState({});
+  const [pendingVoids, setPendingVoids] = useState({});
+  const [voidDraft, setVoidDraft] = useState(null);
+  const [isRequestingVoid, setIsRequestingVoid] = useState(false);
+
+  const [approvalFeedback, setApprovalFeedback] = useState('');
   const [cpf, setCpf] = useState('');
   const [cpfIsValid, setCpfIsValid] = useState(null);
   const [paymentMethods, setPaymentMethods] = useState([]);
@@ -48,6 +75,89 @@ export function useCheckout(unitId, shiftId) {
   const paymentsDrag = useDragScroll('y');
 
   const nfcEnabled = systemState.settings?.nfcEnabled ?? true;
+
+  const hydrateExistingApprovals = useCallback(async (linkedIds) => {
+    if (isManager || !Array.isArray(linkedIds) || linkedIds.length === 0) return;
+    try {
+      const res = await api.get('/notifications/approvals/mine');
+      const approvals = res.data?.approvals || [];
+      const linkedSet = new Set(linkedIds);
+
+      const nextApprovedVoids = {};
+      const nextPendingVoids = {};
+      const restoredDiscounts = [];
+      const restoredPendingDiscounts = [];
+
+      for (const ap of approvals) {
+        if (ap.consumedByCheckoutId) continue;
+
+        if (ap.approvalType === 'CHECKOUT_VOID_ITEM') {
+          const checkInId = ap.payload?.checkInId;
+          const targetKey = ap.payload?.targetKey;
+          if (!checkInId || !targetKey || !linkedSet.has(checkInId)) continue;
+          const vKey = makeVoidKey(checkInId, targetKey);
+          if (ap.approvalStatus === 'APPROVED') {
+            nextApprovedVoids[vKey] = {
+              approvalId: ap.id,
+              approvedByName: ap.decidedByName || 'Gestão'
+            };
+          } else if (ap.approvalStatus === 'PENDING') {
+            nextPendingVoids[vKey] = {
+              approvalId: ap.id,
+              status: 'PENDING',
+              label: ap.payload?.itemLabel || 'Item',
+              amount: Number(ap.payload?.amount || 0)
+            };
+          }
+        }
+
+        if (ap.approvalType === 'CHECKOUT_MIXED_DISCOUNT') {
+          const apIds = Array.isArray(ap.payload?.checkInIds) ? ap.payload.checkInIds : [];
+          if (apIds.length === 0 || !apIds.every((id) => linkedSet.has(id))) continue;
+          if (ap.approvalStatus === 'APPROVED') {
+            restoredDiscounts.push({
+              id: ap.id,
+              amount: Number(ap.payload?.amount || 0),
+              reason: ap.payload?.reason || '',
+              approvalId: ap.id,
+              approvedByName: ap.decidedByName || 'Gestão',
+              checkInIds: apIds
+            });
+          } else if (ap.approvalStatus === 'PENDING') {
+            restoredPendingDiscounts.push({
+              approvalId: ap.id,
+              amount: Number(ap.payload?.amount || 0),
+              reason: ap.payload?.reason || '',
+              checkInIds: apIds
+            });
+          }
+        }
+      }
+
+      if (Object.keys(nextApprovedVoids).length > 0) {
+        setApprovedVoids((prev) => ({ ...prev, ...nextApprovedVoids }));
+      }
+      if (Object.keys(nextPendingVoids).length > 0) {
+        setPendingVoids((prev) => ({ ...prev, ...nextPendingVoids }));
+      }
+      if (restoredDiscounts.length > 0) {
+        setManualDiscounts((prev) => {
+          const existingIds = new Set(prev.map((d) => d.approvalId).filter(Boolean));
+          const additions = restoredDiscounts.filter((d) => !existingIds.has(d.approvalId));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
+      if (restoredPendingDiscounts.length > 0) {
+        setPendingDiscounts((prev) => {
+          const existingIds = new Set(prev.map((d) => d.approvalId));
+          const additions = restoredPendingDiscounts.filter((d) => !existingIds.has(d.approvalId));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
+      }
+    } catch {
+      return;
+    }
+  }, [isManager]);
 
   const lookupAndLinkAccount = useCallback(async (rawIdentifier) => {
     const clean = String(rawIdentifier || '').trim();
@@ -67,6 +177,7 @@ export function useCheckout(unitId, shiftId) {
       }
 
       const hasDepositFee = (account.items || []).some((i) => i.id === 'base-nfc');
+      const nextLinkedIds = [...linkedWristbands.map((w) => w.checkInId), account.checkInId];
 
       setLinkedWristbands((prev) => [
         ...prev,
@@ -94,17 +205,104 @@ export function useCheckout(unitId, shiftId) {
 
       setItems((prev) => [...prev, ...mappedItems]);
       setSearchCode('');
+      hydrateExistingApprovals(nextLinkedIds);
     } catch (err) {
       setLookupError(err.response?.data?.error || 'Comanda ou pulseira não encontrada.');
     } finally {
       setIsLookingUp(false);
     }
-  }, [linkedWristbands]);
+  }, [linkedWristbands, hydrateExistingApprovals]);
 
   const nfcReader = useNfcReader({
     enabled: nfcEnabled && linkedWristbands.length < 4,
     onRead: lookupAndLinkAccount
   });
+
+  useEffect(() => {
+    const handleApprovalResolved = (event) => {
+      const detail = event?.detail;
+      if (!detail) return;
+
+      if (detail.approvalType === 'CHECKOUT_VOID_ITEM') {
+        const checkInId = detail.payload?.checkInId;
+        const targetKey = detail.payload?.targetKey;
+        if (!checkInId || !targetKey) return;
+
+        const vKey = makeVoidKey(checkInId, targetKey);
+        setPendingVoids((prev) => {
+          if (!prev[vKey]) return prev;
+          const next = { ...prev };
+          delete next[vKey];
+          return next;
+        });
+
+        if (detail.decision === 'APPROVED') {
+          setApprovedVoids((prev) => ({
+            ...prev,
+            [vKey]: {
+              approvalId: detail.approvalId,
+              approvedByName: detail.decidedByName || 'Gestão'
+            }
+          }));
+          setItems((prev) =>
+            prev.map((item) =>
+              item.checkInId === checkInId && getVoidTargetKey(item) === targetKey
+                ? { ...item, isCanceled: true }
+                : item
+            )
+          );
+          setApiError('');
+          setApprovalFeedback(
+            `Estorno de "${detail.payload?.itemLabel || 'item'}" aprovado por ${detail.decidedByName || 'Gestão'}.`
+          );
+        } else if (detail.decision === 'REJECTED') {
+          setApprovalFeedback('');
+          setApiError(
+            `Estorno de "${detail.payload?.itemLabel || 'item'}" recusado por ${detail.decidedByName || 'Gestão'}${detail.decisionNote ? `: ${detail.decisionNote}` : '.'}`
+          );
+        }
+        return;
+      }
+
+      if (detail.approvalType === 'CHECKOUT_MIXED_DISCOUNT') {
+        const approvalId = detail.approvalId;
+        const amount = Number(detail.payload?.amount || 0);
+        const reason = detail.payload?.reason || '';
+        const apIds = Array.isArray(detail.payload?.checkInIds) ? detail.payload.checkInIds : [];
+
+        setPendingDiscounts((prev) => prev.filter((d) => d.approvalId !== approvalId));
+
+        if (detail.decision === 'APPROVED') {
+          setManualDiscounts((prev) => {
+            if (prev.some((d) => d.approvalId === approvalId)) return prev;
+            return [
+              ...prev,
+              {
+                id: approvalId,
+                amount,
+                reason,
+                approvalId,
+                approvedByName: detail.decidedByName || 'Gestão',
+                checkInIds: apIds
+              }
+            ];
+          });
+          setApiError('');
+          setApprovalFeedback(
+            `Desconto de ${formatCurrency(amount)} aprovado por ${detail.decidedByName || 'Gestão'}.`
+          );
+        } else if (detail.decision === 'REJECTED') {
+          setApprovalFeedback('');
+          setApiError(
+            `Desconto de ${formatCurrency(amount)} recusado por ${detail.decidedByName || 'Gestão'}${detail.decisionNote ? `: ${detail.decisionNote}` : '.'}`
+          );
+        }
+      }
+    };
+
+    window.addEventListener('vortice:approval-resolved', handleApprovalResolved);
+    return () => window.removeEventListener('vortice:approval-resolved', handleApprovalResolved);
+  }, []);
 
   useEffect(() => {
     if (!confirmationData || isCardHovered) return;
@@ -143,19 +341,131 @@ export function useCheckout(unitId, shiftId) {
   };
 
   const handleRemoveWristband = (checkInId) => {
-    const remainingCount = linkedWristbands.filter((w) => w.checkInId !== checkInId).length;
-    setLinkedWristbands((prev) => prev.filter((w) => w.checkInId !== checkInId));
+    const remainingWristbands = linkedWristbands.filter((w) => w.checkInId !== checkInId);
+    const remainingIds = new Set(remainingWristbands.map((w) => w.checkInId));
+
+    setLinkedWristbands(remainingWristbands);
     setItems((prev) => prev.filter((i) => i.checkInId !== checkInId));
-    if (remainingCount === 0) {
+    setVoidDraft((prev) => (prev?.checkInId === checkInId ? null : prev));
+
+    setManualDiscounts((prev) =>
+      prev.filter((d) => !d.checkInIds?.length || d.checkInIds.every((id) => remainingIds.has(id)))
+    );
+    setPendingDiscounts((prev) =>
+      prev.filter((d) => !d.checkInIds?.length || d.checkInIds.every((id) => remainingIds.has(id)))
+    );
+
+    if (remainingWristbands.length === 0) {
       setPaymentMethods([]);
       setAppliedVoucher(null);
       setVoucherError('');
+      setManualDiscounts([]);
+      setPendingDiscounts([]);
+      setApprovedVoids({});
+      setPendingVoids({});
+      setApprovalFeedback('');
     }
     setLookupError('');
   };
 
   const toggleItemRemoval = (uid) => {
-    setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: !item.isCanceled } : item)));
+    const target = items.find((i) => i.uid === uid);
+    if (!target) return;
+
+    if (target.id === 'base-nfc') {
+      setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: !item.isCanceled } : item)));
+      return;
+    }
+
+    if (target.isCanceled) {
+      setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: false } : item)));
+      return;
+    }
+
+    if (isManager || target.subtotal <= 0) {
+      setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: true } : item)));
+      return;
+    }
+
+    const targetKey = getVoidTargetKey(target);
+    const vKey = makeVoidKey(target.checkInId, targetKey);
+
+    if (approvedVoids[vKey]) {
+      setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: true } : item)));
+      return;
+    }
+
+    if (pendingVoids[vKey]?.status === 'PENDING') {
+      return;
+    }
+
+    setApiError('');
+    setVoidDraft({
+      uid: target.uid,
+      checkInId: target.checkInId,
+      targetKey,
+      label: target.label,
+      amount: target.subtotal
+    });
+  };
+
+  const cancelVoidDraft = () => {
+    setVoidDraft(null);
+  };
+
+  const confirmVoidDraft = async (reason = '') => {
+    if (!voidDraft || isRequestingVoid) return false;
+    setIsRequestingVoid(true);
+    setApiError('');
+    setApprovalFeedback('');
+
+    const { uid, checkInId, targetKey, label, amount } = voidDraft;
+    const vKey = makeVoidKey(checkInId, targetKey);
+
+    try {
+      const res = await api.post('/notifications/approvals/request', {
+        approvalType: 'CHECKOUT_VOID_ITEM',
+        checkInId,
+        targetKey,
+        itemLabel: label,
+        amount,
+        reason: String(reason || '').trim()
+      });
+
+      const approval = res.data?.approval;
+      if (res.data?.alreadyApproved) {
+        setApprovedVoids((prev) => ({
+          ...prev,
+          [vKey]: {
+            approvalId: approval?.id,
+            approvedByName: approval?.decidedByName || 'Gestão'
+          }
+        }));
+        setItems((prev) => prev.map((item) => (item.uid === uid ? { ...item, isCanceled: true } : item)));
+        setApprovalFeedback(`Estorno de "${label}" já aprovado por ${approval?.decidedByName || 'Gestão'}.`);
+      } else {
+        setPendingVoids((prev) => ({
+          ...prev,
+          [vKey]: {
+            approvalId: approval?.id,
+            status: 'PENDING',
+            label,
+            amount
+          }
+        }));
+        setApprovalFeedback(
+          `Solicitação de estorno de "${label}" enviada para Supervisor/Gerente online.`
+        );
+      }
+
+      setVoidDraft(null);
+      return true;
+    } catch (err) {
+      setApiError(err.response?.data?.error || 'Erro ao solicitar aprovação de estorno.');
+      return false;
+    } finally {
+      setIsRequestingVoid(false);
+    }
   };
 
   const toggleWristbandReturned = (checkInId) => {
@@ -174,6 +484,12 @@ export function useCheckout(unitId, shiftId) {
     setItems([]);
     setAppliedVoucher(null);
     setVoucherError('');
+    setManualDiscounts([]);
+    setPendingDiscounts([]);
+    setApprovedVoids({});
+    setPendingVoids({});
+    setVoidDraft(null);
+    setApprovalFeedback('');
     setCpf('');
     setCpfIsValid(null);
     setPaymentMethods([]);
@@ -206,6 +522,10 @@ export function useCheckout(unitId, shiftId) {
     }
   };
 
+  const handleRemoveManualDiscount = (id) => {
+    setManualDiscounts((prev) => prev.filter((d) => d.id !== id));
+  };
+
   const sortedItems = useMemo(() => {
     return [...items].sort((a, b) => {
       if (a.id === 'base-nfc' && b.id !== 'base-nfc') return -1;
@@ -230,6 +550,10 @@ export function useCheckout(unitId, shiftId) {
   }, [items]);
 
   const activeItems = useMemo(() => sortedItems.filter((i) => !i.isCanceled), [sortedItems]);
+
+  const activeSubtotal = useMemo(() => {
+    return Number(activeItems.reduce((acc, item) => acc + item.subtotal, 0).toFixed(2));
+  }, [activeItems]);
 
   const entryItemsTotal = useMemo(() => {
     return activeItems
@@ -278,7 +602,7 @@ export function useCheckout(unitId, shiftId) {
     setVoucherError('');
   };
 
-  const discountAmt = useMemo(() => {
+  const voucherDiscountAmt = useMemo(() => {
     if (!appliedVoucher?.voucher) return 0;
     const v = appliedVoucher.voucher;
     const val = Number(v.value || 0);
@@ -293,12 +617,27 @@ export function useCheckout(unitId, shiftId) {
     return 0;
   }, [appliedVoucher, entryItemsTotal, consumptionItemsTotal]);
 
-  const discountLabel = appliedVoucher ? `Voucher (${appliedVoucher.code})` : 'Desconto';
+  const manualDiscountAmt = useMemo(() => {
+    const raw = manualDiscounts.reduce((sum, d) => sum + Number(d.amount || 0), 0);
+    const cap = Math.max(0, activeSubtotal - voucherDiscountAmt);
+    return Number(Math.min(cap, raw).toFixed(2));
+  }, [manualDiscounts, activeSubtotal, voucherDiscountAmt]);
+
+  const discountAmt = useMemo(() => {
+    return Number(Math.min(activeSubtotal, voucherDiscountAmt + manualDiscountAmt).toFixed(2));
+  }, [activeSubtotal, voucherDiscountAmt, manualDiscountAmt]);
+
+  const discountLabel = useMemo(() => {
+    if (appliedVoucher && manualDiscountAmt > 0) {
+      return `Voucher (${appliedVoucher.code}) + Desconto`;
+    }
+    if (appliedVoucher) return `Voucher (${appliedVoucher.code})`;
+    return 'Desconto';
+  }, [appliedVoucher, manualDiscountAmt]);
 
   const grandTotal = useMemo(() => {
-    const sum = activeItems.reduce((acc, item) => acc + item.subtotal, 0);
-    return Number(Math.max(0, sum - discountAmt).toFixed(2));
-  }, [activeItems, discountAmt]);
+    return Number(Math.max(0, activeSubtotal - discountAmt).toFixed(2));
+  }, [activeSubtotal, discountAmt]);
 
   const totalPaid = useMemo(() => {
     return Number(paymentMethods.reduce((acc, p) => acc + p.amount, 0).toFixed(2));
@@ -307,6 +646,67 @@ export function useCheckout(unitId, shiftId) {
   const remaining = Number(Math.max(0, grandTotal - totalPaid).toFixed(2));
   const change = Number(Math.max(0, totalPaid - grandTotal).toFixed(2));
   const isFullyPaid = linkedWristbands.length > 0 && totalPaid + 0.001 >= grandTotal;
+
+  const requestOrApplyManualDiscount = async (rawAmount, reason = '') => {
+    const amount = Number(parseFloat(rawAmount).toFixed(2));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setApiError('Informe um valor de desconto válido maior que zero.');
+      return { ok: false };
+    }
+    if (amount > remaining + 0.001) {
+      setApiError(`O desconto não pode exceder o saldo restante (${formatCurrency(remaining)}).`);
+      return { ok: false };
+    }
+
+    const cleanReason = String(reason || '').trim().slice(0, 240);
+    const checkInIds = linkedWristbands.map((w) => w.checkInId);
+    setApiError('');
+    setApprovalFeedback('');
+
+    if (isManager) {
+      setManualDiscounts((prev) => [
+        ...prev,
+        {
+          id: `mgr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          amount,
+          reason: cleanReason,
+          approvalId: null,
+          approvedByName: user?.name || 'Gestão',
+          checkInIds
+        }
+      ]);
+      return { ok: true, applied: true };
+    }
+
+    setIsRequestingDiscount(true);
+    try {
+      const res = await api.post('/notifications/approvals/request', {
+        approvalType: 'CHECKOUT_MIXED_DISCOUNT',
+        checkInIds,
+        amount,
+        reason: cleanReason
+      });
+      const approval = res.data?.approval;
+      setPendingDiscounts((prev) => [
+        ...prev,
+        {
+          approvalId: approval?.id || `pending-${Date.now()}`,
+          amount,
+          reason: cleanReason,
+          checkInIds
+        }
+      ]);
+      setApprovalFeedback(
+        `Solicitação de desconto (${formatCurrency(amount)}) enviada para Supervisor/Gerente online.`
+      );
+      return { ok: true, pending: true };
+    } catch (err) {
+      setApiError(err.response?.data?.error || 'Erro ao solicitar aprovação de desconto.');
+      return { ok: false };
+    } finally {
+      setIsRequestingDiscount(false);
+    }
+  };
 
   const guestDisplayTitle = linkedWristbands.length > 1
     ? `${linkedWristbands.length} comandas vinculadas`
@@ -360,6 +760,8 @@ export function useCheckout(unitId, shiftId) {
 
   const checkoutMutation = useMutation({
     mutationFn: async () => {
+      const usedVoidApprovalIds = [];
+
       const accountsPayload = linkedWristbands.map((wb) => {
         const wbItems = sortedItems.filter((i) => i.checkInId === wb.checkInId);
         const nfcItem = wbItems.find((i) => i.id === 'base-nfc');
@@ -368,6 +770,19 @@ export function useCheckout(unitId, shiftId) {
         const voidedOrderItemIds = wbItems
           .filter((i) => i.orderItemId && i.isCanceled)
           .map((i) => i.orderItemId);
+
+        if (entryItem?.isCanceled) {
+          const ap = approvedVoids[makeVoidKey(wb.checkInId, 'base-entry')];
+          if (ap?.approvalId) usedVoidApprovalIds.push(ap.approvalId);
+        }
+        if (extraItem?.isCanceled) {
+          const ap = approvedVoids[makeVoidKey(wb.checkInId, 'base-entry-extra')];
+          if (ap?.approvalId) usedVoidApprovalIds.push(ap.approvalId);
+        }
+        for (const oiId of voidedOrderItemIds) {
+          const ap = approvedVoids[makeVoidKey(wb.checkInId, oiId)];
+          if (ap?.approvalId) usedVoidApprovalIds.push(ap.approvalId);
+        }
 
         return {
           checkInId: wb.checkInId,
@@ -383,7 +798,13 @@ export function useCheckout(unitId, shiftId) {
         accounts: accountsPayload,
         payments: paymentMethods.map((p) => ({ method: p.method, amount: p.amount })),
         invoiceCpf: cpfIsValid ? cpf : null,
-        voucherCode: appliedVoucher?.code || null
+        voucherCode: appliedVoucher?.code || null,
+        voidApprovalIds: [...new Set(usedVoidApprovalIds)],
+        manualDiscounts: manualDiscounts.map((d) => ({
+          amount: d.amount,
+          reason: d.reason || null,
+          approvalId: d.approvalId || null
+        }))
       });
 
       return {
@@ -393,7 +814,7 @@ export function useCheckout(unitId, shiftId) {
         linkedWristbands,
         cpf: cpfIsValid ? cpf : '',
         items: sortedItems,
-        discountAmt,
+        discountAmt: res.data.discount ?? discountAmt,
         grandTotal: res.data.total,
         paymentMethods: displayedPaymentMethods,
         totalPaid: res.data.totalPaid,
@@ -408,6 +829,7 @@ export function useCheckout(unitId, shiftId) {
       queryClient.invalidateQueries({ queryKey: ['lockers'] });
       queryClient.invalidateQueries({ queryKey: ['eligible-returns', unitId] });
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+      queryClient.invalidateQueries({ queryKey: ['my-approvals'] });
 
       resetState();
       setIsCardHovered(false);
@@ -427,6 +849,7 @@ export function useCheckout(unitId, shiftId) {
 
   return {
     state: {
+      isManager,
       linkedWristbands,
       items: sortedItems,
       hasNfcDepositItems,
@@ -439,6 +862,16 @@ export function useCheckout(unitId, shiftId) {
       appliedVoucher,
       voucherError,
       isValidatingVoucher,
+      voucherDiscountAmt,
+      manualDiscounts,
+      manualDiscountAmt,
+      pendingDiscounts,
+      isRequestingDiscount,
+      approvedVoids,
+      pendingVoids,
+      voidDraft,
+      isRequestingVoid,
+      approvalFeedback,
       discountAmt,
       discountLabel,
       cpf,
@@ -462,9 +895,14 @@ export function useCheckout(unitId, shiftId) {
       setSearchCode,
       handleRemoveWristband,
       toggleItemRemoval,
+      cancelVoidDraft,
+      confirmVoidDraft,
       toggleWristbandReturned,
       applyVoucher,
       removeVoucher,
+      requestOrApplyManualDiscount,
+      handleRemoveManualDiscount,
+      clearApprovalFeedback: () => setApprovalFeedback(''),
       handleCpfChange,
       setPaymentMethods,
       handleRemovePayment,

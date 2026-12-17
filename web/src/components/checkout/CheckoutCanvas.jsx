@@ -13,7 +13,10 @@ import {
   X,
   ChevronDown,
   Loader2,
-  Smartphone
+  Smartphone,
+  Percent,
+  Clock,
+  Send
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
@@ -30,8 +33,9 @@ export function CheckoutCanvas({ checkout }) {
   const [showMixed, setShowMixed] = useState(false);
   const [mixedAmount, setMixedAmount] = useState('');
   const [mixedMethod, setMixedMethod] = useState('PIX');
+  const [discountReason, setDiscountReason] = useState('');
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const paymentOptions = ['PIX', 'Crédito', 'Débito', 'Dinheiro'];
+  const paymentOptions = ['PIX', 'Crédito', 'Débito', 'Dinheiro', 'Desconto'];
 
   const dropdownRef = useRef(null);
   const listRef = useRef(null);
@@ -53,12 +57,26 @@ export function CheckoutCanvas({ checkout }) {
     actions.setPaymentMethods((prev) => [...prev, { id: Date.now() + Math.random(), method: methodLabel, amount: amountToAdd }]);
   };
 
-  const handleMixedSubmit = () => {
+  const handleMixedSubmit = async () => {
     const val = parseFloat(sanitizeNonNegativeDecimal(mixedAmount));
-    if (!Number.isNaN(val) && val > 0 && val <= state.remaining) {
+    if (Number.isNaN(val) || val <= 0) return;
+
+    if (mixedMethod === 'Desconto') {
+      const res = await actions.requestOrApplyManualDiscount(val, discountReason);
+      if (res?.ok) {
+        setMixedAmount('');
+        setDiscountReason('');
+        if (res.applied && state.remaining - val <= 0.001) {
+          setShowMixed(false);
+        }
+      }
+      return;
+    }
+
+    if (val <= state.remaining + 0.001) {
       addPaymentMethod(mixedMethod, Number(val.toFixed(2)));
       setMixedAmount('');
-      if (state.remaining - val <= 0) setShowMixed(false);
+      if (state.remaining - val <= 0.001) setShowMixed(false);
     }
   };
 
@@ -102,6 +120,8 @@ export function CheckoutCanvas({ checkout }) {
     setMixedMethod(method);
     setIsDropdownOpen(false);
   };
+
+  const isDiscountMode = mixedMethod === 'Desconto';
 
   return (
     <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar pr-1">
@@ -257,7 +277,7 @@ export function CheckoutCanvas({ checkout }) {
 
             <div className="flex gap-2 relative">
               <div className="relative" ref={dropdownRef}>
-                <button type="button" onClick={() => setIsDropdownOpen(!isDropdownOpen)} className={`w-28 h-12 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors ${isDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}>
+                <button type="button" onClick={() => setIsDropdownOpen(!isDropdownOpen)} className={`w-32 h-12 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors ${isDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}>
                   <span>{mixedMethod}</span>
                   <ChevronDown size={14} className={`transition-transform duration-200 ${isDropdownOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
                 </button>
@@ -291,19 +311,52 @@ export function CheckoutCanvas({ checkout }) {
                 value={mixedAmount}
                 onChange={(e) => setMixedAmount(sanitizeNonNegativeDecimal(e.target.value))}
                 onKeyDown={(e) => e.key === 'Enter' && handleMixedSubmit()}
-                placeholder="Valor (R$)"
+                placeholder={isDiscountMode ? 'Desconto (R$)' : 'Valor (R$)'}
                 className="pos-input flex-1 h-12! rounded-xl! px-4 text-[13px] font-bold tabular-nums"
               />
 
               <button
                 type="button"
                 onClick={handleMixedSubmit}
-                disabled={!mixedAmount}
-                className="w-12 h-12 rounded-xl flex items-center justify-center cursor-pointer transition-all bg-success text-white hover:brightness-110 shadow-md active:scale-95 disabled:opacity-40 disabled:shadow-none disabled:bg-current/10 disabled:text-current/40"
+                disabled={!mixedAmount || (isDiscountMode && state.isRequestingDiscount)}
+                title={isDiscountMode && !state.isManager ? 'Solicitar aprovação de desconto' : 'Adicionar'}
+                className={`h-12 rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-md active:scale-95 disabled:opacity-40 disabled:shadow-none disabled:bg-current/10 disabled:text-current/40 ${
+                  isDiscountMode && !state.isManager
+                    ? 'px-4 bg-warning text-white hover:brightness-110 text-xs font-bold'
+                    : 'w-12 bg-success text-white hover:brightness-110'
+                }`}
               >
-                <Check size={20} strokeWidth={3} />
+                {isDiscountMode && state.isRequestingDiscount ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : isDiscountMode && !state.isManager ? (
+                  <>
+                    <Send size={14} />
+                    <span>Solicitar</span>
+                  </>
+                ) : (
+                  <Check size={20} strokeWidth={3} />
+                )}
               </button>
             </div>
+
+            {isDiscountMode && (
+              <div className="flex flex-col gap-1.5">
+                <input
+                  type="text"
+                  value={discountReason}
+                  onChange={(e) => setDiscountReason(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleMixedSubmit()}
+                  placeholder="Motivo do desconto (ex: insatisfação com item consumido)..."
+                  maxLength={200}
+                  className="pos-input h-10! rounded-xl! px-3.5 text-xs font-semibold"
+                />
+                {!state.isManager && (
+                  <span className="text-[11px] font-semibold text-warning px-1">
+                    Será enviada uma solicitação para Supervisor/Gerente online aprovar ou recusar.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-5 gap-2 mb-4">
@@ -312,6 +365,66 @@ export function CheckoutCanvas({ checkout }) {
             <button type="button" onClick={() => addPaymentMethod('Débito')} disabled={state.remaining <= 0} className="p-2 rounded-xl bg-current/5 border border-current/10 hover:border-current/20 flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-30"><CreditCard size={18} className="text-indigo-500" /><span className="text-[11px] font-bold">Débito</span></button>
             <button type="button" onClick={() => addPaymentMethod('Dinheiro')} disabled={state.remaining <= 0} className="p-2 rounded-xl bg-current/5 border border-current/10 hover:border-current/20 flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-30"><Banknote size={18} className="text-emerald-500" /><span className="text-[11px] font-bold">Dinheiro</span></button>
             <button type="button" onClick={() => setShowMixed(true)} disabled={state.remaining <= 0} className="p-2 rounded-xl bg-current/5 border border-current/20 hover:bg-current/10 flex flex-col items-center gap-1.5 cursor-pointer disabled:opacity-30"><PlusCircle size={18} className="text-accent" /><span className="text-[11px] font-bold">Misto</span></button>
+          </div>
+        )}
+
+        {state.pendingDiscounts.length > 0 && (
+          <div className="flex flex-col gap-2 mb-3">
+            {state.pendingDiscounts.map((pd) => (
+              <div
+                key={pd.approvalId}
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-warning-soft/50 border border-warning/40"
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs font-bold text-warning flex items-center gap-1.5">
+                    <Clock size={13} className="animate-pulse shrink-0" />
+                    Desconto aguardando aprovação
+                  </span>
+                  {pd.reason && (
+                    <span className="text-[11px] opacity-70 truncate mt-0.5">{pd.reason}</span>
+                  )}
+                </div>
+                <span className="text-sm font-black text-warning tabular-nums shrink-0">
+                  - {formatCurrency(pd.amount)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {state.manualDiscounts.length > 0 && (
+          <div className="flex flex-col gap-2 mb-3">
+            {state.manualDiscounts.map((md) => (
+              <div
+                key={md.id}
+                className="flex justify-between items-center bg-success-soft/45 border border-success/35 p-3 rounded-xl gap-2 min-w-0"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Percent size={14} className="text-success shrink-0" />
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-xs font-bold text-success truncate">
+                      Desconto {md.approvalId ? `aprovado (${md.approvedByName})` : 'aplicado'}
+                    </span>
+                    {md.reason && (
+                      <span className="text-[11px] opacity-70 truncate">{md.reason}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className="text-sm font-bold text-success tabular-nums">
+                    - {formatCurrency(md.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => actions.handleRemoveManualDiscount(md.id)}
+                    className="w-7 h-7 rounded-full bg-current/5 hover:bg-danger-soft hover:text-danger flex items-center justify-center cursor-pointer transition-colors"
+                    title="Remover desconto"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

@@ -15,7 +15,8 @@ import {
   Minus,
   Loader2,
   Smartphone,
-  Check
+  Check,
+  Shuffle
 } from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
 
@@ -324,8 +325,10 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
             <Lock size={15} className="text-accent shrink-0" />
             <span className="text-sm font-semibold">Seleção de Armário</span>
             {state.selectedLocker ? (
-              <span className="text-xs font-bold text-accent ml-1.5 truncate">
-                #{state.selectedLocker.number} · {state.selectedTier?.name} (+ {formatCurrency(state.lockerPrice)})
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-accent bg-accent-soft px-2.5 py-0.5 rounded-full ml-1.5 truncate">
+                <span>Armário #{state.selectedLocker.number}</span>
+                <span className="opacity-75">· {state.selectedTier?.name}</span>
+                <span>({state.lockerPrice > 0 ? `+ ${formatCurrency(state.lockerPrice)}` : 'Incluso'})</span>
               </span>
             ) : state.selectedTier ? (
               <span className="text-xs opacity-70 ml-1.5 truncate">
@@ -340,7 +343,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
 
         {state.expandedSection === 'lockers' && (
           <div className="p-4 border-t border-current/10 flex flex-col gap-3.5 w-full">
-            <div className="w-full flex items-center justify-between">
+            <div className="w-full flex items-center justify-between gap-2">
               {state.selectedLocker ? (
                 <button
                   type="button"
@@ -350,7 +353,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                   Limpar seleção (#{state.selectedLocker.number})
                 </button>
               ) : (
-                <span className="text-[11px] opacity-60">Escolha um tamanho (alocação automática) ou selecione no mapa</span>
+                <span className="text-[11px] opacity-60">Escolha um tamanho (sorteio automático com número) ou selecione no mapa</span>
               )}
               <button
                 type="button"
@@ -396,6 +399,36 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                     </button>
                   );
                 })}
+              </div>
+            )}
+
+            {state.selectedLocker && (
+              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-accent/15 border border-accent/40 animate-in fade-in duration-200">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="h-11 min-w-14 px-2.5 rounded-xl bg-accent text-white flex items-center justify-center font-black text-lg tabular-nums shrink-0 shadow-sm">
+                    #{state.selectedLocker.number}
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <strong className="text-sm font-bold text-ink truncate">
+                      {state.isLockerAutoPicked ? 'Armário sorteado automaticamente' : 'Armário selecionado no mapa'}
+                    </strong>
+                    <span className="text-xs opacity-70 truncate">
+                      Tamanho {state.selectedTier?.name} · {state.lockerPrice > 0 ? `+ ${formatCurrency(state.lockerPrice)}` : 'Incluso na entrada'}
+                    </span>
+                  </div>
+                </div>
+
+                {(state.selectedTier?.availableCount || 0) > 1 && (
+                  <button
+                    type="button"
+                    onClick={actions.rerollLocker}
+                    className="h-9 px-3 rounded-xl bg-solid-card border border-solid-border-strong hover:border-accent text-xs font-bold text-ink flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    title="Sortear outro armário livre deste tamanho"
+                  >
+                    <Shuffle size={13} className="text-accent" />
+                    <span>Sortear outro</span>
+                  </button>
+                )}
               </div>
             )}
           </div>

@@ -1,5 +1,8 @@
 import prisma from '../config/db.js';
-import { dispatchNotification } from '../services/notification.service.js';
+import {
+  dispatchNotification,
+  dispatchApprovalRequest
+} from '../services/notification.service.js';
 
 const MANAGER_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
 
@@ -22,6 +25,23 @@ function formatMovement(mov) {
     supplier: mov.supplier || '',
     occurredAt: mov.occurredAt,
     actorName: mov.actor?.name || ''
+  };
+}
+
+function formatPendingApproval(notif) {
+  const meta = notif.metadata && typeof notif.metadata === 'object' ? notif.metadata : {};
+  const payload = meta.payload || {};
+  return {
+    id: notif.id,
+    kind: payload.kind || 'WITHDRAWAL',
+    amount: parseFloat(payload.amount || 0),
+    reason: payload.reason || '',
+    fiscalNumber: payload.fiscalNumber || '',
+    status: meta.approvalStatus || 'PENDING',
+    createdAt: notif.createdAt.toISOString(),
+    decidedAt: notif.confirmedAt ? notif.confirmedAt.toISOString() : null,
+    decidedByName: notif.confirmedBy?.name || meta.decidedByName || null,
+    decisionNote: meta.decisionNote || null
   };
 }
 
@@ -72,7 +92,7 @@ export const getCurrentCloseData = async (req, res) => {
       return res.status(404).json({ error: 'Você não possui um caixa aberto nesta unidade.' });
     }
 
-    const [openCheckInsCount, otherOpenShiftsCount] = await Promise.all([
+    const [openCheckInsCount, otherOpenShiftsCount, recentApprovalRows] = await Promise.all([
       prisma.checkIn.count({
         where: {
           status: 'OPEN',
@@ -85,8 +105,34 @@ export const getCurrentCloseData = async (req, res) => {
           status: 'OPEN',
           id: { not: activeShift.id }
         }
+      }),
+      prisma.notification.findMany({
+        where: {
+          unitId,
+          createdById: actorId,
+          category: 'CASH_MOVEMENT',
+          requiresConfirmation: true,
+          createdAt: { gte: activeShift.openedAt }
+        },
+        include: {
+          confirmedBy: { select: { name: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 40
       })
     ]);
+
+    const pendingApprovals = recentApprovalRows
+      .filter((n) => {
+        const meta = n.metadata || {};
+        return (
+          meta.isApprovalRequest &&
+          meta.approvalType === 'CASH_MOVEMENT_APPROVAL' &&
+          meta.payload?.shiftId === activeShift.id &&
+          meta.approvalStatus !== 'APPROVED'
+        );
+      })
+      .map(formatPendingApproval);
 
     return res.json({
       shift: {
@@ -97,6 +143,7 @@ export const getCurrentCloseData = async (req, res) => {
         openedByName: activeShift.openedBy?.name || ''
       },
       movements: activeShift.cashMovementRecords.map(formatMovement),
+      pendingApprovals,
       openCheckInsCount,
       otherOpenShiftsCount,
       company: formatCompanyInfo(settings, unit?.name)
@@ -111,7 +158,8 @@ export const createCashMovement = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const actor = req.user;
-    const isManager = MANAGER_ROLES.includes(actor.role);
+    const effectiveRole = actor.effectiveRole || actor.role;
+    const isManager = MANAGER_ROLES.includes(effectiveRole);
     const { kind, amount, reason, fiscalNumber, supplier } = req.body || {};
 
     const allowedKinds = ['WITHDRAWAL', 'FISCAL_EXPENSE', 'FLOAT', 'ADJUSTMENT'];
@@ -135,6 +183,55 @@ export const createCashMovement = async (req, res) => {
 
     const roundedAmount = Number(parsedAmount.toFixed(2));
     const cleanReason = cleanReasonText || (kind === 'WITHDRAWAL' ? 'Sangria de caixa' : null);
+    const cleanFiscalNumber = fiscalNumber ? String(fiscalNumber).trim().slice(0, 120) : null;
+    const cleanSupplier = supplier ? String(supplier).trim().slice(0, 120) : null;
+    const io = req.app.get('io');
+
+    if (!isManager && (kind === 'WITHDRAWAL' || kind === 'FISCAL_EXPENSE')) {
+      const openShift = await prisma.shift.findFirst({
+        where: {
+          unitId,
+          openedById: actor.id,
+          status: 'OPEN'
+        },
+        orderBy: { openedAt: 'desc' },
+        select: { id: true }
+      });
+
+      if (!openShift) {
+        return res.status(404).json({ error: 'Você precisa ter um caixa aberto para solicitar movimentações.' });
+      }
+
+      const approval = await dispatchApprovalRequest({
+        io,
+        unitId,
+        category: 'CASH_MOVEMENT',
+        approvalType: 'CASH_MOVEMENT_APPROVAL',
+        title:
+          kind === 'WITHDRAWAL'
+            ? `Aprovar Sangria · ${formatCurrencyBrl(roundedAmount)}`
+            : `Aprovar NF Avulsa · ${formatCurrencyBrl(roundedAmount)}`,
+        body:
+          kind === 'WITHDRAWAL'
+            ? `${actor.name} solicitou uma sangria de caixa no valor de ${formatCurrencyBrl(roundedAmount)}. Deseja aprovar ou recusar?`
+            : `${actor.name} solicitou lançamento de NF Avulsa no valor de ${formatCurrencyBrl(roundedAmount)} (${cleanReason}). Deseja aprovar ou recusar?`,
+        payload: {
+          shiftId: openShift.id,
+          kind,
+          amount: roundedAmount,
+          reason: cleanReason,
+          fiscalNumber: cleanFiscalNumber,
+          supplier: cleanSupplier
+        },
+        actor
+      });
+
+      return res.status(202).json({
+        success: true,
+        pendingApproval: true,
+        approval
+      });
+    }
 
     const outcome = await prisma.$transaction(async (tx) => {
       const lockedShifts = await tx.$queryRaw`
@@ -158,13 +255,6 @@ export const createCashMovement = async (req, res) => {
         tx.unit.findUnique({ where: { id: unitId }, select: { name: true } })
       ]);
 
-      if (kind === 'WITHDRAWAL' && settings?.managerPinForBleed && !isManager) {
-        throw {
-          status: 403,
-          message: 'A trava de sangria está ativada. Solicite a um Supervisor ou Gerente para registrar a retirada.'
-        };
-      }
-
       const created = await tx.cashMovement.create({
         data: {
           shiftId: lockedShift.id,
@@ -172,8 +262,8 @@ export const createCashMovement = async (req, res) => {
           kind,
           amount: roundedAmount,
           reason: cleanReason,
-          fiscalNumber: fiscalNumber ? String(fiscalNumber).trim().slice(0, 120) : null,
-          supplier: supplier ? String(supplier).trim().slice(0, 120) : null
+          fiscalNumber: cleanFiscalNumber,
+          supplier: cleanSupplier
         },
         include: {
           actor: { select: { id: true, name: true } }
@@ -203,37 +293,23 @@ export const createCashMovement = async (req, res) => {
       };
     });
 
-    const io = req.app.get('io');
     if (io) io.emit('cash_movements_updated', { unitId, shiftId: outcome.shiftId });
 
     const shortCode = outcome.movement.id.slice(0, 6).toUpperCase();
-    if (kind === 'WITHDRAWAL') {
+    if (kind === 'WITHDRAWAL' || kind === 'FISCAL_EXPENSE') {
       await dispatchNotification({
         io,
         unitId,
         category: 'CASH_MOVEMENT',
-        severity: 'ACTION_REQUIRED',
-        title: `Sangria #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`,
-        body: `Sangria #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} retirada do caixa por ${actor.name}. Confirma o comprovante?`,
-        metadata: {
-          movementId: outcome.movement.id,
-          shiftId: outcome.shiftId,
-          kind,
-          amount: roundedAmount
-        },
-        requiresConfirmation: true,
-        createdById: actor.id,
-        matchShiftSupervisor: true,
-        excludeUserId: actor.id
-      });
-    } else if (kind === 'FISCAL_EXPENSE') {
-      await dispatchNotification({
-        io,
-        unitId,
-        category: 'CASH_MOVEMENT',
-        severity: 'ACTION_REQUIRED',
-        title: `NF Avulsa #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`,
-        body: `NF Avulsa #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} (${cleanReason}) lançada por ${actor.name}. Confirma o comprovante?`,
+        severity: 'INFO',
+        title:
+          kind === 'WITHDRAWAL'
+            ? `Sangria #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`
+            : `NF Avulsa #${shortCode} · ${formatCurrencyBrl(roundedAmount)}`,
+        body:
+          kind === 'WITHDRAWAL'
+            ? `Sangria #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} registrada por ${actor.name}.`
+            : `NF Avulsa #${shortCode} no valor de ${formatCurrencyBrl(roundedAmount)} (${cleanReason}) registrada por ${actor.name}.`,
         metadata: {
           movementId: outcome.movement.id,
           shiftId: outcome.shiftId,
@@ -241,9 +317,9 @@ export const createCashMovement = async (req, res) => {
           amount: roundedAmount,
           reason: cleanReason
         },
-        requiresConfirmation: true,
+        requiresConfirmation: false,
         createdById: actor.id,
-        matchShiftSupervisor: true,
+        targetRoles: ['SUPERVISOR', 'ADMIN'],
         excludeUserId: actor.id
       });
     }
@@ -267,22 +343,20 @@ export const deleteCashMovement = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const actor = req.user;
-    const isManager = MANAGER_ROLES.includes(actor.role);
+    const effectiveRole = actor.effectiveRole || actor.role;
+    const isManager = MANAGER_ROLES.includes(effectiveRole);
     const { id } = req.params;
 
     const deletedShiftId = await prisma.$transaction(async (tx) => {
-      const [movement, settings] = await Promise.all([
-        tx.cashMovement.findFirst({
-          where: {
-            id,
-            shift: { unitId }
-          },
-          include: {
-            shift: { select: { id: true, openedById: true, status: true } }
-          }
-        }),
-        tx.unitSettings.findUnique({ where: { unitId } })
-      ]);
+      const movement = await tx.cashMovement.findFirst({
+        where: {
+          id,
+          shift: { unitId }
+        },
+        include: {
+          shift: { select: { id: true, openedById: true, status: true } }
+        }
+      });
 
       if (!movement) {
         throw { status: 404, message: 'Movimentação não encontrada ou turno já encerrado.' };
@@ -302,13 +376,10 @@ export const deleteCashMovement = async (req, res) => {
         throw { status: 409, message: 'Não é possível remover movimentações de um turno já encerrado.' };
       }
 
-      const isOwnShiftAndMovement =
-        lockedShift.openedById === actor.id && movement.actorId === actor.id;
-
-      if (!isManager && (settings?.managerPinForBleed || !isOwnShiftAndMovement)) {
+      if (!isManager) {
         throw {
           status: 403,
-          message: 'Apenas Supervisor ou Gerente pode remover esta movimentação de caixa.'
+          message: 'Apenas Supervisor ou Gerente pode remover uma movimentação já aprovada.'
         };
       }
 
