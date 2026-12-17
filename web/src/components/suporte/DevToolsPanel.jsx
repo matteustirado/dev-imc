@@ -16,6 +16,7 @@ import {
   FileCode
 } from 'lucide-react';
 import { useDevConsole } from './useSupport';
+import { DevCleanupSection } from './DevCleanupSection';
 
 function formatUptime(seconds) {
   if (!seconds && seconds !== 0) return '-';
@@ -166,7 +167,6 @@ export function DevToolsPanel({ active = true }) {
       {...mainScroll.dragProps}
       className="flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar pb-10 pr-1 cursor-grab active:cursor-grabbing select-none"
     >
-
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 shrink-0">
         <div className="surface-solid rounded-2xl p-4 border border-solid-border-strong flex flex-col gap-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted flex items-center gap-1.5">
@@ -251,6 +251,8 @@ export function DevToolsPanel({ active = true }) {
           })}
         </div>
       </div>
+
+      <DevCleanupSection openShiftCode={counters?.openShiftCode || ''} />
 
       {testLogs.length > 0 && (
         <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-3 shrink-0">
@@ -342,7 +344,6 @@ export function DevToolsPanel({ active = true }) {
           </div>
         </div>
       </div>
-
     </div>
   );
 }

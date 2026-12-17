@@ -164,3 +164,63 @@ export function useDevConsole(enabled = true) {
     runningAction: runTestMutation.variables
   };
 }
+
+export function useDevCleanup() {
+  const queryClient = useQueryClient();
+
+  const invalidateAfterCleanup = () => {
+    queryClient.invalidateQueries({ queryKey: ['dev-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['operational'] });
+    queryClient.invalidateQueries({ queryKey: ['lockers'] });
+    queryClient.invalidateQueries({ queryKey: ['shift'] });
+    queryClient.invalidateQueries({ queryKey: ['active-shift'] });
+    queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+    queryClient.invalidateQueries({ queryKey: ['stock'] });
+    queryClient.invalidateQueries({ queryKey: ['vouchers'] });
+  };
+
+  const previewCheckInMutation = useMutation({
+    mutationFn: async (identifier) => {
+      const response = await api.get(
+        `/support/dev/cleanup/checkin/${encodeURIComponent(String(identifier || '').trim())}`
+      );
+      return response.data;
+    }
+  });
+
+  const deleteCheckInMutation = useMutation({
+    mutationFn: async ({ id, confirmCode, reason }) => {
+      const response = await api.delete(`/support/dev/cleanup/checkin/${encodeURIComponent(id)}`, {
+        data: { confirmCode, reason }
+      });
+      return response.data;
+    },
+    onSuccess: invalidateAfterCleanup
+  });
+
+  const previewShiftMutation = useMutation({
+    mutationFn: async (identifier) => {
+      const response = await api.get(
+        `/support/dev/cleanup/shift/${encodeURIComponent(String(identifier || '').trim())}`
+      );
+      return response.data;
+    }
+  });
+
+  const deleteShiftMutation = useMutation({
+    mutationFn: async ({ id, confirmCode, reason }) => {
+      const response = await api.delete(`/support/dev/cleanup/shift/${encodeURIComponent(id)}`, {
+        data: { confirmCode, reason }
+      });
+      return response.data;
+    },
+    onSuccess: invalidateAfterCleanup
+  });
+
+  return {
+    previewCheckInMutation,
+    deleteCheckInMutation,
+    previewShiftMutation,
+    deleteShiftMutation
+  };
+}
