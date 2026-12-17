@@ -25,7 +25,7 @@ export const SECTOR_POSITIONS = {
   'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
-  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador'],
+  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador', 'DJ'],
   'Gerência': [],
   'DEV': ['Desenvolvedor', 'Sistema']
 };
@@ -45,7 +45,7 @@ export const SHIFT_OPTIONS = [
 export function canManageRole(actorRoleOrUser, targetRole, targetPosition = null) {
   const actorEffective = resolveEffectiveRole(actorRoleOrUser);
   if (actorEffective === 'DEVELOPER') return true;
-  if (actorEffective === 'MARKETING' || actorEffective === 'SYSTEM') return false;
+  if (actorEffective === 'MARKETING' || actorEffective === 'DJ' || actorEffective === 'SYSTEM') return false;
 
   const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
   if (targetRole === 'DEVELOPER' || targetEffective === 'DEVELOPER' || targetEffective === 'SYSTEM') {

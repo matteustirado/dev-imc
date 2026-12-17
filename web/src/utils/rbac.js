@@ -7,6 +7,7 @@ export const ROLE_LEVELS = {
   RECEPTION: 3,
   SUPERVISOR: 4,
   MARKETING: 5,
+  DJ: 5,
   ADMIN: 6,
   DEVELOPER: 7,
   SYSTEM: 7
@@ -21,6 +22,7 @@ export const ROLE_LABELS = {
   RECEPTION: 'Recepção',
   SUPERVISOR: 'Supervisão',
   MARKETING: 'Marketing',
+  DJ: 'DJ',
   ADMIN: 'Gerência',
   DEVELOPER: 'DEV',
   SYSTEM: 'Sistema'
@@ -43,6 +45,20 @@ export const SYSTEM_TERMINAL_RELEASES = [
     label: 'Modo de Autoatendimento',
     shortLabel: 'Autoatendimento',
     view: 'autoatendimento'
+  },
+  {
+    key: 'JUKEBOX',
+    value: 'Totem Jukebox',
+    label: 'Totem Jukebox',
+    shortLabel: 'Jukebox',
+    view: 'jukebox'
+  },
+  {
+    key: 'CLIP_SCREEN',
+    value: 'Telão de Clipes',
+    label: 'Telão de Clipes',
+    shortLabel: 'Telão de Clipes',
+    view: 'telao_clipes'
   }
 ];
 
@@ -58,6 +74,10 @@ function normalizeText(value) {
 
 export function isSystemTerminalPosition(role, position) {
   return role === 'DEVELOPER' && normalizeText(position) === 'sistema';
+}
+
+export function isDjPosition(role, position) {
+  return role === 'MARKETING' && normalizeText(position) === 'dj';
 }
 
 export function resolveSystemTerminalProfile(role, position, schedule) {
@@ -107,6 +127,9 @@ export function resolveEffectiveRole(userOrRole, position = null) {
   if (isSystemTerminalPosition(userOrRole, position)) {
     return 'SYSTEM';
   }
+  if (isDjPosition(userOrRole, position)) {
+    return 'DJ';
+  }
   if (userOrRole === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(userOrRole, position);
     return profile.isBarChief ? 'SUPERVISOR' : 'CONSUMPTION';
@@ -133,6 +156,7 @@ export function getDefaultViewForUser(user) {
   }
   if (effectiveRole === 'RECEPTION') return 'operacional';
   if (effectiveRole === 'MARKETING') return 'marketing';
+  if (effectiveRole === 'DJ') return 'dj';
   if (effectiveRole === 'DEVELOPER') return 'dev';
   return 'admin';
 }
@@ -152,11 +176,28 @@ export function getAllowedViewsForUser(user) {
   }
   if (effectiveRole === 'RECEPTION') return ['operacional', 'pdv'];
   if (effectiveRole === 'MARKETING') return ['marketing'];
-  if (effectiveRole === 'SUPERVISOR' || effectiveRole === 'ADMIN') {
+  if (effectiveRole === 'DJ') return ['dj'];
+  if (effectiveRole === 'SUPERVISOR') {
     return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
   }
+  if (effectiveRole === 'ADMIN') {
+    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin', 'dj'];
+  }
   if (effectiveRole === 'DEVELOPER') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin', 'marketing', 'dev'];
+    return [
+      'autoatendimento',
+      'jukebox',
+      'telao_clipes',
+      'bar_soft',
+      'bar_prep',
+      'pdv',
+      'consumo',
+      'operacional',
+      'admin',
+      'marketing',
+      'dj',
+      'dev'
+    ];
   }
   return [];
 }
@@ -169,7 +210,8 @@ export function isLockedDirectTerminal(user) {
     user.role === 'ATTENDANT' ||
     user.role === 'BARMAN' ||
     effectiveRole === 'CONSUMPTION' ||
-    effectiveRole === 'MARKETING'
+    effectiveRole === 'MARKETING' ||
+    effectiveRole === 'DJ'
   );
 }
 
@@ -177,6 +219,9 @@ export function getRoleShortBadge(role, position = null, schedule = null) {
   if (isSystemTerminalPosition(role, position)) {
     const terminal = resolveSystemTerminalProfile(role, position, schedule);
     return `Sistema · ${terminal?.shortLabel || 'Terminal'}`;
+  }
+  if (isDjPosition(role, position)) {
+    return 'Nível 5 · DJ';
   }
   if (role === 'CONSUMPTION' || role === 'ATTENDANT' || role === 'BARMAN') {
     const profile = resolveConsumptionProfile(role, position);

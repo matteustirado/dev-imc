@@ -15,7 +15,7 @@ export function UserShiftMenu() {
   const [elapsedTime, setElapsedTime] = useState('--:--:--');
 
   const effectiveRole = resolveEffectiveRole(user);
-  const isMarketingOnly = effectiveRole === 'MARKETING';
+  const isNonShiftRole = effectiveRole === 'MARKETING' || effectiveRole === 'DJ';
   const avatarSrc = profileData?.profile?.avatarBase64 ?? user?.avatarBase64 ?? null;
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function UserShiftMenu() {
       const response = await api.get('/shifts/current');
       return response.data.shift;
     },
-    enabled: Boolean(user) && !isMarketingOnly,
+    enabled: Boolean(user) && !isNonShiftRole,
     refetchInterval: 30000
   });
 
@@ -82,9 +82,11 @@ export function UserShiftMenu() {
   };
 
   const roleLabel =
-    user?.role === 'CONSUMPTION' && user?.position
-      ? `${ROLE_LABELS.CONSUMPTION} · ${user.position}`
-      : ROLE_LABELS[user?.role] || user?.role;
+    effectiveRole === 'DJ'
+      ? 'Marketing · DJ'
+      : user?.role === 'CONSUMPTION' && user?.position
+        ? `${ROLE_LABELS.CONSUMPTION} · ${user.position}`
+        : ROLE_LABELS[user?.role] || user?.role;
 
   const showAvatar = Boolean(avatarSrc) && !avatarFailed;
 
@@ -111,7 +113,7 @@ export function UserShiftMenu() {
           {user.name.split(' ')[0]}
         </span>
 
-        {!isMarketingOnly && (
+        {!isNonShiftRole && (
           <>
             <div className="w-px h-4 bg-white/20 hidden md:block"></div>
 
@@ -140,7 +142,6 @@ export function UserShiftMenu() {
 
       {isOpen && (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 w-115 surface-glass rounded-3xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 shadow-2xl origin-top z-50 border border-white/10">
-
           <div className="p-5 border-b border-white/10 bg-white/5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-full bg-accent/20 border border-accent/30 flex items-center justify-center text-accent shrink-0 overflow-hidden shadow-[0_0_15px_rgba(var(--color-accent),0.3)]">
@@ -158,7 +159,7 @@ export function UserShiftMenu() {
               <div>
                 <h3 className="font-bold text-[15px] leading-tight tracking-tight text-white">{user.name}</h3>
                 <p className="text-[12px] font-semibold opacity-60 mt-0.5">{roleLabel}</p>
-                {!isMarketingOnly && (
+                {!isNonShiftRole && (
                   <div className="flex items-center gap-1.5 mt-1.5">
                     <div className={`w-2 h-2 rounded-full ${shift ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]' : 'bg-red-500'}`}></div>
                     <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
@@ -179,7 +180,7 @@ export function UserShiftMenu() {
             </button>
           </div>
 
-          {!isMarketingOnly && (
+          {!isNonShiftRole && (
             <div className="grid grid-cols-3 divide-x divide-white/10 bg-black/20">
               <div className="p-4 flex flex-col items-center justify-center text-center gap-1.5">
                 <div className="flex items-center gap-1.5 text-white/60 mb-0.5">

@@ -29,7 +29,7 @@ const SECTOR_POSITIONS = {
   'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
-  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador'],
+  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador', 'DJ'],
   'Gerência': [],
   'DEV': ['Desenvolvedor', 'Sistema']
 };
@@ -78,7 +78,7 @@ function normalizeIncomingRole(rawRole) {
 function canActorManageRole(actor, targetRole, targetPosition = null) {
   const actorEffective = actor?.effectiveRole || resolveEffectiveRole(actor?.role, actor?.position);
   if (actorEffective === 'DEVELOPER') return true;
-  if (actorEffective === 'MARKETING' || actorEffective === 'SYSTEM') return false;
+  if (actorEffective === 'MARKETING' || actorEffective === 'DJ' || actorEffective === 'SYSTEM') return false;
 
   const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
   if (targetRole === 'DEVELOPER' || targetEffective === 'DEVELOPER' || targetEffective === 'SYSTEM') {
@@ -249,6 +249,9 @@ export const saveFixedMember = async (req, res) => {
     } else if (requestedRole === 'CONSUMPTION' && sector !== 'Bar') {
       sector = 'Bar';
       position = normalizePosition('Bar', data.position);
+    } else if (requestedRole === 'MARKETING' && sector !== 'Marketing') {
+      sector = 'Marketing';
+      position = normalizePosition('Marketing', data.position);
     }
 
     const schedule = normalizeShift(data.shift, sector, position);
@@ -396,6 +399,7 @@ export const saveFixedMember = async (req, res) => {
           (existing.role !== requestedRole ||
             Boolean(hashedPassword) ||
             (requestedRole === 'CONSUMPTION' && positionChanged) ||
+            (requestedRole === 'MARKETING' && positionChanged) ||
             (sector === 'DEV' && (positionChanged || (position === 'Sistema' && scheduleChanged))))
         ) {
           io.disconnectUser(existing.id, 'CREDENTIALS_OR_ROLE_CHANGED');

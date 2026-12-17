@@ -41,6 +41,13 @@ model Unit {
   siteContactMessages       SiteContactMessage[]
   careerApplications        CareerApplication[]
   clientVoucherClaims       ClientVoucherClaim[]
+  djSettings                DjSettings?
+  djTracks                  DjTrack[]
+  djPlaylists               DjPlaylist[]
+  djScheduleRules           DjScheduleRule[]
+  djQueueItems              DjQueueItem[]
+  djPlaybackState           DjPlaybackState?
+  djSuggestions             DjSuggestion[]
 }
 
 model User {
@@ -82,6 +89,9 @@ model User {
   authoredSitePosts      SitePost[]              @relation("SitePostAuthor")
   handledContactMessages SiteContactMessage[]    @relation("ContactHandler")
   reviewedCareers        CareerApplication[]     @relation("CareerReviewer")
+  createdDjTracks        DjTrack[]               @relation("DjTrackCreator")
+  djQueueRequests        DjQueueItem[]           @relation("DjQueueActor")
+  updatedDjSettings      DjSettings[]            @relation("DjSettingsUpdater")
 }
 
 model UserPreference {
@@ -221,6 +231,7 @@ model CheckIn {
   checkInEventRecords     CheckInEvent[]
   checkoutAccountRecords  CheckoutAccount[]
   couponRedemptionRecords CouponRedemption[]
+  djQueueItems            DjQueueItem[]
 
   @@index([comandaCode])
   @@index([clientAccountId])
@@ -291,25 +302,27 @@ model Product {
   orderItems                   OrderItem[]
   couponBenefitItemRecords     CouponBenefitItem[]
   productStockComponentRecords ProductStockComponent[]
+  jukeboxDjSettings            DjSettings[]            @relation("JukeboxProduct")
 
   @@index([unitId])
 }
 
 model Order {
-  id            String       @id @default(uuid())
+  id            String        @id @default(uuid())
   checkInId     String
   shiftId       String
   userId        String?
-  totalAmount   Decimal      @db.Decimal(10, 2)
+  totalAmount   Decimal       @db.Decimal(10, 2)
   paymentMethod PaymentType?
-  status        OrderStatus  @default(UNPAID)
+  status        OrderStatus   @default(UNPAID)
   cancelReason  String?
-  createdAt     DateTime     @default(now())
+  createdAt     DateTime      @default(now())
 
-  checkIn       CheckIn      @relation(fields: [checkInId], references: [id], onDelete: Restrict)
-  shift         Shift        @relation(fields: [shiftId], references: [id], onDelete: Restrict)
-  user          User?        @relation(fields: [userId], references: [id])
+  checkIn       CheckIn       @relation(fields: [checkInId], references: [id], onDelete: Restrict)
+  shift         Shift         @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  user          User?         @relation(fields: [userId], references: [id])
   items         OrderItem[]
+  djQueueItems  DjQueueItem[]
 }
 
 model OrderItem {
@@ -335,6 +348,7 @@ model OrderItem {
   deliveredBy          User?              @relation("DeliveredItems", fields: [deliveredById], references: [id], onDelete: Restrict)
   voidedBy             User?              @relation("VoidedItems", fields: [voidedById], references: [id], onDelete: Restrict)
   stockMovementRecords StockMovement[]
+  djQueueItems         DjQueueItem[]
 }
 
 enum OrderStatus {
@@ -1160,20 +1174,21 @@ model ClientVoucherClaim {
 }
 
 model SiteConfig {
-  id               String   @id @default(uuid())
-  unitId           String   @unique
-  occupancyVisible Boolean  @default(true)
-  media            Json?
-  legal            Json?
-  heroSlides       Json?
-  spaces           Json?
-  socialLinks      Json?
-  location         Json?
-  updatedById      String?
-  updatedAt        DateTime @updatedAt
+  id                String   @id @default(uuid())
+  unitId            String   @unique
+  occupancyVisible  Boolean  @default(true)
+  nowPlayingVisible Boolean  @default(false)
+  media             Json?
+  legal             Json?
+  heroSlides        Json?
+  spaces            Json?
+  socialLinks       Json?
+  location          Json?
+  updatedById       String?
+  updatedAt         DateTime @updatedAt
 
-  unit             Unit     @relation(fields: [unitId], references: [id])
-  updatedBy        User?    @relation("SiteConfigUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  unit              Unit     @relation(fields: [unitId], references: [id])
+  updatedBy         User?    @relation("SiteConfigUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 }
 
 enum SitePostCategory {
@@ -1282,4 +1297,228 @@ model CareerApplication {
   reviewedBy         User?                   @relation("CareerReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
 
   @@index([unitId, area, status, createdAt])
+}
+
+enum DjTrackKind {
+  MUSIC
+  COMMERCIAL
+}
+
+enum DjTrackStatus {
+  ACTIVE
+  UNAVAILABLE
+  ARCHIVED
+}
+
+enum DjQueueSource {
+  DJ_OVERRIDE
+  JUKEBOX
+  PLAYLIST
+}
+
+enum DjQueueStatus {
+  PENDING
+  PLAYING
+  PLAYED
+  SKIPPED
+  VETOED
+  FAILED
+}
+
+enum DjSuggestionStatus {
+  NEW
+  ADDED
+  DISMISSED
+}
+
+model DjSettings {
+  id                   String   @id @default(uuid())
+  unitId               String   @unique
+  djEnabled            Boolean  @default(false)
+  jukeboxEnabled       Boolean  @default(false)
+  jukeboxStartMinute   Int?
+  jukeboxEndMinute     Int?
+  jukeboxProductId     String?
+  trackCooldownMin     Int      @default(10)
+  artistCooldownMin    Int      @default(10)
+  maxRequestsPerWindow Int      @default(5)
+  requestWindowMin     Int      @default(30)
+  screenBannerEnabled  Boolean  @default(false)
+  screenBannerUrl      String?  @db.Text
+  screenBannerPosition String   @default("bottom")
+  updatedById          String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  unit                 Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  jukeboxProduct       Product? @relation("JukeboxProduct", fields: [jukeboxProductId], references: [id], onDelete: SetNull)
+  updatedBy            User?    @relation("DjSettingsUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([jukeboxProductId])
+  @@index([updatedById])
+}
+
+model DjTrack {
+  id              String            @id @default(uuid())
+  unitId          String
+  youtubeId       String            @db.VarChar(32)
+  youtubeUrl      String            @db.VarChar(512)
+  title           String            @db.VarChar(255)
+  artist          String            @db.VarChar(255)
+  thumbnailUrl    String?           @db.Text
+  durationSec     Int
+  kind            DjTrackKind       @default(MUSIC)
+  status          DjTrackStatus     @default(ACTIVE)
+  loudnessDb      Decimal?          @db.Decimal(6, 2)
+  manualGainDb    Decimal           @default(0.00) @db.Decimal(5, 2)
+  allowedWeekdays Json?
+  startsOn        DateTime?         @db.Date
+  endsOn          DateTime?         @db.Date
+  allowInJukebox  Boolean           @default(true)
+  playCount       Int               @default(0)
+  lastPlayedAt    DateTime?
+  createdById     String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  unit            Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  createdBy       User?             @relation("DjTrackCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  playlistItems   DjPlaylistItem[]
+  queueItems      DjQueueItem[]
+  currentStates   DjPlaybackState[] @relation("DjPlaybackCurrentTrack")
+  nextStates      DjPlaybackState[] @relation("DjPlaybackNextTrack")
+
+  @@unique([unitId, youtubeId])
+  @@index([unitId, status, kind])
+  @@index([unitId, artist])
+  @@index([createdById])
+}
+
+model DjPlaylist {
+  id            String            @id @default(uuid())
+  unitId        String
+  name          String            @db.VarChar(120)
+  description   String?           @db.Text
+  color         String?           @db.VarChar(32)
+  shuffle       Boolean           @default(false)
+  isActive      Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  unit          Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  items         DjPlaylistItem[]
+  scheduleRules DjScheduleRule[]
+  activeStates  DjPlaybackState[] @relation("DjPlaybackActivePlaylist")
+  manualStates  DjPlaybackState[] @relation("DjPlaybackManualPlaylist")
+
+  @@index([unitId, isActive])
+}
+
+model DjPlaylistItem {
+  id         String     @id @default(uuid())
+  playlistId String
+  trackId    String
+  position   Int
+  addedAt    DateTime   @default(now())
+
+  playlist   DjPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  track      DjTrack    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, trackId])
+  @@index([playlistId, position])
+  @@index([trackId])
+}
+
+model DjScheduleRule {
+  id             String     @id @default(uuid())
+  unitId         String
+  playlistId     String
+  weekday        Int
+  startsAtMinute Int
+  endsAtMinute   Int
+  priority       Int        @default(0)
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  unit           Unit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  playlist       DjPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@index([unitId, weekday, isActive])
+  @@index([playlistId])
+}
+
+model DjQueueItem {
+  id            String            @id @default(uuid())
+  unitId        String
+  trackId       String
+  source        DjQueueSource
+  status        DjQueueStatus     @default(PENDING)
+  priority      Int               @default(0)
+  checkInId     String?
+  orderId       String?
+  orderItemId   String?
+  requestedById String?
+  requesterName String?           @db.VarChar(120)
+  note          String?           @db.VarChar(255)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  unit          Unit              @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  track         DjTrack           @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  checkIn       CheckIn?          @relation(fields: [checkInId], references: [id], onDelete: SetNull)
+  order         Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  orderItem     OrderItem?        @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  requestedBy   User?             @relation("DjQueueActor", fields: [requestedById], references: [id], onDelete: SetNull)
+  currentStates DjPlaybackState[] @relation("DjPlaybackCurrentQueueItem")
+
+  @@index([unitId, status, priority, createdAt])
+  @@index([unitId, checkInId, createdAt])
+  @@index([unitId, trackId, createdAt])
+  @@index([orderId])
+  @@index([orderItemId])
+  @@index([requestedById])
+}
+
+model DjPlaybackState {
+  id                     String       @id @default(uuid())
+  unitId                 String       @unique
+  currentTrackId         String?
+  nextTrackId            String?
+  currentQueueItemId     String?
+  activePlaylistId       String?
+  manualPlaylistId       String?
+  isPlaying              Boolean      @default(false)
+  startedAt              DateTime?
+  lastDisplayHeartbeatAt DateTime?
+  updatedAt              DateTime     @updatedAt
+
+  unit                   Unit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  currentTrack           DjTrack?     @relation("DjPlaybackCurrentTrack", fields: [currentTrackId], references: [id], onDelete: SetNull)
+  nextTrack              DjTrack?     @relation("DjPlaybackNextTrack", fields: [nextTrackId], references: [id], onDelete: SetNull)
+  currentQueueItem       DjQueueItem? @relation("DjPlaybackCurrentQueueItem", fields: [currentQueueItemId], references: [id], onDelete: SetNull)
+  activePlaylist         DjPlaylist?  @relation("DjPlaybackActivePlaylist", fields: [activePlaylistId], references: [id], onDelete: SetNull)
+  manualPlaylist         DjPlaylist?  @relation("DjPlaybackManualPlaylist", fields: [manualPlaylistId], references: [id], onDelete: SetNull)
+
+  @@index([currentTrackId])
+  @@index([nextTrackId])
+  @@index([currentQueueItemId])
+  @@index([activePlaylistId])
+  @@index([manualPlaylistId])
+}
+
+model DjSuggestion {
+  id        String             @id @default(uuid())
+  unitId    String
+  artist    String             @db.VarChar(180)
+  title     String             @db.VarChar(180)
+  whatsapp  String?            @db.VarChar(32)
+  status    DjSuggestionStatus @default(NEW)
+  createdAt DateTime           @default(now())
+
+  unit      Unit               @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([unitId, status, createdAt])
 }

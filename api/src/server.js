@@ -36,6 +36,7 @@ import chatRoutes from './routes/chat.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import printerRoutes from './routes/printer.routes.js';
+import djRoutes from './routes/dj/index.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -102,6 +103,7 @@ app.use('/api/client', defaultJson, clientVouchersRoutes);
 app.use('/api/marketing', marketingRoutes);
 
 app.use('/api/system', mediaJson, systemRoutes);
+app.use('/api/dj', mediaJson, djRoutes);
 app.use('/api/stock', mediaJson, stockRoutes);
 app.use('/api/catalog', mediaJson, catalogRoutes);
 app.use('/api/team', mediaJson, teamRoutes);

@@ -7,6 +7,7 @@ export const ROLE_LEVELS = {
   RECEPTION: 3,
   SUPERVISOR: 4,
   MARKETING: 5,
+  DJ: 5,
   ADMIN: 6,
   DEVELOPER: 7,
   SYSTEM: 7
@@ -21,6 +22,7 @@ export const ROLE_LABELS = {
   RECEPTION: 'Recepção',
   SUPERVISOR: 'Supervisão',
   MARKETING: 'Marketing',
+  DJ: 'DJ',
   ADMIN: 'Gerência',
   DEVELOPER: 'DEV',
   SYSTEM: 'Sistema'
@@ -39,6 +41,20 @@ export const SYSTEM_TERMINAL_RELEASES = [
     shortLabel: 'Autoatendimento',
     view: 'autoatendimento',
     roleKey: 'SYSTEM_SELF_SERVICE'
+  },
+  {
+    key: 'JUKEBOX',
+    label: 'Totem Jukebox',
+    shortLabel: 'Jukebox',
+    view: 'jukebox',
+    roleKey: 'SYSTEM_JUKEBOX'
+  },
+  {
+    key: 'CLIP_SCREEN',
+    label: 'Telão de Clipes',
+    shortLabel: 'Telão de Clipes',
+    view: 'telao_clipes',
+    roleKey: 'SYSTEM_CLIP_SCREEN'
   }
 ];
 
@@ -54,6 +70,10 @@ export function normalizeText(value) {
 
 export function isSystemTerminalPosition(role, position) {
   return role === 'DEVELOPER' && normalizeText(position) === 'sistema';
+}
+
+export function isDjPosition(role, position) {
+  return role === 'MARKETING' && normalizeText(position) === 'dj';
 }
 
 export function resolveSystemTerminalProfile(role, position, schedule) {
@@ -99,6 +119,9 @@ export function resolveEffectiveRole(role, position) {
   if (isSystemTerminalPosition(role, position)) {
     return 'SYSTEM';
   }
+  if (isDjPosition(role, position)) {
+    return 'DJ';
+  }
   if (role === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(role, position);
     if (profile.isBarChief) return 'SUPERVISOR';
@@ -111,6 +134,9 @@ export function resolveAccessLevel(role, position = null) {
   if (isSystemTerminalPosition(role, position)) {
     return 2;
   }
+  if (isDjPosition(role, position)) {
+    return ROLE_LEVELS.DJ;
+  }
   return ROLE_LEVELS[role] ?? 1;
 }
 
@@ -122,6 +148,11 @@ export function getGrantedRoleKeys(user) {
   if (isSystemTerminalPosition(role, position)) {
     const terminal = resolveSystemTerminalProfile(role, position, user?.schedule || user?.systemRelease);
     return terminal ? ['SYSTEM', terminal.roleKey] : ['SYSTEM'];
+  }
+
+  // DJ no setor Marketing fica isolado do painel de Marketing (Site/Posts/Cupons).
+  if (isDjPosition(role, position)) {
+    return ['DJ'];
   }
 
   const keys = new Set([role]);
