@@ -99,6 +99,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
     if (!config) return;
     setDraft({
       occupancyVisible: Boolean(config.occupancyVisible),
+      nowPlayingVisible: Boolean(config.nowPlayingVisible),
       heroSlides: Array.isArray(config.heroSlides) ? config.heroSlides : [],
       media: {
         posterUrl: config.media?.posterUrl || '',
@@ -128,6 +129,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
     saveConfigMutation.mutate(
       {
         occupancyVisible: draft.occupancyVisible,
+        nowPlayingVisible: draft.nowPlayingVisible,
         heroSlides: draft.heroSlides,
         media: draft.media,
         socialLinks: activeSocials,
@@ -346,6 +348,27 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                   <span className="text-base font-black text-accent tabular-nums">
                     {livePreview?.occupancyCount ?? 0} clientes
                   </span>
+                </div>
+
+                <div className="pt-4 border-t border-solid-border flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-ink">Card &ldquo;Tocando Agora&rdquo; no Site</h4>
+                    <p className="text-[11px] text-ink-muted mt-0.5 leading-relaxed">
+                      Exibe no site público a música atual do Modo DJ (apenas capa, título e artista, quando o telão estiver online).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDraft((prev) => ({ ...prev, nowPlayingVisible: !prev.nowPlayingVisible }))}
+                    className={`h-9 px-3.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+                      draft.nowPlayingVisible
+                        ? 'bg-success-soft border-success/40 text-success'
+                        : 'bg-solid-panel border-solid-border-strong text-ink-muted'
+                    }`}
+                  >
+                    {draft.nowPlayingVisible ? <Eye size={13} /> : <EyeOff size={13} />}
+                    <span>{draft.nowPlayingVisible ? 'Visível' : 'Oculto'}</span>
+                  </button>
                 </div>
               </div>
 

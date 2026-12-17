@@ -15,7 +15,8 @@ import {
   Image as ImageIcon,
   MapPin,
   Wine,
-  Activity
+  Activity,
+  Music2
 } from 'lucide-react';
 import { StageReveal } from '../components/common/StageReveal';
 import { useDragToScroll } from '../hooks/useDragToScroll';
@@ -93,6 +94,7 @@ export function Marketing() {
 
     return {
       occupancyVisible: config ? Boolean(config.occupancyVisible) : true,
+      nowPlayingVisible: config ? Boolean(config.nowPlayingVisible) : false,
       occupancyCount: livePreview?.occupancyCount ?? 0,
       zonesCount,
       drinksCount,
@@ -132,6 +134,14 @@ export function Marketing() {
     if (!config || siteConfigData.saveConfigMutation.isPending) return;
     siteConfigData.saveConfigMutation.mutate({
       occupancyVisible: !config.occupancyVisible
+    });
+  };
+
+  const handleQuickToggleNowPlaying = (e) => {
+    e.stopPropagation();
+    if (!config || siteConfigData.saveConfigMutation.isPending) return;
+    siteConfigData.saveConfigMutation.mutate({
+      nowPlayingVisible: !config.nowPlayingVisible
     });
   };
 
@@ -441,24 +451,41 @@ export function Marketing() {
                   Pulso do Site
                 </h2>
                 <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">
-                  Preços sincronizados e status editorial
+                  Preços sincronizados e status ao vivo
                 </p>
               </div>
 
-              <button
-                type="button"
-                disabled={siteConfigData.isLoading || siteConfigData.saveConfigMutation.isPending}
-                onClick={handleQuickToggleOccupancy}
-                className={`h-9 px-3.5 rounded-full border text-[11.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all shrink-0 disabled:opacity-50 ${
-                  metrics.occupancyVisible
-                    ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
-                    : 'bg-amber-500/15 border-amber-500/35 text-amber-400 hover:bg-amber-500/25'
-                }`}
-                title="Alternar visibilidade da lotação ao vivo no site"
-              >
-                {metrics.occupancyVisible ? <Eye size={13} /> : <EyeOff size={13} />}
-                <span>{metrics.occupancyVisible ? 'Lotação ON' : 'Lotação OFF'}</span>
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                <button
+                  type="button"
+                  disabled={siteConfigData.isLoading || siteConfigData.saveConfigMutation.isPending}
+                  onClick={handleQuickToggleOccupancy}
+                  className={`h-8 px-3 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 ${
+                    metrics.occupancyVisible
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
+                      : 'bg-amber-500/15 border-amber-500/35 text-amber-400 hover:bg-amber-500/25'
+                  }`}
+                  title="Alternar visibilidade da lotação ao vivo no site"
+                >
+                  {metrics.occupancyVisible ? <Eye size={12} /> : <EyeOff size={12} />}
+                  <span>{metrics.occupancyVisible ? 'Lotação ON' : 'Lotação OFF'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={siteConfigData.isLoading || siteConfigData.saveConfigMutation.isPending}
+                  onClick={handleQuickToggleNowPlaying}
+                  className={`h-8 px-3 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 ${
+                    metrics.nowPlayingVisible
+                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
+                      : 'bg-white/10 border-white/20 opacity-75 hover:opacity-100'
+                  }`}
+                  title="Alternar exibição da música tocando agora no site"
+                >
+                  <Music2 size={12} />
+                  <span>{metrics.nowPlayingVisible ? 'Música ON' : 'Música OFF'}</span>
+                </button>
+              </div>
             </div>
 
             <div

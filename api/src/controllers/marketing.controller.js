@@ -365,6 +365,7 @@ export const getMarketingSiteConfig = async (req, res) => {
     return res.json({
       config: {
         occupancyVisible: siteConfig ? Boolean(siteConfig.occupancyVisible) : true,
+        nowPlayingVisible: siteConfig ? Boolean(siteConfig.nowPlayingVisible) : false,
         media: siteConfig?.media || DEFAULT_SITE_CONFIG.media,
         legal: siteConfig?.legal || DEFAULT_SITE_CONFIG.legal,
         heroSlides:
@@ -409,6 +410,10 @@ export const updateMarketingSiteConfig = async (req, res) => {
         body.occupancyVisible !== undefined
           ? Boolean(body.occupancyVisible)
           : (existing ? existing.occupancyVisible : true),
+      nowPlayingVisible:
+        body.nowPlayingVisible !== undefined
+          ? Boolean(body.nowPlayingVisible)
+          : (existing ? existing.nowPlayingVisible : false),
       media: body.media !== undefined ? sanitizeSiteMedia(body.media) : (existing?.media || DEFAULT_SITE_CONFIG.media),
       legal: body.legal !== undefined ? sanitizeLegal(body.legal) : (existing?.legal || DEFAULT_SITE_CONFIG.legal),
       heroSlides:

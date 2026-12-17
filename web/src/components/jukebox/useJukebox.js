@@ -57,7 +57,7 @@ export function useJukebox(unitId) {
   const data = bootstrapQuery.data || null;
   const isWindowOpen = Boolean(data?.isWindowOpen);
   const nfcEnabled = data?.nfcEnabled ?? true;
-  const tracks = data?.tracks || [];
+  const tracks = useMemo(() => data?.tracks || [], [data?.tracks]);
   const queue = data?.queue || [];
   const nowPlaying = data?.nowPlaying || null;
   const settings = data?.settings || null;

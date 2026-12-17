@@ -128,8 +128,8 @@ export function DjMode() {
 
   return (
     <>
-      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-5 px-3 py-3 md:px-5 md:py-4">
-        <div className="surface-glass rounded-3xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] h-full overflow-y-auto lg:overflow-hidden no-scrollbar flex flex-col gap-3.5 md:gap-4 px-3 py-2 md:px-5 md:py-2">
+        <div className="surface-glass rounded-3xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             <span
               className={`px-3 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5 ${
@@ -176,8 +176,8 @@ export function DjMode() {
         </div>
 
         {!controller.isConnected && (
-          <div className="px-4 py-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2.5 shrink-0">
-            <WifiOff size={16} className="text-amber-400 shrink-0" />
+          <div className="px-4 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs font-bold flex items-center gap-2.5 shrink-0">
+            <WifiOff size={15} className="text-amber-400 shrink-0" />
             <span>
               Conexão em tempo real interrompida. Exibindo último estado válido — comandos da mesa temporariamente bloqueados até reconectar.
             </span>
@@ -185,38 +185,38 @@ export function DjMode() {
         )}
 
         {liveError && (
-          <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold flex items-center gap-2 shrink-0">
-            <AlertTriangle size={15} className="shrink-0" />
+          <div className="px-4 py-2 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold flex items-center gap-2 shrink-0">
+            <AlertTriangle size={14} className="shrink-0" />
             <span>{liveError}</span>
           </div>
         )}
 
         {liveFeedback && (
-          <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs font-bold flex items-center gap-2 shrink-0">
-            <CheckCircle2 size={15} className="shrink-0" />
+          <div className="px-4 py-2 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 text-xs font-bold flex items-center gap-2 shrink-0">
+            <CheckCircle2 size={14} className="shrink-0" />
             <span>{liveFeedback}</span>
           </div>
         )}
 
-        <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-4 shrink-0">
+        <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-3.5 md:gap-4 shrink-0">
           <div
             onClick={(e) => handleOpenSection('tracks', e)}
             className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-0.5 group cursor-pointer"
           >
-            <div className="flex-1 p-5 flex flex-col justify-between gap-3">
+            <div className="flex-1 p-4 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-base md:text-lg font-bold tracking-tight leading-snug">
+                  <h2 className="text-base font-bold tracking-tight leading-snug">
                     Acervo de Músicas
                   </h2>
                   <p className="text-xs opacity-70 mt-0.5">YouTube API, filtros e ganho</p>
                 </div>
-                <span className="w-9 h-9 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Disc3 size={16} strokeWidth={2.4} />
+                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Disc3 size={15} strokeWidth={2.4} />
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-semibold pt-1">
+              <div className="flex items-center justify-between text-xs font-semibold">
                 <span className="opacity-70">Cadastradas</span>
                 <span className="font-bold tabular-nums">
                   {tracksData.counts.active} ativas · {tracksData.counts.jukeboxAllowed} Jukebox
@@ -224,7 +224,7 @@ export function DjMode() {
               </div>
             </div>
 
-            <div className="flex h-11 border-t border-current/10 bg-current/5 shrink-0">
+            <div className="flex h-10 border-t border-current/10 bg-current/5 shrink-0">
               <button
                 type="button"
                 onClick={(e) => handleOpenSection('tracks', e)}
@@ -253,20 +253,20 @@ export function DjMode() {
             onClick={(e) => handleOpenSection('playlists', e)}
             className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-0.5 group cursor-pointer"
           >
-            <div className="flex-1 p-5 flex flex-col justify-between gap-3">
+            <div className="flex-1 p-4 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-base md:text-lg font-bold tracking-tight leading-snug">
+                  <h2 className="text-base font-bold tracking-tight leading-snug">
                     Playlists
                   </h2>
                   <p className="text-xs opacity-70 mt-0.5">Seleções prontas para ativar</p>
                 </div>
-                <span className="w-9 h-9 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <ListMusic size={16} strokeWidth={2.4} />
+                <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <ListMusic size={15} strokeWidth={2.4} />
                 </span>
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold pt-1">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                 <span className="opacity-70 shrink-0">Em atividade</span>
                 <span className="font-bold text-emerald-400 truncate text-right">
                   {conductorState?.activePlaylist?.name || `${playlistsData.playlists.length} criada(s)`}
@@ -274,11 +274,11 @@ export function DjMode() {
               </div>
             </div>
 
-            <div className="flex h-11 border-t border-current/10 bg-current/5 shrink-0">
+            <div className="flex h-10 border-t border-current/10 bg-current/5 shrink-0">
               <button
                 type="button"
                 onClick={(e) => handleOpenSection('playlists', e)}
-                className="flex-1 flex items-center justify-between px-5 text-xs font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer"
+                className="flex-1 flex items-center justify-between px-4 text-xs font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer"
               >
                 <span>Gerenciar Playlists ({playlistsData.playlists.length})</span>
                 <ArrowUpRight size={14} className="text-emerald-400 shrink-0" />
@@ -287,20 +287,20 @@ export function DjMode() {
           </div>
 
           <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden">
-            <div className="flex-1 p-5 flex flex-col justify-between gap-3">
+            <div className="flex-1 p-4 flex flex-col justify-between gap-2.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-base md:text-lg font-bold tracking-tight leading-snug">
+                  <h2 className="text-base font-bold tracking-tight leading-snug">
                     Intervenção Rápida
                   </h2>
                   <p className="text-xs opacity-70 mt-0.5">Troque a playlist ou fure a fila</p>
                 </div>
-                <span className="w-9 h-9 rounded-full icon-amber flex items-center justify-center shrink-0">
-                  <Zap size={16} strokeWidth={2.4} />
+                <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center shrink-0">
+                  <Zap size={15} strokeWidth={2.4} />
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 pt-0.5">
+              <div className="flex items-center gap-2">
                 <select
                   value={activePlaylistId || ''}
                   disabled={
@@ -311,7 +311,7 @@ export function DjMode() {
                   onChange={(e) => {
                     if (e.target.value) handleQuickSwitchPlaylist(e.target.value, false);
                   }}
-                  className="flex-1 min-w-0 h-9 px-3 rounded-xl bg-black/35 border border-white/15 text-xs font-bold outline-none focus:border-accent cursor-pointer disabled:opacity-40"
+                  className="flex-1 min-w-0 h-8.5 px-3 rounded-xl bg-black/35 border border-white/15 text-xs font-bold outline-none focus:border-accent cursor-pointer disabled:opacity-40"
                 >
                   <option value="" disabled>
                     {readyPlaylists.length === 0 ? 'Nenhuma playlist pronta' : 'Selecionar playlist...'}
@@ -332,7 +332,7 @@ export function DjMode() {
                       controller.activatePlaylistMutation.isPending
                     }
                     onClick={() => handleQuickSwitchPlaylist(activePlaylistId, true)}
-                    className="h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-40"
+                    className="h-8.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-40"
                     title="Cortar e começar a tocar esta playlist agora"
                   >
                     <Play size={11} />
@@ -342,12 +342,12 @@ export function DjMode() {
               </div>
             </div>
 
-            <div className="flex h-11 border-t border-current/10 bg-current/5 shrink-0">
+            <div className="flex h-10 border-t border-current/10 bg-current/5 shrink-0">
               <button
                 type="button"
                 disabled={!controller.isConnected || tracksData.counts.active === 0}
                 onClick={() => setIsOverrideOpen(true)}
-                className="flex-1 flex items-center justify-between px-5 text-xs font-bold opacity-85 hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-40"
+                className="flex-1 flex items-center justify-between px-4 text-xs font-bold opacity-85 hover:opacity-100 transition-opacity cursor-pointer disabled:opacity-40"
               >
                 <span>Furar Fila · Buscar no Acervo</span>
                 <Zap size={14} className="text-amber-400 shrink-0" />
@@ -356,15 +356,15 @@ export function DjMode() {
           </div>
         </div>
 
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 pb-4 shrink-0">
+        <div className="w-full flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 md:gap-4 pb-1">
           {controller.isLoading && !conductorState ? (
-            <div className="lg:col-span-12 surface-glass rounded-3xl flex flex-col items-center justify-center gap-3 py-16">
+            <div className="lg:col-span-12 surface-glass rounded-3xl md:rounded-4xl flex flex-col items-center justify-center gap-3 py-12">
               <Loader2 size={28} className="animate-spin text-accent" />
               <span className="text-xs font-semibold opacity-65">Conectando à mesa do Maestro...</span>
             </div>
           ) : (
             <>
-              <div className="lg:col-span-7 flex flex-col">
+              <div className="lg:col-span-7 flex flex-col min-h-72 lg:min-h-0">
                 <DjNowPlayingDeck
                   state={conductorState}
                   liveElapsedSec={controller.liveElapsedSec}
@@ -381,7 +381,7 @@ export function DjMode() {
                 />
               </div>
 
-              <div className="lg:col-span-5 flex flex-col lg:max-h-104">
+              <div className="lg:col-span-5 flex flex-col min-h-72 lg:min-h-0">
                 <DjQueuePanel
                   queue={conductorState?.queue || []}
                   recentHistory={conductorState?.recentHistory || []}
