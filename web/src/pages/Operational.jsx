@@ -16,6 +16,39 @@ import { AudienceChart } from '../components/operacional/AudienceChart';
 import { HistoryModal } from '../components/operacional/HistoryModal';
 import { useOperational } from '../components/operacional/useOperational';
 
+async function resolveTargetPdvScreen() {
+  if (typeof window.getScreenDetails === 'function') {
+    try {
+      const details = await window.getScreenDetails();
+      const screens = Array.isArray(details?.screens) ? details.screens : [];
+      const current = details?.currentScreen || null;
+
+      const secondary =
+        screens.find((s) => s !== current && !s.isPrimary) ||
+        screens.find((s) => s !== current) ||
+        current;
+
+      if (secondary) {
+        return {
+          left: secondary.availLeft ?? secondary.left ?? 0,
+          top: secondary.availTop ?? secondary.top ?? 0,
+          width: secondary.availWidth ?? secondary.width ?? window.screen.availWidth,
+          height: secondary.availHeight ?? secondary.height ?? window.screen.availHeight
+        };
+      }
+    } catch {
+      // Fallback para o monitor atual caso a permissão seja negada ou indisponível
+    }
+  }
+
+  return {
+    left: typeof window.screen?.availLeft === 'number' ? window.screen.availLeft : 0,
+    top: typeof window.screen?.availTop === 'number' ? window.screen.availTop : 0,
+    width: window.screen?.availWidth || window.innerWidth,
+    height: window.screen?.availHeight || window.innerHeight
+  };
+}
+
 export function Operational({ unitId, currentView }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -57,26 +90,35 @@ export function Operational({ unitId, currentView }) {
     setActiveModalConfig({ id, rect, tab });
   };
 
-  const handleOpenPdvWindow = (e) => {
+  const handleOpenPdvWindow = async (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
 
     const existing = pdvWindowRef.current;
     if (existing && !existing.closed) {
-      existing.focus();
-      return;
+      try {
+        existing.close();
+      } catch {
+        // Ignora caso o navegador impeça o fechamento direto
+      }
+      pdvWindowRef.current = null;
     }
 
-    const left = typeof window.screen?.availLeft === 'number' ? window.screen.availLeft : 0;
-    const top = typeof window.screen?.availTop === 'number' ? window.screen.availTop : 0;
-    const width = window.screen?.availWidth || window.innerWidth;
-    const height = window.screen?.availHeight || window.innerHeight;
+    try {
+      const channel = new BroadcastChannel('vortice_cfd_sync');
+      channel.postMessage({ type: 'CLOSE_PDV' });
+      channel.close();
+    } catch {
+      // BroadcastChannel indisponível
+    }
+
+    const target = await resolveTargetPdvScreen();
 
     const features = [
       'popup=yes',
-      `left=${left}`,
-      `top=${top}`,
-      `width=${width}`,
-      `height=${height}`,
+      `left=${Math.round(target.left)}`,
+      `top=${Math.round(target.top)}`,
+      `width=${Math.round(target.width)}`,
+      `height=${Math.round(target.height)}`,
       'menubar=no',
       'toolbar=no',
       'location=no',
@@ -85,14 +127,15 @@ export function Operational({ unitId, currentView }) {
       'scrollbars=no'
     ].join(',');
 
-    const pdvUrl = `${window.location.origin}/?view=pdv`;
-    const opened = window.open(pdvUrl, 'vortice_pdv_display', features);
+    const pdvUrl = `${window.location.origin}/?view=pdv&autofs=1`;
+    const windowName = `vortice_pdv_${Date.now()}`;
+    const opened = window.open(pdvUrl, windowName, features);
 
     if (opened) {
       pdvWindowRef.current = opened;
       try {
-        opened.moveTo(left, top);
-        opened.resizeTo(width, height);
+        opened.moveTo(Math.round(target.left), Math.round(target.top));
+        opened.resizeTo(Math.round(target.width), Math.round(target.height));
       } catch {
         // Navegador pode restringir reposicionamento após abertura
       }
@@ -230,7 +273,7 @@ export function Operational({ unitId, currentView }) {
                   {isShiftOpen ? 'Fechar Caixa' : 'Abrir Caixa'}
                 </span>
               </button>
-              <button type="button" onClick={handleOpenPdvWindow} className="col-span-2 sm:col-span-1 flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent" title="Abrir tela do cliente (PDV) em nova janela">
+              <button type="button" onClick={handleOpenPdvWindow} className="col-span-2 sm:col-span-1 flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent" title="Abrir ou atualizar tela do cliente (PDV) no Monitor 2">
                 <Monitor size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Abrir PDV</span>
               </button>
