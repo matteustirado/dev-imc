@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, ShoppingCart, RotateCcw, Archive, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
+import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { CheckInModal } from '../components/checkin/CheckInModal';
@@ -36,6 +36,7 @@ export function Operational({ unitId, currentView }) {
   const { data: summary, isLoading: isLoadingSummary } = useOperational(unitId, isShiftOpen || isDeveloper);
 
   const lockersScrollRef = useRef(null);
+  const pdvWindowRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
 
   const handleShiftOpened = (openedShift) => {
@@ -54,6 +55,49 @@ export function Operational({ unitId, currentView }) {
     }
     const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
     setActiveModalConfig({ id, rect, tab });
+  };
+
+  const handleOpenPdvWindow = (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+
+    const existing = pdvWindowRef.current;
+    if (existing && !existing.closed) {
+      existing.focus();
+      return;
+    }
+
+    const left = typeof window.screen?.availLeft === 'number' ? window.screen.availLeft : 0;
+    const top = typeof window.screen?.availTop === 'number' ? window.screen.availTop : 0;
+    const width = window.screen?.availWidth || window.innerWidth;
+    const height = window.screen?.availHeight || window.innerHeight;
+
+    const features = [
+      'popup=yes',
+      `left=${left}`,
+      `top=${top}`,
+      `width=${width}`,
+      `height=${height}`,
+      'menubar=no',
+      'toolbar=no',
+      'location=no',
+      'status=no',
+      'resizable=yes',
+      'scrollbars=no'
+    ].join(',');
+
+    const pdvUrl = `${window.location.origin}/?view=pdv`;
+    const opened = window.open(pdvUrl, 'vortice_pdv_display', features);
+
+    if (opened) {
+      pdvWindowRef.current = opened;
+      try {
+        opened.moveTo(left, top);
+        opened.resizeTo(width, height);
+      } catch {
+        // Navegador pode restringir reposicionamento após abertura
+      }
+      opened.focus();
+    }
   };
 
   const handleCloseModal = () => setActiveModalConfig(null);
@@ -167,7 +211,7 @@ export function Operational({ unitId, currentView }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 px-4 sm:px-6 pb-4 sm:pb-6 shrink-0 relative z-10">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5 px-4 sm:px-6 pb-4 sm:pb-6 shrink-0 relative z-10">
               <button type="button" onClick={(e) => handleOpenModal('checkin', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <UserPlus size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Check-in</span>
@@ -185,6 +229,10 @@ export function Operational({ unitId, currentView }) {
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">
                   {isShiftOpen ? 'Fechar Caixa' : 'Abrir Caixa'}
                 </span>
+              </button>
+              <button type="button" onClick={handleOpenPdvWindow} className="col-span-2 sm:col-span-1 flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent" title="Abrir tela do cliente (PDV) em nova janela">
+                <Monitor size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
+                <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Abrir PDV</span>
               </button>
             </div>
           </div>
