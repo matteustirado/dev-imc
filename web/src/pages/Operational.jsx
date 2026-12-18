@@ -115,6 +115,7 @@ export function Operational({ unitId, currentView }) {
 
     const features = [
       'popup=yes',
+      'fullscreen=yes',
       `left=${Math.round(target.left)}`,
       `top=${Math.round(target.top)}`,
       `width=${Math.round(target.width)}`,

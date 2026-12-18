@@ -1,13 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import {
-  Fingerprint,
-  CheckCircle2,
-  AlertTriangle,
-  LogOut,
-  Package,
-  Maximize2,
-  Minimize2
-} from 'lucide-react';
+import { Fingerprint, CheckCircle2, AlertTriangle, LogOut, Package } from 'lucide-react';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 
 function getIngredientImage(item, ingredientName) {
@@ -34,23 +26,7 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [menuView, setMenuView] = useState(null);
   const [detailItem, setDetailItem] = useState(null);
-  const [isFullscreen, setIsFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [wantsAutoFs] = useState(() => readAutoFullscreenFlag());
-
-  const enterFullscreen = useCallback(() => {
-    if (document.fullscreenElement) return;
-    if (typeof document.documentElement?.requestFullscreen === 'function') {
-      document.documentElement.requestFullscreen().catch(() => {});
-    }
-  }, []);
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-      return;
-    }
-    enterFullscreen();
-  }, [enterFullscreen]);
 
   const handleExit = useCallback(() => {
     if (document.fullscreenElement) {
@@ -73,15 +49,19 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
   }, []);
 
   useEffect(() => {
-    const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
-  }, []);
+    if (!wantsAutoFs) return;
 
-  useEffect(() => {
-    if (!wantsAutoFs || document.fullscreenElement) return;
-    enterFullscreen();
-  }, [wantsAutoFs, enterFullscreen]);
+    const tryEnterFullscreen = () => {
+      if (document.fullscreenElement) return;
+      if (typeof document.documentElement?.requestFullscreen === 'function') {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    };
+
+    tryEnterFullscreen();
+    const retryTimer = setTimeout(tryEnterFullscreen, 350);
+    return () => clearTimeout(retryTimer);
+  }, [wantsAutoFs]);
 
   useEffect(() => {
     if (!onExitDisplay && !window.opener) return;
@@ -161,7 +141,7 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
   );
 
   const displayUnitLabel = liveData?.companyName || unitName || "Men's Club — Unidade Ipanema";
-  const canExit = Boolean(onExitDisplay || window.opener);
+  const canExit = Boolean(onExitDisplay && !window.opener);
 
   const renderProductDetails = (item) => {
     if (!item) return null;
@@ -242,47 +222,22 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
       </div>
 
       {!isActive ? (
-        <div
-          onClick={!isFullscreen ? enterFullscreen : undefined}
-          className={`relative z-10 w-full h-full flex flex-col items-center justify-end pb-8 animate-in fade-in duration-700 ${!isFullscreen ? 'cursor-pointer' : ''}`}
-        >
-          <div className="absolute top-0 right-0 flex items-center gap-2">
-            {!isFullscreen && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  enterFullscreen();
-                }}
-                className="h-11 px-4 rounded-full bg-black/45 hover:bg-white/15 border border-white/15 text-white/75 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer backdrop-blur-md"
-                title="Ativar Tela Cheia"
-                aria-label="Ativar Tela Cheia"
-              >
-                <Maximize2 size={15} />
-                <span>Tela Cheia</span>
-              </button>
-            )}
-            {canExit && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleExit();
-                }}
-                className="h-11 px-4 rounded-full bg-black/45 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer backdrop-blur-md"
-                title="Sair do Modo PDV (Esc)"
-                aria-label="Sair do Modo PDV"
-              >
-                <LogOut size={16} />
-                <span>Sair do PDV</span>
-              </button>
-            )}
-          </div>
+        <div className="relative z-10 w-full h-full flex flex-col items-center justify-end pb-8 animate-in fade-in duration-700">
+          {canExit && (
+            <button
+              type="button"
+              onClick={handleExit}
+              className="absolute top-0 right-0 h-11 px-4 rounded-full bg-black/45 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer backdrop-blur-md"
+              title="Sair do Modo PDV (Esc)"
+              aria-label="Sair do Modo PDV"
+            >
+              <LogOut size={16} />
+              <span>Sair do PDV</span>
+            </button>
+          )}
           <div className="flex flex-col items-center gap-3">
             <span className="text-[#fef3c7]/40 text-sm font-medium tracking-widest uppercase">
-              {!isFullscreen && wantsAutoFs
-                ? 'Clique na tela para ativar Tela Cheia'
-                : 'Terminal de Atendimento'}
+              Terminal de Atendimento
             </span>
             <span className="w-12 h-px bg-[#fcd34d]/20 rounded-full" />
           </div>
@@ -305,15 +260,6 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                   ))}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                title={isFullscreen ? 'Sair da Tela Cheia' : 'Ativar Tela Cheia'}
-                aria-label={isFullscreen ? 'Sair da Tela Cheia' : 'Ativar Tela Cheia'}
-              >
-                {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              </button>
               {canExit && (
                 <button
                   type="button"
@@ -391,15 +337,6 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                 {liveData.nfcLinked ? <CheckCircle2 size={16} /> : <Fingerprint size={16} />}
                 <span>{liveData.nfcLinked ? 'Pulseira Vinculada' : 'Aguardando Pulseira'}</span>
               </div>
-              <button
-                type="button"
-                onClick={toggleFullscreen}
-                className="w-10 h-10 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title={isFullscreen ? 'Sair da Tela Cheia' : 'Ativar Tela Cheia'}
-                aria-label={isFullscreen ? 'Sair da Tela Cheia' : 'Ativar Tela Cheia'}
-              >
-                {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-              </button>
               {canExit && (
                 <button
                   type="button"
