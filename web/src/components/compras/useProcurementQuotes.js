@@ -5,8 +5,6 @@ import { api } from '../../services/api';
 export function useProcurementQuotes() {
   const queryClient = useQueryClient();
   const [selectedRoundId, setSelectedRoundId] = useState(null);
-  const [planningMode, setPlanningMode] = useState('EXCEL_V06');
-  const [rankingMode, setRankingMode] = useState('V06_UNIT_BASE');
   const [quoteError, setQuoteError] = useState('');
 
   const invalidateQuotes = () => {
@@ -16,6 +14,7 @@ export function useProcurementQuotes() {
     queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
     queryClient.invalidateQueries({ queryKey: ['purchases'] });
     queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+    queryClient.invalidateQueries({ queryKey: ['stockItems'] });
   };
 
   const { data: rounds = [], isLoading: loadingRounds } = useQuery({
@@ -27,11 +26,9 @@ export function useProcurementQuotes() {
   });
 
   const { data: roundDetail, isLoading: loadingDetail } = useQuery({
-    queryKey: ['quote-round-detail', selectedRoundId, planningMode, rankingMode],
+    queryKey: ['quote-round-detail', selectedRoundId],
     queryFn: async () => {
-      const res = await api.get(
-        `/stock/quotes/${selectedRoundId}?planningMode=${planningMode}&rankingMode=${rankingMode}`
-      );
+      const res = await api.get(`/stock/quotes/${selectedRoundId}`);
       return res.data;
     },
     enabled: Boolean(selectedRoundId)
@@ -113,8 +110,6 @@ export function useProcurementQuotes() {
   return {
     state: {
       selectedRoundId,
-      planningMode,
-      rankingMode,
       rounds,
       roundDetail,
       loadingRounds,
@@ -123,8 +118,6 @@ export function useProcurementQuotes() {
     },
     actions: {
       setSelectedRoundId,
-      setPlanningMode,
-      setRankingMode,
       setQuoteError
     },
     mutations: {

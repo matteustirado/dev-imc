@@ -56,55 +56,57 @@ model Unit {
 }
 
 model User {
-  id                     String                  @id @default(uuid())
-  name                   String
-  username               String                  @unique
-  email                  String?                 @unique
-  password               String
-  badgeKey               String?                 @unique
-  role                   Role                    @default(RECEPTION)
-  unitId                 String
-  isActive               Boolean                 @default(true)
+  id                        String                  @id @default(uuid())
+  name                      String
+  username                  String                  @unique
+  email                     String?                 @unique
+  password                  String
+  badgeKey                  String?                 @unique
+  role                      Role                    @default(RECEPTION)
+  unitId                    String
+  isActive                  Boolean                 @default(true)
 
-  unit                   Unit                    @relation(fields: [unitId], references: [id])
-  openedShifts           Shift[]                 @relation("OpenedShifts")
-  closedShifts           Shift[]                 @relation("ClosedShifts")
-  voidedItems            OrderItem[]             @relation("VoidedItems")
-  deliveredItems         OrderItem[]             @relation("DeliveredItems")
-  processedOrders        Order[]
-  createdIncidents       Incident[]
-  checkInEventRecords    CheckInEvent[]
-  checkoutRecords        Checkout[]
-  cashMovementRecords    CashMovement[]
-  staffProfile           StaffProfile?
-  preference             UserPreference?
-  stockMovementRecords   StockMovement[]
-  createdInventoryLots   InventoryLot[]          @relation("LotCreator")
-  discardedInventoryLots InventoryLot[]          @relation("LotDiscarder")
-  createdRecipeVersions  RecipeVersion[]         @relation("RecipeVersionCreator")
-  producedBatches        ProductionBatch[]       @relation("BatchProducer")
-  approvedPurchaseOrders PurchaseOrder[]         @relation("ApprovedPurchaseOrders")
-  reversedStockReceipts  StockReceipt[]          @relation("ReversedStockReceipts")
-  createdRequisitions    PurchaseRequisition[]   @relation("RequisitionCreator")
-  decidedQuoteOffers     QuoteOffer[]            @relation("QuoteOfferDecider")
-  lostFoundItemRecords   LostFoundItem[]
-  supportTicketRecords   SupportTicket[]
-  supportMessageRecords  SupportMessage[]
-  auditEventRecords      AuditEvent[]
-  chatParticipants       ChatParticipant[]
-  chatMessages           ChatMessage[]
-  createdNotifications   Notification[]          @relation("NotificationCreator")
-  confirmedNotifications Notification[]          @relation("NotificationConfirmer")
-  notificationRecipients NotificationRecipient[]
-  blockedClients         ClientAccount[]         @relation("ClientBlocker")
-  archivedClients        ArchivedClientAccount[] @relation("ClientArchiver")
-  updatedSiteConfigs     SiteConfig[]            @relation("SiteConfigUpdater")
-  authoredSitePosts      SitePost[]              @relation("SitePostAuthor")
-  handledContactMessages SiteContactMessage[]    @relation("ContactHandler")
-  reviewedCareers        CareerApplication[]     @relation("CareerReviewer")
-  createdDjTracks        DjTrack[]               @relation("DjTrackCreator")
-  djQueueRequests        DjQueueItem[]           @relation("DjQueueActor")
-  updatedDjSettings      DjSettings[]            @relation("DjSettingsUpdater")
+  unit                      Unit                    @relation(fields: [unitId], references: [id])
+  openedShifts              Shift[]                 @relation("OpenedShifts")
+  closedShifts              Shift[]                 @relation("ClosedShifts")
+  voidedItems               OrderItem[]             @relation("VoidedItems")
+  deliveredItems            OrderItem[]             @relation("DeliveredItems")
+  processedOrders           Order[]
+  createdIncidents          Incident[]
+  checkInEventRecords       CheckInEvent[]
+  checkoutRecords           Checkout[]
+  cashMovementRecords       CashMovement[]
+  staffProfile              StaffProfile?
+  preference                UserPreference?
+  stockMovementRecords      StockMovement[]
+  createdInventoryPendings  InventoryItemPending[]  @relation("PendingCreator")
+  resolvedInventoryPendings InventoryItemPending[]  @relation("PendingResolver")
+  createdInventoryLots      InventoryLot[]          @relation("LotCreator")
+  discardedInventoryLots    InventoryLot[]          @relation("LotDiscarder")
+  createdRecipeVersions     RecipeVersion[]         @relation("RecipeVersionCreator")
+  producedBatches           ProductionBatch[]       @relation("BatchProducer")
+  approvedPurchaseOrders    PurchaseOrder[]         @relation("ApprovedPurchaseOrders")
+  reversedStockReceipts     StockReceipt[]          @relation("ReversedStockReceipts")
+  createdRequisitions       PurchaseRequisition[]   @relation("RequisitionCreator")
+  decidedQuoteOffers        QuoteOffer[]            @relation("QuoteOfferDecider")
+  lostFoundItemRecords      LostFoundItem[]
+  supportTicketRecords      SupportTicket[]
+  supportMessageRecords     SupportMessage[]
+  auditEventRecords         AuditEvent[]
+  chatParticipants          ChatParticipant[]
+  chatMessages              ChatMessage[]
+  createdNotifications      Notification[]          @relation("NotificationCreator")
+  confirmedNotifications    Notification[]          @relation("NotificationConfirmer")
+  notificationRecipients    NotificationRecipient[]
+  blockedClients            ClientAccount[]         @relation("ClientBlocker")
+  archivedClients           ArchivedClientAccount[] @relation("ClientArchiver")
+  updatedSiteConfigs        SiteConfig[]            @relation("SiteConfigUpdater")
+  authoredSitePosts         SitePost[]              @relation("SitePostAuthor")
+  handledContactMessages    SiteContactMessage[]    @relation("ContactHandler")
+  reviewedCareers           CareerApplication[]     @relation("CareerReviewer")
+  createdDjTracks           DjTrack[]               @relation("DjTrackCreator")
+  djQueueRequests           DjQueueItem[]           @relation("DjQueueActor")
+  updatedDjSettings         DjSettings[]            @relation("DjSettingsUpdater")
 }
 
 model UserPreference {
@@ -712,6 +714,14 @@ enum InventoryCatalogStatus {
   ALTERNATIVE
 }
 
+enum InventoryPendingReason {
+  NO_QUOTE
+  PRICE_TO_CONFIRM
+  PACK_UNIT_TO_CONFIRM
+  SUPPLIER_TO_CONFIRM
+  PHOTO_PENDING
+}
+
 enum PurchasePaymentStatus {
   PENDING
   PARTIAL
@@ -808,13 +818,17 @@ model InventoryItem {
   supplierId                   String?
   sku                          String?                   @db.VarChar(40)
   name                         String
+  brand                        String?                   @db.VarChar(80)
+  variant                      String?                   @db.VarChar(80)
+  idempotencyKey               String?                   @db.VarChar(80)
   category                     String?
   family                       String?                   @db.VarChar(80)
   measureUnit                  String
   baseUnit                     String                    @default("un") @db.VarChar(10)
   packName                     String?
   unitsPerPack                 Decimal                   @db.Decimal(14, 4)
-  packContent                  Decimal                   @default(1) @db.Decimal(14, 4)
+  packContent                  Decimal?                  @db.Decimal(14, 4)
+  isDraft                      Boolean                   @default(false)
   currentStock                 Decimal                   @db.Decimal(14, 4)
   minStock                     Decimal                   @db.Decimal(14, 4)
   averageCost                  Decimal                   @db.Decimal(14, 4)
@@ -833,6 +847,8 @@ model InventoryItem {
 
   unit                         Unit                      @relation(fields: [unitId], references: [id])
   supplier                     Supplier?                 @relation(fields: [supplierId], references: [id])
+  packRecords                  InventoryItemPack[]
+  pendingRecords               InventoryItemPending[]
   productStockComponentRecords ProductStockComponent[]
   inventoryLotRecords          InventoryLot[]
   producedByRecipes            Recipe[]                  @relation("RecipeOutputItem")
@@ -844,11 +860,59 @@ model InventoryItem {
   stockReceiptItemRecords      StockReceiptItem[]
   stockMovementRecords         StockMovement[]
 
+  @@unique([unitId, idempotencyKey])
   @@index([unitId])
   @@index([supplierId])
+  @@index([unitId, isActive])
   @@index([unitId, catalogStatus])
+  @@index([unitId, isDraft])
   @@index([unitId, sku])
+  @@index([unitId, brand])
   @@index([unitId, requiresValidityLabel])
+}
+
+model InventoryItemPack {
+  id                       String              @id @default(uuid())
+  inventoryItemId          String
+  packName                 String              @db.VarChar(60)
+  packContent              Decimal?            @db.Decimal(14, 4)
+  barcode                  String?             @db.VarChar(64)
+  isDefault                Boolean             @default(false)
+  isActive                 Boolean             @default(true)
+  notes                    String?             @db.VarChar(255)
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+
+  inventoryItem            InventoryItem       @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  quoteOfferRecords        QuoteOffer[]
+  purchaseOrderItemRecords PurchaseOrderItem[]
+  stockReceiptItemRecords  StockReceiptItem[]
+
+  @@index([inventoryItemId, isActive])
+  @@index([barcode])
+}
+
+model InventoryItemPending {
+  id              String                 @id @default(uuid())
+  inventoryItemId String
+  reason          InventoryPendingReason
+  note            String?                @db.VarChar(255)
+  origin          String?                @db.VarChar(120)
+  isResolved      Boolean                @default(false)
+  resolvedAt      DateTime?
+  resolvedById    String?
+  createdById     String?
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  inventoryItem   InventoryItem          @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  createdBy       User?                  @relation("PendingCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  resolvedBy      User?                  @relation("PendingResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([inventoryItemId, isResolved])
+  @@index([reason, isResolved])
+  @@index([createdById])
+  @@index([resolvedById])
 }
 
 model InventoryLot {
@@ -1080,6 +1144,7 @@ model QuoteOffer {
   quoteRoundId        String
   requisitionItemId   String?
   inventoryItemId     String
+  inventoryItemPackId String?
   supplierId          String
   offeredPackName     String?                  @db.VarChar(60)
   offeredPackContent  Decimal                  @db.Decimal(14, 4)
@@ -1104,6 +1169,7 @@ model QuoteOffer {
   quoteRound          QuoteRound               @relation(fields: [quoteRoundId], references: [id], onDelete: Cascade)
   requisitionItem     PurchaseRequisitionItem? @relation(fields: [requisitionItemId], references: [id], onDelete: SetNull)
   inventoryItem       InventoryItem            @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemPack   InventoryItemPack?       @relation(fields: [inventoryItemPackId], references: [id], onDelete: SetNull)
   supplier            Supplier                 @relation(fields: [supplierId], references: [id])
   decidedBy           User?                    @relation("QuoteOfferDecider", fields: [decidedById], references: [id], onDelete: SetNull)
   purchaseOrderItems  PurchaseOrderItem[]
@@ -1111,6 +1177,7 @@ model QuoteOffer {
   @@index([quoteRoundId, inventoryItemId])
   @@index([requisitionItemId])
   @@index([inventoryItemId])
+  @@index([inventoryItemPackId])
   @@index([supplierId])
   @@index([decidedById])
 }
@@ -1152,6 +1219,7 @@ model PurchaseOrderItem {
   id                      String             @id @default(uuid())
   purchaseOrderId         String
   inventoryItemId         String
+  inventoryItemPackId     String?
   quoteOfferId            String?
   quantity                Decimal            @db.Decimal(14, 4)
   unitCost                Decimal?           @db.Decimal(14, 4)
@@ -1163,11 +1231,13 @@ model PurchaseOrderItem {
 
   purchaseOrder           PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
   inventoryItem           InventoryItem      @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemPack       InventoryItemPack? @relation(fields: [inventoryItemPackId], references: [id], onDelete: SetNull)
   quoteOffer              QuoteOffer?        @relation(fields: [quoteOfferId], references: [id], onDelete: SetNull)
   stockReceiptItemRecords StockReceiptItem[]
 
   @@index([purchaseOrderId])
   @@index([inventoryItemId])
+  @@index([inventoryItemPackId])
   @@index([quoteOfferId])
 }
 
@@ -1203,7 +1273,11 @@ model StockReceiptItem {
   receiptId            String
   purchaseOrderItemId  String?
   inventoryItemId      String
+  inventoryItemPackId  String?
   quantity             Decimal            @db.Decimal(14, 4)
+  receivedPacks        Decimal?           @db.Decimal(14, 4)
+  packNameSnapshot     String?            @db.VarChar(60)
+  packContentSnapshot  Decimal?           @db.Decimal(14, 4)
   rejectedQuantity     Decimal            @default(0) @db.Decimal(14, 4)
   unitCost             Decimal            @db.Decimal(14, 4)
   divergenceReason     String?            @db.VarChar(255)
@@ -1213,11 +1287,13 @@ model StockReceiptItem {
   receipt              StockReceipt       @relation(fields: [receiptId], references: [id])
   purchaseOrderItem    PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id], onDelete: SetNull)
   inventoryItem        InventoryItem      @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemPack    InventoryItemPack? @relation(fields: [inventoryItemPackId], references: [id], onDelete: SetNull)
   stockMovementRecords StockMovement[]
 
   @@index([receiptId])
   @@index([purchaseOrderItemId])
   @@index([inventoryItemId])
+  @@index([inventoryItemPackId])
 }
 
 model StockMovement {

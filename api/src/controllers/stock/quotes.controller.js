@@ -1,290 +1,19 @@
-import prisma from '../config/db.js';
+import prisma from '../../config/db.js';
 import {
-  roundQty,
-  roundMoney,
   normalizeBaseUnit,
-  stockQtyToBaseQty,
   baseQtyToStockQty,
   evaluateQuoteRound
-} from '../services/procurementEngine.service.js';
-
-const MANAGER_ROLES = ['ADMIN', 'DEVELOPER'];
-
-function parsePositiveDecimal(raw) {
-  if (raw === '' || raw === null || raw === undefined) return null;
-  const str = String(raw).trim();
-  if (str.includes('-')) return null;
-  const num = parseFloat(str.replace(',', '.'));
-  if (!Number.isFinite(num) || num <= 0 || num > 100000000) return null;
-  return roundQty(num);
-}
-
-function parseNonNegativeDecimal(raw) {
-  if (raw === '' || raw === null || raw === undefined) return 0;
-  const str = String(raw).trim();
-  if (str.includes('-')) return null;
-  const num = parseFloat(str.replace(',', '.'));
-  if (!Number.isFinite(num) || num < 0 || num > 100000000) return null;
-  return roundQty(num);
-}
-
-function parseDateOnlyUtc(rawDate) {
-  if (!rawDate) return null;
-  const str = String(rawDate).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
-  const parsed = new Date(`${str}T12:00:00.000Z`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-async function computeOpenOrderBaseByItem(unitId, txClient = prisma) {
-  const openOrders = await txClient.purchaseOrder.findMany({
-    where: {
-      unitId,
-      status: { in: ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'] }
-    },
-    include: {
-      purchaseOrderItemRecords: {
-        include: { inventoryItem: true }
-      },
-      stockReceiptRecords: {
-        where: { status: 'CONFIRMED' },
-        include: { stockReceiptItemRecords: true }
-      }
-    }
-  });
-
-  const openBaseMap = new Map();
-
-  for (const po of openOrders) {
-    const receivedByLineId = new Map();
-    for (const rec of po.stockReceiptRecords || []) {
-      for (const ri of rec.stockReceiptItemRecords || []) {
-        if (ri.purchaseOrderItemId) {
-          receivedByLineId.set(
-            ri.purchaseOrderItemId,
-            roundQty((receivedByLineId.get(ri.purchaseOrderItemId) || 0) + parseFloat(ri.quantity || 0))
-          );
-        }
-      }
-    }
-
-    for (const line of po.purchaseOrderItemRecords || []) {
-      const ordered = parseFloat(line.quantity || 0);
-      const received = receivedByLineId.get(line.id) || 0;
-      const pendingStockQty = Math.max(0, ordered - received);
-      if (pendingStockQty <= 0) continue;
-
-      const pendingBase = stockQtyToBaseQty(pendingStockQty, line.inventoryItem);
-      openBaseMap.set(
-        line.inventoryItemId,
-        roundQty((openBaseMap.get(line.inventoryItemId) || 0) + pendingBase)
-      );
-    }
-  }
-
-  return openBaseMap;
-}
-
-export const getRequisitions = async (req, res) => {
-  try {
-    const unitId = req.user.unitId;
-    const requisitions = await prisma.purchaseRequisition.findMany({
-      where: { unitId },
-      include: {
-        createdBy: { select: { name: true } },
-        items: {
-          include: {
-            inventoryItem: {
-              select: {
-                id: true,
-                sku: true,
-                name: true,
-                category: true,
-                measureUnit: true,
-                baseUnit: true,
-                packName: true,
-                packContent: true,
-                catalogStatus: true
-              }
-            }
-          }
-        },
-        quoteRounds: {
-          select: { id: true, title: true, status: true, createdAt: true }
-        }
-      },
-      orderBy: { createdAt: 'desc' }
-    });
-
-    return res.json(
-      requisitions.map((r) => ({
-        id: r.id,
-        shortCode: `REQ-${r.id.slice(0, 6).toUpperCase()}`,
-        sector: r.sector,
-        eventLabel: r.eventLabel || '',
-        neededOn: r.neededOn ? r.neededOn.toISOString().split('T')[0] : '',
-        source: r.source || '',
-        priority: r.priority,
-        status: r.status,
-        notes: r.notes || '',
-        createdByName: r.createdBy?.name || 'Sistema',
-        createdAt: r.createdAt.toISOString(),
-        itemsCount: r.items.length,
-        quoteRounds: r.quoteRounds,
-        items: r.items.map((i) => ({
-          id: i.id,
-          inventoryItemId: i.inventoryItemId,
-          sku: i.inventoryItem?.sku || null,
-          name: i.inventoryItem?.name || 'Item',
-          category: i.inventoryItem?.category || 'Geral',
-          baseUnit: i.inventoryItem?.baseUnit || 'un',
-          packName: i.inventoryItem?.packName || 'Unidade',
-          packContent: parseFloat(i.inventoryItem?.packContent || 1),
-          catalogStatus: i.inventoryItem?.catalogStatus || 'ACTIVE',
-          requestedBaseQty: roundQty(parseFloat(i.requestedBaseQty || 0)),
-          requestedPacks: i.requestedPacks !== null ? roundQty(parseFloat(i.requestedPacks)) : null,
-          purchasedBaseQty: roundQty(parseFloat(i.purchasedBaseQty || 0)),
-          priority: i.priority,
-          originTag: i.originTag || '',
-          notes: i.notes || ''
-        }))
-      }))
-    );
-  } catch (error) {
-    console.error('Erro ao listar requisições de compra:', error);
-    return res.status(500).json({ error: 'Erro interno ao listar requisições de compra.' });
-  }
-};
-
-export const createRequisition = async (req, res) => {
-  try {
-    const unitId = req.user.unitId;
-    const actorId = req.user.id;
-    const {
-      sector,
-      eventLabel,
-      neededOn,
-      source,
-      priority = 'NORMAL',
-      notes,
-      openQuoteRound = true,
-      quoteTitle,
-      items = []
-    } = req.body || {};
-
-    const cleanSector = String(sector || '').trim().slice(0, 80) || 'Bar';
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Adicione pelo menos um item à lista de necessidade.' });
-    }
-
-    const neededDate = parseDateOnlyUtc(neededOn);
-    const cleanPriority = ['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(String(priority).toUpperCase())
-      ? String(priority).toUpperCase()
-      : 'NORMAL';
-
-    const outcome = await prisma.$transaction(async (tx) => {
-      const invIds = [...new Set(items.map((i) => String(i?.inventoryItemId || '').trim()).filter(Boolean))];
-      const dbItems = await tx.inventoryItem.findMany({
-        where: { unitId, id: { in: invIds }, isActive: true }
-      });
-      const invMap = new Map(dbItems.map((i) => [i.id, i]));
-
-      const reqLines = [];
-      for (const raw of items) {
-        const inv = invMap.get(String(raw?.inventoryItemId || '').trim());
-        if (!inv) continue;
-
-        const standardContent = parseFloat(inv.packContent || inv.unitsPerPack || 1);
-        const requestedPacks = raw?.requestedPacks ? parsePositiveDecimal(raw.requestedPacks) : null;
-        let requestedBaseQty = raw?.requestedBaseQty ? parsePositiveDecimal(raw.requestedBaseQty) : null;
-
-        if (requestedBaseQty === null && requestedPacks !== null) {
-          requestedBaseQty = roundQty(requestedPacks * standardContent);
-        }
-        if (requestedBaseQty === null) continue;
-
-        reqLines.push({
-          inventoryItemId: inv.id,
-          requestedBaseQty,
-          requestedPacks: requestedPacks ?? (standardContent > 0 ? roundQty(requestedBaseQty / standardContent) : null),
-          purchasedBaseQty: parseNonNegativeDecimal(raw?.purchasedBaseQty) ?? 0,
-          priority: ['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(String(raw?.priority || '').toUpperCase())
-            ? String(raw.priority).toUpperCase()
-            : cleanPriority,
-          originTag: raw?.originTag ? String(raw.originTag).trim().slice(0, 60) : (source ? String(source).trim().slice(0, 60) : null),
-          notes: raw?.notes ? String(raw.notes).trim().slice(0, 255) : null
-        });
-      }
-
-      if (reqLines.length === 0) {
-        throw { status: 400, message: 'Nenhum item válido com quantidade positiva foi informado.' };
-      }
-
-      const requisition = await tx.purchaseRequisition.create({
-        data: {
-          unitId,
-          createdById: actorId,
-          sector: cleanSector,
-          eventLabel: eventLabel ? String(eventLabel).trim().slice(0, 120) : null,
-          neededOn: neededDate,
-          source: source ? String(source).trim().slice(0, 60) : 'Manual',
-          priority: cleanPriority,
-          status: openQuoteRound ? 'QUOTING' : 'OPEN',
-          notes: notes ? String(notes).trim().slice(0, 1000) : null,
-          items: { create: reqLines }
-        }
-      });
-
-      let quoteRound = null;
-      if (openQuoteRound) {
-        const defaultTitle =
-          String(quoteTitle || '').trim().slice(0, 160) ||
-          `Cotação ${cleanSector}${eventLabel ? ` · ${String(eventLabel).trim()}` : ''}`;
-
-        quoteRound = await tx.quoteRound.create({
-          data: {
-            unitId,
-            requisitionId: requisition.id,
-            title: defaultTitle,
-            referenceDate: neededDate || new Date(),
-            status: 'OPEN',
-            notes: notes ? String(notes).trim().slice(0, 1000) : null
-          }
-        });
-      }
-
-      await tx.auditEvent.create({
-        data: {
-          unitId,
-          actorId,
-          action: 'PROCUREMENT_REQUISITION_CREATED',
-          entityType: 'PurchaseRequisition',
-          entityId: requisition.id,
-          details: {
-            sector: cleanSector,
-            itemsCount: reqLines.length,
-            quoteRoundId: quoteRound?.id || null
-          }
-        }
-      });
-
-      return { requisition, quoteRound };
-    });
-
-    const io = req.app.get('io');
-    if (io) io.emit('stock_updated', { unitId });
-
-    return res.status(201).json({
-      success: true,
-      requisition: outcome.requisition,
-      quoteRound: outcome.quoteRound
-    });
-  } catch (error) {
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    console.error('Erro ao criar requisição de compra:', error);
-    return res.status(500).json({ error: 'Erro interno ao criar lista de necessidade.' });
-  }
-};
+} from '../../services/procurementEngine.service.js';
+import {
+  MANAGER_ROLES,
+  roundQty,
+  roundMoney,
+  parsePositiveDecimal,
+  parseNonNegativeDecimal,
+  parseDateOnlyUtc,
+  formatPackOption,
+  computeOpenOrderBaseByItem
+} from './stock.helpers.js';
 
 export const getQuoteRounds = async (req, res) => {
   try {
@@ -400,8 +129,6 @@ export const getQuoteRoundDetail = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const { id } = req.params;
-    const planningMode = req.query.planningMode === 'OPERATIONAL' ? 'OPERATIONAL' : 'EXCEL_V06';
-    const rankingMode = req.query.rankingMode === 'EFFECTIVE_COST' ? 'EFFECTIVE_COST' : 'V06_UNIT_BASE';
 
     const round = await prisma.quoteRound.findFirst({
       where: { id, unitId },
@@ -410,14 +137,31 @@ export const getQuoteRoundDetail = async (req, res) => {
           include: {
             createdBy: { select: { name: true } },
             items: {
-              include: { inventoryItem: true }
+              include: {
+                inventoryItem: {
+                  include: {
+                    packRecords: {
+                      where: { isActive: true },
+                      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }]
+                    }
+                  }
+                }
+              }
             }
           }
         },
         offers: {
           include: {
             supplier: true,
-            inventoryItem: true,
+            inventoryItemPack: true,
+            inventoryItem: {
+              include: {
+                packRecords: {
+                  where: { isActive: true },
+                  orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }]
+                }
+              }
+            },
             decidedBy: { select: { name: true } }
           },
           orderBy: { createdAt: 'asc' }
@@ -440,8 +184,36 @@ export const getQuoteRoundDetail = async (req, res) => {
       requisitionItems: round.requisition?.items || [],
       offers: round.offers || [],
       openOrderBaseByItemId,
-      planningMode,
-      rankingMode
+      planningMode: 'EXCEL_V06',
+      rankingMode: 'V06_UNIT_BASE'
+    });
+
+    const itemMetaMap = new Map();
+    for (const ri of round.requisition?.items || []) {
+      if (ri.inventoryItem) itemMetaMap.set(ri.inventoryItemId, ri.inventoryItem);
+    }
+    for (const o of round.offers || []) {
+      if (o.inventoryItem && !itemMetaMap.has(o.inventoryItemId)) {
+        itemMetaMap.set(o.inventoryItemId, o.inventoryItem);
+      }
+    }
+
+    const offerPackIdMap = new Map(
+      (round.offers || []).map((o) => [o.id, o.inventoryItemPackId || null])
+    );
+
+    evaluation.lines = evaluation.lines.map((line) => {
+      const inv = itemMetaMap.get(line.inventoryItemId);
+      return {
+        ...line,
+        brand: inv?.brand || '',
+        variant: inv?.variant || '',
+        packs: (inv?.packRecords || []).map(formatPackOption),
+        offers: (line.offers || []).map((o) => ({
+          ...o,
+          inventoryItemPackId: offerPackIdMap.get(o.id) || null
+        }))
+      };
     });
 
     return res.json({
@@ -497,10 +269,35 @@ export const saveQuoteOffer = async (req, res) => {
       return res.status(404).json({ error: 'Insumo não encontrado no estoque ativo.' });
     }
 
-    const offeredPackContent = parsePositiveDecimal(data.offeredPackContent);
+    let selectedPack = null;
+    const rawPackId = String(data.inventoryItemPackId || '').trim();
+    if (rawPackId) {
+      selectedPack = await prisma.inventoryItemPack.findFirst({
+        where: { id: rawPackId, inventoryItemId: inventoryItem.id, isActive: true }
+      });
+      if (!selectedPack) {
+        return res.status(404).json({ error: 'Embalagem de compra selecionada não encontrada para este insumo.' });
+      }
+    }
+
+    const packContentFromRecord =
+      selectedPack?.packContent !== null && selectedPack?.packContent !== undefined
+        ? parsePositiveDecimal(selectedPack.packContent)
+        : null;
+
+    const offeredPackContent = parsePositiveDecimal(data.offeredPackContent) ?? packContentFromRecord;
     const packPrice = parsePositiveDecimal(data.packPrice);
-    if (offeredPackContent === null || packPrice === null) {
-      return res.status(400).json({ error: 'Conteúdo da embalagem ofertada e preço devem ser maiores que zero.' });
+
+    if (offeredPackContent === null) {
+      return res.status(400).json({
+        error: selectedPack
+          ? `A embalagem "${selectedPack.packName}" está sem conteúdo confirmado. Informe o conteúdo real na unidade-base ou confirme a embalagem no cadastro.`
+          : 'Conteúdo da embalagem ofertada deve ser maior que zero.'
+      });
+    }
+
+    if (packPrice === null) {
+      return res.status(400).json({ error: 'Preço da embalagem deve ser maior que zero.' });
     }
 
     const normalizedUnit = normalizeBaseUnit(data.baseUnit || inventoryItem.baseUnit);
@@ -559,8 +356,12 @@ export const saveQuoteOffer = async (req, res) => {
         quoteRoundId: round.id,
         requisitionItemId,
         inventoryItemId: inventoryItem.id,
+        inventoryItemPackId: selectedPack?.id || null,
         supplierId,
-        offeredPackName: data.offeredPackName ? String(data.offeredPackName).trim().slice(0, 60) : (inventoryItem.packName || 'Embalagem'),
+        offeredPackName:
+          data.offeredPackName
+            ? String(data.offeredPackName).trim().slice(0, 60)
+            : selectedPack?.packName || inventoryItem.packName || 'Embalagem',
         offeredPackContent,
         baseUnit: normalizedUnit,
         packPrice,
@@ -600,6 +401,7 @@ export const saveQuoteOffer = async (req, res) => {
           details: {
             quoteRoundId: round.id,
             inventoryItemId: inventoryItem.id,
+            inventoryItemPackId: selectedPack?.id || null,
             supplierId,
             packPrice,
             offeredPackContent,
@@ -661,7 +463,6 @@ export const selectQuoteOffer = async (req, res) => {
     }
 
     await prisma.$transaction(async (tx) => {
-      // Limpa seleção manual anterior para o mesmo item nesta rodada
       await tx.quoteOffer.updateMany({
         where: {
           quoteRoundId: existing.quoteRoundId,
@@ -730,8 +531,6 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
 
     const { id: quoteRoundId } = req.params;
     const {
-      planningMode = 'EXCEL_V06',
-      rankingMode = 'V06_UNIT_BASE',
       supplierIds = null,
       allowProvisional = false,
       expectedDate = null
@@ -770,15 +569,17 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
       requisitionItems: round.requisition?.items || [],
       offers: round.offers || [],
       openOrderBaseByItemId,
-      planningMode: planningMode === 'OPERATIONAL' ? 'OPERATIONAL' : 'EXCEL_V06',
-      rankingMode: rankingMode === 'EFFECTIVE_COST' ? 'EFFECTIVE_COST' : 'V06_UNIT_BASE'
+      planningMode: 'EXCEL_V06',
+      rankingMode: 'V06_UNIT_BASE'
     });
 
+    const offerById = new Map((round.offers || []).map((o) => [o.id, o]));
     const supplierFilter = Array.isArray(supplierIds) && supplierIds.length > 0 ? new Set(supplierIds) : null;
 
     const linesToOrder = evaluation.lines.filter((line) => {
       if (!line.chosenOffer || !line.chosenOffer.eligible) return false;
       if (line.activeDemandBase <= 0 || line.chosenOffer.packsToOrder <= 0) return false;
+      if (line.isDraft) return false;
       if (line.blockedByCatalog) return false;
       if (line.blockedByProvisional && !(allowProvisional && isManager)) return false;
       if (supplierFilter && !supplierFilter.has(line.chosenOffer.supplierId)) return false;
@@ -788,7 +589,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
     if (linesToOrder.length === 0) {
       return res.status(400).json({
         error:
-          'Nenhuma linha pronta para gerar pedido. Verifique itens sem cotação elegível, status cadastral (Revisar/Futuro/Inativo) ou ofertas provisórias sem disponibilidade/validade confirmadas.'
+          'Nenhuma linha pronta para gerar pedido. Ofertas provisórias (Preço a confirmar), itens sem cotação ou insumos em rascunho sem embalagem confirmada não viram pedido automaticamente.'
       });
     }
 
@@ -813,8 +614,10 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
 
         for (const line of supLines) {
           const offer = line.chosenOffer;
-          const invItem = round.requisition?.items?.find((ri) => ri.inventoryItemId === line.inventoryItemId)?.inventoryItem
-            || round.offers.find((o) => o.inventoryItemId === line.inventoryItemId)?.inventoryItem;
+          const rawOffer = offerById.get(offer.id);
+          const invItem =
+            round.requisition?.items?.find((ri) => ri.inventoryItemId === line.inventoryItemId)?.inventoryItem ||
+            round.offers.find((o) => o.inventoryItemId === line.inventoryItemId)?.inventoryItem;
 
           const stockQty = baseQtyToStockQty(offer.deliveredBaseQty, invItem);
           const contractedUnitCost = stockQty > 0 ? roundQty(offer.merchandiseTotal / stockQty) : offer.packPrice;
@@ -824,6 +627,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
 
           orderLinesPayload.push({
             inventoryItemId: line.inventoryItemId,
+            inventoryItemPackId: rawOffer?.inventoryItemPackId || null,
             quoteOfferId: offer.id,
             quantity: stockQty > 0 ? stockQty : offer.packsToOrder,
             unitCost: contractedUnitCost,
@@ -833,10 +637,9 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
             packPrice: offer.packPrice,
             notes: line.isManualDecision && offer.selectionReason
               ? `Decisão manual: ${offer.selectionReason}`
-              : `Cotação ${round.title} (${planningMode})`
+              : `Cotação ${round.title}`
           });
 
-          // Atualiza purchasedBaseQty na linha da requisição
           if (!line.isSynthetic) {
             await tx.purchaseRequisitionItem.update({
               where: { id: line.id },
@@ -863,8 +666,6 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
             conditionsSnapshot: {
               quoteRoundId: round.id,
               quoteRoundTitle: round.title,
-              planningMode,
-              rankingMode,
               referenceDate: evaluation.referenceDate,
               allowProvisional: Boolean(allowProvisional && isManager)
             },
@@ -908,9 +709,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
           entityId: round.id,
           details: {
             ordersCount: ordersCreated.length,
-            linesCount: linesToOrder.length,
-            planningMode,
-            rankingMode
+            linesCount: linesToOrder.length
           }
         }
       });

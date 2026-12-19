@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Truck, Plus, Edit2, MapPin, Phone, Clock, Wallet, X, Loader2 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 const INITIAL_SUPPLIER = {
@@ -19,6 +20,8 @@ const INITIAL_SUPPLIER = {
 
 export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isSaving, error }) {
   const [editing, setEditing] = useState(null);
+  const listDrag = useDragToScroll('y');
+  const modalDrag = useDragToScroll('y');
 
   const handleOpenNew = () => setEditing(INITIAL_SUPPLIER);
 
@@ -65,7 +68,10 @@ export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isS
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-8">
+      <div
+        {...listDrag.dragProps}
+        className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8 cursor-grab active:cursor-grabbing"
+      >
         {isLoading ? (
           <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
         ) : suppliers.length === 0 ? (
@@ -134,9 +140,10 @@ export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isS
           onClick={() => setEditing(null)}
         >
           <form
+            {...modalDrag.dragProps}
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleSubmit}
-            className="surface-solid border border-solid-border-strong rounded-3xl p-6 w-full max-w-2xl max-h-[85vh] overflow-y-auto no-scrollbar flex flex-col gap-4 shadow-2xl"
+            className="surface-solid border border-solid-border-strong rounded-3xl p-6 w-full max-w-2xl max-h-[85vh] overflow-y-auto no-scrollbar flex flex-col gap-4 shadow-2xl cursor-grab active:cursor-grabbing"
           >
             <div className="flex items-center justify-between border-b border-solid-border pb-3">
               <h3 className="text-base font-bold text-ink">

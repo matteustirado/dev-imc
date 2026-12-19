@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Sparkles
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { STORAGE_CONDITIONS } from '../estoque/useStock';
 import { useRecipesAndValidity } from './useRecipesAndValidity';
@@ -54,13 +55,18 @@ const INITIAL_RECIPE_FORM = {
 };
 
 export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRequisitionCreated }) {
-  const [subTab, setSubTab] = useState('RECIPES'); // RECIPES | BATCHES | PLAN
+  const recipesDrag = useDragToScroll('y');
+  const batchesDrag = useDragToScroll('y');
+  const planLeftDrag = useDragToScroll('y');
+  const planRightDrag = useDragToScroll('y');
+  const modalDrag = useDragToScroll('y');
+
+  const [subTab, setSubTab] = useState('RECIPES');
   const [editingRecipe, setEditingRecipe] = useState(null);
   const [produceModalRecipe, setProduceModalRecipe] = useState(null);
   const [produceForm, setProduceForm] = useState({ multiplier: '1', shelfLifeDays: '', storageCondition: STORAGE_CONDITIONS[0], notes: '' });
   const [labelModalLot, setLabelModalLot] = useState(null);
 
-  // Plano por meta
   const [planTargets, setPlanTargets] = useState({});
   const [planWastePct, setPlanWastePct] = useState('15');
   const [planEventLabel, setPlanEventLabel] = useState('Operação 48h');
@@ -68,6 +74,11 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
 
   const { state, actions, mutations } = useRecipesAndValidity();
   const { menuProducts, recipes, batches, loadingRecipes, loadingBatches, actionError } = state;
+
+  const activeStockItems = useMemo(
+    () => (stockItems || []).filter((i) => i.isActive !== false),
+    [stockItems]
+  );
 
   const subRecipesList = useMemo(
     () => recipes.filter((r) => r.kind === 'SUB_RECIPE'),
@@ -141,7 +152,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
         if (c.id !== id) return c;
         const next = { ...c, [field]: value };
         if (field === 'inventoryItemId' && value) {
-          const inv = stockItems.find((i) => i.id === value);
+          const inv = activeStockItems.find((i) => i.id === value);
           if (inv) {
             next.baseUnit = inv.baseUnit || 'un';
             next.countsInVolume = (inv.baseUnit || 'un') === 'ml';
@@ -308,7 +319,10 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
       )}
 
       {subTab === 'RECIPES' ? (
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-8">
+        <div
+          {...recipesDrag.dragProps}
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8 cursor-grab active:cursor-grabbing"
+        >
           {loadingRecipes ? (
             <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
           ) : recipes.length === 0 ? (
@@ -425,34 +439,39 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
           )}
         </div>
       ) : subTab === 'BATCHES' ? (
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-8 flex flex-col gap-2">
-          {loadingBatches ? (
-            <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
-          ) : batches.length === 0 ? (
-            <div className="py-12 text-center text-sm text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
-              Nenhum lote interno produzido ainda.
-            </div>
-          ) : batches.map((b) => (
-            <div key={b.id} className="list-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <strong className="text-sm font-bold text-ink">{b.outputName}</strong>
-                  <span className="px-2 py-0.5 rounded bg-solid-panel border border-solid-border font-mono text-[10.5px] font-bold">
-                    {b.lotCode}
+        <div
+          {...batchesDrag.dragProps}
+          className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8 cursor-grab active:cursor-grabbing"
+        >
+          <div className="flex flex-col gap-2">
+            {loadingBatches ? (
+              <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
+            ) : batches.length === 0 ? (
+              <div className="py-12 text-center text-sm text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
+                Nenhum lote interno produzido ainda.
+              </div>
+            ) : batches.map((b) => (
+              <div key={b.id} className="list-card shrink-0 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <strong className="text-sm font-bold text-ink">{b.outputName}</strong>
+                    <span className="px-2 py-0.5 rounded bg-solid-panel border border-solid-border font-mono text-[10.5px] font-bold">
+                      {b.lotCode}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-ink-muted block mt-0.5">
+                    Ficha: {b.recipeName} ({b.multiplier}×) · Produzido: <strong>{b.producedQty} {b.unit}</strong> · Validade: {b.expiresAt ? formatLabelDateOnly(b.expiresAt) : '—'} · Por {b.producedByName}
                   </span>
                 </div>
-                <span className="text-[11px] text-ink-muted block mt-0.5">
-                  Ficha: {b.recipeName} ({b.multiplier}×) · Produzido: <strong>{b.producedQty} {b.unit}</strong> · Validade: {b.expiresAt ? formatLabelDateOnly(b.expiresAt) : '—'} · Por {b.producedByName}
-                </span>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-right tabular-nums">
-                  <strong className="text-sm font-bold text-ink block">{formatCurrency(b.totalCost)}</strong>
-                  <span className="text-[10.5px] text-ink-muted">{formatCurrency(b.unitCost)}/{b.unit}</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <div className="text-right tabular-nums">
+                    <strong className="text-sm font-bold text-ink block">{formatCurrency(b.totalCost)}</strong>
+                    <span className="text-[10.5px] text-ink-muted">{formatCurrency(b.unitCost)}/{b.unit}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       ) : (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
@@ -483,25 +502,30 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col gap-2">
-              {recipes.filter((r) => r.kind !== 'SUB_RECIPE').map((r) => (
-                <div key={r.id} className="list-card px-4 py-2.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <strong className="text-xs font-bold text-ink block truncate">
-                      {r.name}{r.variantName ? ` · ${r.variantName}` : ''}
-                    </strong>
-                    <span className="text-[10.5px] text-ink-muted">Meta em {r.currentVersion?.yieldUnit || 'doses'}</span>
+            <div
+              {...planLeftDrag.dragProps}
+              className="flex-1 min-h-0 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing"
+            >
+              <div className="flex flex-col gap-2">
+                {recipes.filter((r) => r.kind !== 'SUB_RECIPE').map((r) => (
+                  <div key={r.id} className="list-card shrink-0 px-4 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <strong className="text-xs font-bold text-ink block truncate">
+                        {r.name}{r.variantName ? ` · ${r.variantName}` : ''}
+                      </strong>
+                      <span className="text-[10.5px] text-ink-muted">Meta em {r.currentVersion?.yieldUnit || 'doses'}</span>
+                    </div>
+                    <input
+                      type="number"
+                      min="0"
+                      value={planTargets[r.id] || ''}
+                      onChange={(e) => setPlanTargets((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                      placeholder="0"
+                      className="pos-input w-24 h-9 text-xs font-bold text-center tabular-nums"
+                    />
                   </div>
-                  <input
-                    type="number"
-                    min="0"
-                    value={planTargets[r.id] || ''}
-                    onChange={(e) => setPlanTargets((prev) => ({ ...prev, [r.id]: e.target.value }))}
-                    placeholder="0"
-                    className="pos-input w-24 h-9 text-xs font-bold text-center tabular-nums"
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
             <button
@@ -532,32 +556,37 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col gap-2">
-              {!planPreview ? (
-                <div className="py-12 text-center text-xs text-ink-muted">
-                  Informe as metas ao lado e clique em "Simular Explosão de Insumos".
-                </div>
-              ) : planPreview.length === 0 ? (
-                <div className="py-12 text-center text-xs text-ink-muted">Nenhum insumo encontrado nas metas informadas.</div>
-              ) : planPreview.map((row) => (
-                <div key={row.inventoryItemId} className="list-card px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-                  <div className="min-w-0">
-                    <strong className="font-bold text-ink block truncate">{row.name}</strong>
-                    <span className="text-[10.5px] text-ink-muted">
-                      Necessário: {row.requiredBaseQty} {row.baseUnit} · Estoque: {row.currentStockBase} {row.baseUnit}
-                    </span>
+            <div
+              {...planRightDrag.dragProps}
+              className="flex-1 min-h-0 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing"
+            >
+              <div className="flex flex-col gap-2">
+                {!planPreview ? (
+                  <div className="py-12 text-center text-xs text-ink-muted">
+                    Informe as metas ao lado e clique em "Simular Explosão de Insumos".
                   </div>
-                  <div className="text-right shrink-0">
-                    {row.netBaseToBuy > 0 ? (
-                      <span className="font-black text-warning tabular-nums">
-                        Comprar {row.netBaseToBuy} {row.baseUnit} ({row.estimatedPacks}× {row.packName})
+                ) : planPreview.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-ink-muted">Nenhum insumo encontrado nas metas informadas.</div>
+                ) : planPreview.map((row) => (
+                  <div key={row.inventoryItemId} className="list-card shrink-0 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <strong className="font-bold text-ink block truncate">{row.name}</strong>
+                      <span className="text-[10.5px] text-ink-muted">
+                        Necessário: {row.requiredBaseQty} {row.baseUnit} · Estoque: {row.currentStockBase} {row.baseUnit}
                       </span>
-                    ) : (
-                      <span className="font-bold text-success">Coberto</span>
-                    )}
+                    </div>
+                    <div className="text-right shrink-0">
+                      {row.netBaseToBuy > 0 ? (
+                        <span className="font-black text-warning tabular-nums">
+                          Comprar {row.netBaseToBuy} {row.baseUnit} ({row.estimatedPacks}× {row.packName})
+                        </span>
+                      ) : (
+                        <span className="font-bold text-success">Coberto</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -587,172 +616,177 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto no-scrollbar flex flex-col gap-4 pr-1">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div className="flex flex-col gap-1 md:col-span-2">
-                  <label className="text-xs font-semibold text-ink-muted">Nome da Ficha *</label>
-                  <input required type="text" value={editingRecipe.name} onChange={(e) => setEditingRecipe({ ...editingRecipe, name: e.target.value })} placeholder="Ex: Gin Tropical ou Xarope de Açúcar" className="pos-input font-semibold" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Variante (Opcional)</label>
-                  <input type="text" value={editingRecipe.variantName} onChange={(e) => setEditingRecipe({ ...editingRecipe, variantName: e.target.value })} placeholder="Ex: Limão / Maracujá" className="pos-input font-semibold" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Tipo</label>
-                  <select value={editingRecipe.kind} onChange={(e) => setEditingRecipe({ ...editingRecipe, kind: e.target.value })} className="pos-input font-semibold">
-                    <option value="DRINK">Drink / Coquetel</option>
-                    <option value="SUB_RECIPE">Preparado / Pré-batch</option>
-                    <option value="FOOD">Alimentação</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Produto de Venda no Cardápio (Opcional)</label>
-                  <select value={editingRecipe.productId} onChange={(e) => setEditingRecipe({ ...editingRecipe, productId: e.target.value })} className="pos-input font-semibold">
-                    <option value="">Sem vínculo direto com PDV</option>
-                    {menuProducts.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name} ({formatCurrency(p.price)})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Item Preparado Gerado no Estoque (p/ Produção & Etiqueta)</label>
-                  <select value={editingRecipe.outputInventoryItemId} onChange={(e) => setEditingRecipe({ ...editingRecipe, outputInventoryItemId: e.target.value })} className="pos-input font-semibold">
-                    <option value="">Nenhum (preparo na hora)</option>
-                    {stockItems.map((i) => (
-                      <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name} ({i.unit})</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Rendimento</label>
-                  <input type="number" step="any" min="0.01" value={editingRecipe.yieldQty} onChange={(e) => setEditingRecipe({ ...editingRecipe, yieldQty: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Unid. Rend.</label>
-                  <input type="text" value={editingRecipe.yieldUnit} onChange={(e) => setEditingRecipe({ ...editingRecipe, yieldUnit: e.target.value })} placeholder="dose / ml" className="pos-input font-semibold text-center" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Diluição %</label>
-                  <input type="number" step="any" min="0" value={editingRecipe.dilutionPct} onChange={(e) => setEditingRecipe({ ...editingRecipe, dilutionPct: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">CMV-Alvo %</label>
-                  <input type="number" step="any" min="1" value={editingRecipe.targetCmvPct} onChange={(e) => setEditingRecipe({ ...editingRecipe, targetCmvPct: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Validade (dias)</label>
-                  <input type="number" min="1" value={editingRecipe.shelfLifeDays} onChange={(e) => setEditingRecipe({ ...editingRecipe, shelfLifeDays: e.target.value })} placeholder="Ex: 5" className="pos-input font-bold tabular-nums text-center" />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-ink-muted">Conservação</label>
-                  <select value={editingRecipe.storageCondition} onChange={(e) => setEditingRecipe({ ...editingRecipe, storageCondition: e.target.value })} className="pos-input text-xs font-semibold">
-                    {STORAGE_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-ink">Componentes da Ficha</span>
-                  <button type="button" onClick={addComponentRow} className="h-8 px-3 rounded-xl bg-accent-soft text-accent border border-accent/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
-                    <Plus size={12} /> Componente
-                  </button>
+            <div
+              {...modalDrag.dragProps}
+              className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 cursor-grab active:cursor-grabbing"
+            >
+              <div className="flex flex-col gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div className="flex flex-col gap-1 md:col-span-2">
+                    <label className="text-xs font-semibold text-ink-muted">Nome da Ficha *</label>
+                    <input required type="text" value={editingRecipe.name} onChange={(e) => setEditingRecipe({ ...editingRecipe, name: e.target.value })} placeholder="Ex: Gin Tropical ou Xarope de Açúcar" className="pos-input font-semibold" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Variante (Opcional)</label>
+                    <input type="text" value={editingRecipe.variantName} onChange={(e) => setEditingRecipe({ ...editingRecipe, variantName: e.target.value })} placeholder="Ex: Limão / Maracujá" className="pos-input font-semibold" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Tipo</label>
+                    <select value={editingRecipe.kind} onChange={(e) => setEditingRecipe({ ...editingRecipe, kind: e.target.value })} className="pos-input font-semibold">
+                      <option value="DRINK">Drink / Coquetel</option>
+                      <option value="SUB_RECIPE">Preparado / Pré-batch</option>
+                      <option value="FOOD">Alimentação</option>
+                    </select>
+                  </div>
                 </div>
 
-                {editingRecipe.components.map((comp) => (
-                  <div key={comp.id} className="grid grid-cols-1 md:grid-cols-[2fr_1.1fr_80px_70px_70px_auto_36px] gap-2 items-center bg-solid-card p-2.5 rounded-xl border border-solid-border">
-                    <select
-                      value={comp.inventoryItemId}
-                      onChange={(e) => handleComponentChange(comp.id, 'inventoryItemId', e.target.value)}
-                      className="pos-input h-9 text-xs font-semibold"
-                    >
-                      <option value="">Insumo do estoque...</option>
-                      {stockItems.map((i) => (
-                        <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name}</option>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Produto de Venda no Cardápio (Opcional)</label>
+                    <select value={editingRecipe.productId} onChange={(e) => setEditingRecipe({ ...editingRecipe, productId: e.target.value })} className="pos-input font-semibold">
+                      <option value="">Sem vínculo direto com PDV</option>
+                      {menuProducts.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name} ({formatCurrency(p.price)})</option>
                       ))}
                     </select>
-
-                    <select
-                      value={comp.stage}
-                      onChange={(e) => handleComponentChange(comp.id, 'stage', e.target.value)}
-                      className="pos-input h-9 text-xs font-semibold"
-                    >
-                      {STAGE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Item Preparado Gerado no Estoque (p/ Produção & Etiqueta)</label>
+                    <select value={editingRecipe.outputInventoryItemId} onChange={(e) => setEditingRecipe({ ...editingRecipe, outputInventoryItemId: e.target.value })} className="pos-input font-semibold">
+                      <option value="">Nenhum (preparo na hora)</option>
+                      {activeStockItems.map((i) => (
+                        <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name} ({i.unit})</option>
+                      ))}
                     </select>
+                  </div>
+                </div>
 
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      value={comp.quantity}
-                      onChange={(e) => handleComponentChange(comp.id, 'quantity', e.target.value)}
-                      placeholder="Dose"
-                      className="pos-input h-9 text-xs font-bold text-center tabular-nums"
-                    />
-
-                    <select
-                      value={comp.baseUnit}
-                      onChange={(e) => handleComponentChange(comp.id, 'baseUnit', e.target.value)}
-                      className="pos-input h-9 text-xs font-bold"
-                    >
-                      <option value="ml">ml</option>
-                      <option value="g">g</option>
-                      <option value="un">un</option>
+                <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Rendimento</label>
+                    <input type="number" step="any" min="0.01" value={editingRecipe.yieldQty} onChange={(e) => setEditingRecipe({ ...editingRecipe, yieldQty: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Unid. Rend.</label>
+                    <input type="text" value={editingRecipe.yieldUnit} onChange={(e) => setEditingRecipe({ ...editingRecipe, yieldUnit: e.target.value })} placeholder="dose / ml" className="pos-input font-semibold text-center" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Diluição %</label>
+                    <input type="number" step="any" min="0" value={editingRecipe.dilutionPct} onChange={(e) => setEditingRecipe({ ...editingRecipe, dilutionPct: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">CMV-Alvo %</label>
+                    <input type="number" step="any" min="1" value={editingRecipe.targetCmvPct} onChange={(e) => setEditingRecipe({ ...editingRecipe, targetCmvPct: e.target.value })} className="pos-input font-bold tabular-nums text-center" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Validade (dias)</label>
+                    <input type="number" min="1" value={editingRecipe.shelfLifeDays} onChange={(e) => setEditingRecipe({ ...editingRecipe, shelfLifeDays: e.target.value })} placeholder="Ex: 5" className="pos-input font-bold tabular-nums text-center" />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs font-semibold text-ink-muted">Conservação</label>
+                    <select value={editingRecipe.storageCondition} onChange={(e) => setEditingRecipe({ ...editingRecipe, storageCondition: e.target.value })} className="pos-input text-xs font-semibold">
+                      {STORAGE_CONDITIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
+                  </div>
+                </div>
 
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      max="100"
-                      value={comp.abvPct}
-                      onChange={(e) => handleComponentChange(comp.id, 'abvPct', e.target.value)}
-                      placeholder="ABV%"
-                      className="pos-input h-9 text-xs font-bold text-center tabular-nums"
-                    />
-
-                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted whitespace-nowrap px-1 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={comp.baseUnit !== 'ml'}
-                        checked={comp.countsInVolume && comp.baseUnit === 'ml'}
-                        onChange={(e) => handleComponentChange(comp.id, 'countsInVolume', e.target.checked)}
-                      />
-                      <span>Vol.</span>
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={() => removeComponentRow(comp.id)}
-                      className="w-9 h-9 rounded-lg bg-danger-soft text-danger flex items-center justify-center cursor-pointer"
-                    >
-                      <X size={13} />
+                <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-ink">Componentes da Ficha</span>
+                    <button type="button" onClick={addComponentRow} className="h-8 px-3 rounded-xl bg-accent-soft text-accent border border-accent/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                      <Plus size={12} /> Componente
                     </button>
                   </div>
-                ))}
 
-                {subRecipesList.length > 0 && (
-                  <span className="text-[10.5px] text-ink-muted">
-                    Dica: para usar um pré-batch ou xarope como ingrediente de um drink, selecione o próprio item preparado no campo "Insumo do estoque" acima (evita dupla baixa de matéria-prima).
-                  </span>
-                )}
-              </div>
+                  {editingRecipe.components.map((comp) => (
+                    <div key={comp.id} className="grid grid-cols-1 md:grid-cols-[2fr_1.1fr_80px_70px_70px_auto_36px] gap-2 items-center bg-solid-card p-2.5 rounded-xl border border-solid-border">
+                      <select
+                        value={comp.inventoryItemId}
+                        onChange={(e) => handleComponentChange(comp.id, 'inventoryItemId', e.target.value)}
+                        className="pos-input h-9 text-xs font-semibold"
+                      >
+                        <option value="">Insumo do estoque...</option>
+                        {activeStockItems.map((i) => (
+                          <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name}</option>
+                        ))}
+                      </select>
 
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-ink-muted">Procedimento / Modo de Preparo no Balcão</label>
-                <textarea
-                  rows={3}
-                  value={editingRecipe.procedure}
-                  onChange={(e) => setEditingRecipe({ ...editingRecipe, procedure: e.target.value })}
-                  placeholder="Passo a passo operacional sincronizado com a dosagem..."
-                  className="pos-input py-2.5 text-xs font-medium"
-                />
+                      <select
+                        value={comp.stage}
+                        onChange={(e) => handleComponentChange(comp.id, 'stage', e.target.value)}
+                        className="pos-input h-9 text-xs font-semibold"
+                      >
+                        {STAGE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      </select>
+
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={comp.quantity}
+                        onChange={(e) => handleComponentChange(comp.id, 'quantity', e.target.value)}
+                        placeholder="Dose"
+                        className="pos-input h-9 text-xs font-bold text-center tabular-nums"
+                      />
+
+                      <select
+                        value={comp.baseUnit}
+                        onChange={(e) => handleComponentChange(comp.id, 'baseUnit', e.target.value)}
+                        className="pos-input h-9 text-xs font-bold"
+                      >
+                        <option value="ml">ml</option>
+                        <option value="g">g</option>
+                        <option value="un">un</option>
+                      </select>
+
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        max="100"
+                        value={comp.abvPct}
+                        onChange={(e) => handleComponentChange(comp.id, 'abvPct', e.target.value)}
+                        placeholder="ABV%"
+                        className="pos-input h-9 text-xs font-bold text-center tabular-nums"
+                      />
+
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold text-ink-muted whitespace-nowrap px-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          disabled={comp.baseUnit !== 'ml'}
+                          checked={comp.countsInVolume && comp.baseUnit === 'ml'}
+                          onChange={(e) => handleComponentChange(comp.id, 'countsInVolume', e.target.checked)}
+                        />
+                        <span>Vol.</span>
+                      </label>
+
+                      <button
+                        type="button"
+                        onClick={() => removeComponentRow(comp.id)}
+                        className="w-9 h-9 rounded-lg bg-danger-soft text-danger flex items-center justify-center cursor-pointer"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+
+                  {subRecipesList.length > 0 && (
+                    <span className="text-[10.5px] text-ink-muted">
+                      Dica: para usar um pré-batch ou xarope como ingrediente de um drink, selecione o próprio item preparado no campo "Insumo do estoque" acima.
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-ink-muted">Procedimento / Modo de Preparo no Balcão</label>
+                  <textarea
+                    rows={3}
+                    value={editingRecipe.procedure}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, procedure: e.target.value })}
+                    placeholder="Passo a passo operacional sincronizado com a dosagem..."
+                    className="pos-input py-2.5 text-xs font-medium"
+                  />
+                </div>
               </div>
             </div>
 

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import {
-  INITIAL_ITEM_FORM,
+  createInitialItemForm,
   INITIAL_INVOICE_FORM,
   INITIAL_PURCHASE_FORM,
   INITIAL_LOSS_FORM,
@@ -39,11 +39,11 @@ const SECTION_META = {
   },
   stock: {
     title: 'Estoque & Validade',
-    subtitle: 'Saldos físicos, controle de lotes e etiquetas 8×5cm, contagem e trilha de movimentos'
+    subtitle: 'Saldos físicos, embalagens, pendências, controle de validade (8×5cm) e movimentações'
   },
   quotes: {
     title: 'Cotações & Fornecedores',
-    subtitle: 'Rodadas V06, comparativo por unidade-base / custo efetivo e base de fornecedores'
+    subtitle: 'Rodadas de cotação, comparativo por unidade-base e gestão de fornecedores'
   },
   recipes: {
     title: 'Fichas Técnicas & Produção',
@@ -69,6 +69,7 @@ export function ProcurementSectionModal({
   const { state, actions, mutations } = stock;
   const {
     viewMode,
+    listFilters,
     formData,
     invoiceData,
     purchaseData,
@@ -126,7 +127,7 @@ export function ProcurementSectionModal({
 
   const openNewItem = () => {
     actions.setError('');
-    actions.setFormData(INITIAL_ITEM_FORM);
+    actions.setFormData(createInitialItemForm());
     setStockSubTab('ITEMS');
     actions.setActiveTab('ITEMS');
     actions.setViewMode('form');
@@ -139,6 +140,17 @@ export function ProcurementSectionModal({
     setStockSubTab('ITEMS');
     actions.setActiveTab('ITEMS');
     actions.setViewMode('form');
+  };
+
+  const handleUseExistingItem = (candidate) => {
+    actions.setError('');
+    actions.setViewMode('list');
+    actions.setListFilters({
+      searchQuery: candidate.sku || candidate.name || '',
+      pendingFilter: 'ALL',
+      reasonFilter: 'ALL',
+      includeInactive: candidate.isActive === false
+    });
   };
 
   const openLossForm = () => {
@@ -188,7 +200,14 @@ export function ProcurementSectionModal({
           };
         })
       : stockItems
-          .filter((item) => item.catalogStatus === 'ACTIVE' && item.minStock > 0 && item.currentStock < item.minStock)
+          .filter(
+            (item) =>
+              item.isActive !== false &&
+              item.catalogStatus === 'ACTIVE' &&
+              !item.isDraft &&
+              item.minStock > 0 &&
+              item.currentStock < item.minStock
+          )
           .map((item) => ({
             id: `smart-${item.id}`,
             inventoryItemId: item.id,
@@ -216,8 +235,8 @@ export function ProcurementSectionModal({
   const handleSaveItem = (e) => {
     if (e?.preventDefault) e.preventDefault();
     actions.setError('');
-    if (!formData.name || formData.avgCost === '') {
-      return actions.setError('Nome e Custo Médio são obrigatórios.');
+    if (!formData.name || !formData.name.trim()) {
+      return actions.setError('O nome do insumo é obrigatório.');
     }
     mutations.saveItemMutation.mutate(formData);
   };
@@ -243,7 +262,7 @@ export function ProcurementSectionModal({
 
   const headerTitle = isFormActive
     ? state.activeTab === 'ITEMS'
-      ? (formData.id ? 'Editar Item de Estoque' : 'Novo Item de Estoque')
+      ? (formData.id ? 'Editar Insumo' : 'Novo Insumo')
       : state.activeTab === 'INVOICES'
         ? 'Conferência e Entrada de NF-e'
         : 'Novo Pedido de Compra'
@@ -348,6 +367,7 @@ export function ProcurementSectionModal({
                     formData={formData}
                     setFormData={actions.setFormData}
                     onSave={handleSaveItem}
+                    onUseExistingItem={handleUseExistingItem}
                     isPending={mutations.saveItemMutation.isPending}
                     error={error}
                     categories={STOCK_CATEGORIES}
@@ -477,14 +497,27 @@ export function ProcurementSectionModal({
                   </button>
                 </div>
 
+                {error && (
+                  <div className="mb-3 px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+                    {error}
+                  </div>
+                )}
+
                 {stockSubTab === 'ITEMS' ? (
                   <StockList
                     items={stockItems}
                     isLoading={isLoading}
+                    filters={listFilters}
+                    onFiltersChange={actions.setListFilters}
+                    canDeactivate={isManager}
                     onEdit={openEditItem}
                     onDelete={isManager ? (id) => mutations.deleteItemMutation.mutate(id) : () => {}}
+                    onReactivate={isManager ? (id) => mutations.reactivateItemMutation.mutate(id) : () => {}}
                     onSaveCount={canAdjustStock ? (counts) => mutations.saveCountMutation.mutate(counts) : () => {}}
                     isSavingCount={mutations.saveCountMutation.isPending}
+                    onAddPending={(args, opts) => mutations.addPendingMutation.mutate(args, opts)}
+                    onUpdatePending={(args, opts) => mutations.updatePendingMutation.mutate(args, opts)}
+                    isUpdatingPending={mutations.addPendingMutation.isPending || mutations.updatePendingMutation.isPending}
                   />
                 ) : stockSubTab === 'VALIDITY' ? (
                   <ValidityControlTab stockItems={stockItems} />

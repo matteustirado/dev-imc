@@ -11,6 +11,7 @@ import {
   X,
   Search
 } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { STORAGE_CONDITIONS } from '../estoque/useStock';
 import { useRecipesAndValidity } from './useRecipesAndValidity';
 import { ValidityLabelModal } from './ValidityLabelModal';
@@ -26,6 +27,7 @@ const URGENCY_META = {
 };
 
 export function ValidityControlTab({ stockItems = [] }) {
+  const listDrag = useDragToScroll('y');
   const [statusFilter, setStatusFilter] = useState('ACTIVE');
   const [urgencyFilter, setUrgencyFilter] = useState('ALL');
   const [search, setSearch] = useState('');
@@ -46,9 +48,14 @@ export function ValidityControlTab({ stockItems = [] }) {
   const { state, actions, mutations } = useRecipesAndValidity({ lotStatus: statusFilter });
   const { lotsSummary, lots, loadingLots, actionError } = state;
 
+  const activeItems = useMemo(
+    () => (stockItems || []).filter((i) => i.isActive !== false),
+    [stockItems]
+  );
+
   const selectedOpenItem = useMemo(
-    () => stockItems.find((i) => i.id === openForm.inventoryItemId) || null,
-    [stockItems, openForm.inventoryItemId]
+    () => activeItems.find((i) => i.id === openForm.inventoryItemId) || null,
+    [activeItems, openForm.inventoryItemId]
   );
 
   const filteredLots = useMemo(() => {
@@ -61,7 +68,7 @@ export function ValidityControlTab({ stockItems = [] }) {
   }, [lots, urgencyFilter, search]);
 
   const handleSelectItemToOpen = (itemId) => {
-    const ref = stockItems.find((i) => i.id === itemId);
+    const ref = activeItems.find((i) => i.id === itemId);
     setOpenForm({
       inventoryItemId: itemId,
       quantity: ref ? String(ref.unitsPerPack || 1) : '1',
@@ -237,85 +244,90 @@ export function ValidityControlTab({ stockItems = [] }) {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-8 flex flex-col gap-2">
-        {loadingLots ? (
-          <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
-        ) : filteredLots.length === 0 ? (
-          <div className="py-12 text-center surface-solid rounded-3xl border border-dashed border-solid-border-strong text-sm text-ink-muted">
-            Nenhum lote/etiqueta encontrado neste filtro.
-          </div>
-        ) : filteredLots.map((lot) => {
-          const meta = URGENCY_META[lot.urgency] || URGENCY_META.OK;
-          const isActive = lot.status === 'ACTIVE';
+      <div
+        {...listDrag.dragProps}
+        className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8 cursor-grab active:cursor-grabbing"
+      >
+        <div className="flex flex-col gap-2">
+          {loadingLots ? (
+            <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
+          ) : filteredLots.length === 0 ? (
+            <div className="py-12 text-center surface-solid rounded-3xl border border-dashed border-solid-border-strong text-sm text-ink-muted">
+              Nenhum lote/etiqueta encontrado neste filtro.
+            </div>
+          ) : filteredLots.map((lot) => {
+            const meta = URGENCY_META[lot.urgency] || URGENCY_META.OK;
+            const isActive = lot.status === 'ACTIVE';
 
-          return (
-            <div
-              key={lot.id}
-              className={`list-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
-                lot.urgency === 'EXPIRED' ? 'border-danger/50 bg-danger-soft/15' : ''
-              }`}
-            >
-              <div className="flex flex-col min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <strong className="text-sm font-bold text-ink truncate">
-                    {lot.sku ? `[${lot.sku}] ` : ''}{lot.itemName}
-                  </strong>
-                  <span className="px-2 py-0.5 rounded bg-solid-panel border border-solid-border text-[10px] font-mono font-bold text-ink-muted">
-                    {lot.lotCode}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-accent-soft text-accent text-[10px] font-bold uppercase">
-                    {lot.origin === 'PRODUCED' ? 'Produzido' : 'Aberto'}
+            return (
+              <div
+                key={lot.id}
+                className={`list-card shrink-0 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
+                  lot.urgency === 'EXPIRED' ? 'border-danger/50 bg-danger-soft/15' : ''
+                }`}
+              >
+                <div className="flex flex-col min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <strong className="text-sm font-bold text-ink truncate">
+                      {lot.sku ? `[${lot.sku}] ` : ''}{lot.itemName}
+                    </strong>
+                    <span className="px-2 py-0.5 rounded bg-solid-panel border border-solid-border text-[10px] font-mono font-bold text-ink-muted">
+                      {lot.lotCode}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-accent-soft text-accent text-[10px] font-bold uppercase">
+                      {lot.origin === 'PRODUCED' ? 'Produzido' : 'Aberto'}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-ink-muted mt-0.5">
+                    {lot.origin === 'PRODUCED' ? 'Fab.' : 'Abert.'}: <strong>{formatLabelDateTime(lot.manufacturedAt)}</strong>
+                    {' · '}
+                    Validade ({lot.shelfLifeDays}d): <strong className={lot.urgency === 'EXPIRED' ? 'text-danger' : 'text-ink'}>{formatLabelDateOnly(lot.expiresAt)}</strong>
+                    {' · '}
+                    {lot.storageCondition}
+                    {' · '}
+                    {lot.initialQty} {lot.unitLabel}
                   </span>
                 </div>
-                <span className="text-[11px] text-ink-muted mt-0.5">
-                  {lot.origin === 'PRODUCED' ? 'Fab.' : 'Abert.'}: <strong>{formatLabelDateTime(lot.manufacturedAt)}</strong>
-                  {' · '}
-                  Validade ({lot.shelfLifeDays}d): <strong className={lot.urgency === 'EXPIRED' ? 'text-danger' : 'text-ink'}>{formatLabelDateOnly(lot.expiresAt)}</strong>
-                  {' · '}
-                  {lot.storageCondition}
-                  {' · '}
-                  {lot.initialQty} {lot.unitLabel}
-                </span>
+
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  <span className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold uppercase tracking-wider ${meta.cls}`}>
+                    {meta.label}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setLabelModalLot(lot)}
+                    className="h-8 px-3 rounded-lg bg-solid-panel hover:bg-accent hover:text-white border border-solid-border text-ink text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    title="Visualizar e imprimir etiqueta 8x5cm"
+                  >
+                    <Printer size={13} /> Etiqueta
+                  </button>
+
+                  {isActive && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => mutations.consumeLotMutation.mutate(lot.id)}
+                        className="h-8 px-2.5 rounded-lg bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Marcar recipiente como totalmente utilizado"
+                      >
+                        <CheckCircle2 size={13} /> Zerou
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDiscardModalLot(lot)}
+                        className="h-8 px-2.5 rounded-lg bg-danger-soft hover:bg-danger text-danger hover:text-white border border-danger/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        title="Descartar lote vencido/impróprio"
+                      >
+                        <Trash2 size={13} /> Descartar
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-
-              <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                <span className={`px-2.5 py-1 rounded-lg border text-[10.5px] font-bold uppercase tracking-wider ${meta.cls}`}>
-                  {meta.label}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setLabelModalLot(lot)}
-                  className="h-8 px-3 rounded-lg bg-solid-panel hover:bg-accent hover:text-white border border-solid-border text-ink text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-                  title="Visualizar e imprimir etiqueta 8x5cm"
-                >
-                  <Printer size={13} /> Etiqueta
-                </button>
-
-                {isActive && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => mutations.consumeLotMutation.mutate(lot.id)}
-                      className="h-8 px-2.5 rounded-lg bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Marcar recipiente como totalmente utilizado"
-                    >
-                      <CheckCircle2 size={13} /> Zerou
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDiscardModalLot(lot)}
-                      className="h-8 px-2.5 rounded-lg bg-danger-soft hover:bg-danger text-danger hover:text-white border border-danger/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                      title="Descartar lote vencido/impróprio"
-                    >
-                      <Trash2 size={13} /> Descartar
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {showOpenModal && (
@@ -349,7 +361,7 @@ export function ValidityControlTab({ stockItems = [] }) {
                 className="pos-input font-semibold"
               >
                 <option value="">Selecione o item...</option>
-                {stockItems.map((i) => (
+                {activeItems.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.sku ? `[${i.sku}] ` : ''}{i.name}
                     {i.openedShelfLifeDays ? ` (${i.openedShelfLifeDays}d)` : ''}
