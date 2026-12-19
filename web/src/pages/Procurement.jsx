@@ -38,6 +38,7 @@ import { ProcurementQuotesTab } from '../components/compras/ProcurementQuotesTab
 import { ProcurementSuppliersTab } from '../components/compras/ProcurementSuppliersTab';
 import { ProcurementRecipesTab } from '../components/compras/ProcurementRecipesTab';
 import { ValidityControlTab } from '../components/compras/ValidityControlTab';
+import { ProcurementCmvTab } from '../components/compras/ProcurementCmvTab';
 
 const NAV_TABS = [
   { id: 'CENTRAL', label: 'Central de Compras', icon: LayoutDashboard },
@@ -239,7 +240,7 @@ export function Procurement() {
                   : 'Compras e Estoque'}
               </h1>
               <p className="text-xs text-ink-muted truncate">
-                Central de compras, cotações V06, pedidos, controle de validade (8×5cm) e fichas técnicas
+                Central de compras, cotações V06, pedidos, controle de validade (8×5cm), fichas técnicas e CMV
               </p>
             </div>
           </div>
@@ -553,13 +554,7 @@ export function Procurement() {
               }}
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 surface-solid rounded-3xl border border-dashed border-solid-border-strong">
-              <TrendingUp size={36} className="text-accent opacity-80" />
-              <h2 className="text-lg font-black text-ink">CMV & Engenharia de Preços — Fase 4.4</h2>
-              <p className="text-xs text-ink-muted max-w-lg leading-relaxed">
-                Comparativo lado a lado de custo da ficha, custo de reposição cotado, custo contratado e custo médio físico, mais fechamento de CMV projetado, teórico e apurado por inventário.
-              </p>
-            </div>
+            <ProcurementCmvTab isManager={isManager} />
           )}
 
           {viewMode === 'loss' && canAdjustStock && (

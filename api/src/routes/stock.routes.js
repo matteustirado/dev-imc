@@ -43,6 +43,11 @@ import {
   consumeInventoryLot,
   discardInventoryLot
 } from '../controllers/recipes.controller.js';
+import {
+  getCmvEngineering,
+  getCmvPeriodClosing,
+  freezeRecipeVersion
+} from '../controllers/cmv.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -74,9 +79,14 @@ router.get('/menu-products', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 
 router.get('/recipes', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getRecipes);
 router.post('/recipes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveRecipe);
 router.delete('/recipes/:id', requireRole(['ADMIN', 'DEVELOPER']), deactivateRecipe);
+router.patch('/recipes/versions/:versionId/freeze', requireRole(['ADMIN', 'DEVELOPER']), freezeRecipeVersion);
 router.get('/production/batches', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getProductionBatches);
 router.post('/production/batches', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), produceRecipeBatch);
 router.post('/production/plan', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), previewProductionPlan);
+
+// CMV, Engenharia de Preços & Fechamento por Período
+router.get('/cmv/engineering', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getCmvEngineering);
+router.get('/cmv/closing', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getCmvPeriodClosing);
 
 // Controle de Estoque x Validade & Etiquetas (8x5cm)
 router.get('/lots', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryLots);
