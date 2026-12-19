@@ -39,16 +39,6 @@ const ALLOWED_SOCIAL_PLATFORMS = new Set([
   'website'
 ]);
 
-const ALLOWED_BACKDROP_KEYS = [
-  'inicio',
-  'space-1',
-  'space-2',
-  'drinks',
-  'novidades',
-  'contato',
-  'como-chegar'
-];
-
 const ALLOWED_MAP_VARIANTS = new Set([
   'auto',
   'day-clear',
@@ -94,21 +84,6 @@ function sanitizeMediaUrlInput(rawUrl) {
   const mediaIdx = str.indexOf('/api/media/');
   if (mediaIdx !== -1) return str.slice(mediaIdx);
   return sanitizeExternalUrl(str);
-}
-
-function sanitizeSiteMedia(rawMedia) {
-  const source = rawMedia && typeof rawMedia === 'object' ? rawMedia : {};
-  const rawBackdrops = source.actBackdrops && typeof source.actBackdrops === 'object' ? source.actBackdrops : {};
-  const actBackdrops = {};
-
-  for (const key of ALLOWED_BACKDROP_KEYS) {
-    actBackdrops[key] = sanitizeMediaUrlInput(rawBackdrops[key] || '');
-  }
-
-  return {
-    posterUrl: sanitizeMediaUrlInput(source.posterUrl || ''),
-    actBackdrops
-  };
 }
 
 function sanitizeHeroSlides(rawSlides) {
@@ -366,7 +341,6 @@ export const getMarketingSiteConfig = async (req, res) => {
       config: {
         occupancyVisible: siteConfig ? Boolean(siteConfig.occupancyVisible) : true,
         nowPlayingVisible: siteConfig ? Boolean(siteConfig.nowPlayingVisible) : false,
-        media: siteConfig?.media || DEFAULT_SITE_CONFIG.media,
         legal: siteConfig?.legal || DEFAULT_SITE_CONFIG.legal,
         heroSlides:
           Array.isArray(siteConfig?.heroSlides) && siteConfig.heroSlides.length > 0
@@ -414,7 +388,6 @@ export const updateMarketingSiteConfig = async (req, res) => {
         body.nowPlayingVisible !== undefined
           ? Boolean(body.nowPlayingVisible)
           : (existing ? existing.nowPlayingVisible : false),
-      media: body.media !== undefined ? sanitizeSiteMedia(body.media) : (existing?.media || DEFAULT_SITE_CONFIG.media),
       legal: body.legal !== undefined ? sanitizeLegal(body.legal) : (existing?.legal || DEFAULT_SITE_CONFIG.legal),
       heroSlides:
         body.heroSlides !== undefined

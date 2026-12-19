@@ -800,16 +800,16 @@ function AppContent() {
     if (activeView === 'consumo') return 'Consumo';
     if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
     if (activeView === 'jukebox') return 'Totem Jukebox';
-    if (activeView === 'bar_soft') return 'Tablet Atendente (Soft)';
-    if (activeView === 'bar_prep') return 'Tablet Barman (Preparo)';
+    if (activeView === 'bar_soft') return 'Tablet Atendente';
+    if (activeView === 'bar_prep') return 'Tablet Barman';
     return 'Administração';
   };
 
   const MODE_ITEMS = [
     { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
     { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
-    { id: 'bar_soft', label: 'Tablet Atendente (Soft)', group: 'terminals' },
-    { id: 'bar_prep', label: 'Tablet Barman (Preparo)', group: 'terminals' },
+    { id: 'bar_soft', label: 'Tablet Atendente', group: 'terminals' },
+    { id: 'bar_prep', label: 'Tablet Barman', group: 'terminals' },
     { id: 'pdv', label: 'PDV', group: 'main' },
     { id: 'consumo', label: 'Consumo', group: 'main' },
     { id: 'operacional', label: 'Operacional', group: 'main' },

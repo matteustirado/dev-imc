@@ -59,18 +59,6 @@ export function ensureLocalized(value, fallbackPt = '', fallbackEn = '', fallbac
 }
 
 export const DEFAULT_SITE_CONFIG = {
-  media: {
-    posterUrl: '',
-    actBackdrops: {
-      inicio: '',
-      'space-1': '',
-      'space-2': '',
-      drinks: '',
-      novidades: '',
-      contato: '',
-      'como-chegar': ''
-    }
-  },
   legal: {
     privacyPolicy: {
       updatedAt: '2026-12-13T10:00:00-03:00',

@@ -12,7 +12,7 @@ import {
   Loader2,
   ArrowRight,
   Sparkles,
-  Image as ImageIcon,
+  Share2,
   MapPin,
   Wine,
   Activity,
@@ -82,9 +82,6 @@ export function Marketing() {
     const drinksSpace = spaces.find((s) => s.id === 'drinks');
     const drinksCount = Array.isArray(drinksSpace?.items) ? drinksSpace.items.length : 0;
 
-    const backdrops = config?.media?.actBackdrops || {};
-    const filledBackdrops = Object.values(backdrops).filter((v) => Boolean(String(v || '').trim())).length;
-
     const activeSocials = (Array.isArray(config?.socialLinks) ? config.socialLinks : []).filter(
       (s) => s && s.enabled !== false && Boolean(String(s.url || '').trim())
     ).length;
@@ -98,7 +95,6 @@ export function Marketing() {
       occupancyCount: livePreview?.occupancyCount ?? 0,
       zonesCount,
       drinksCount,
-      filledBackdrops,
       activeSocials,
       publishedPostsCount: postsData.counts?.PUBLISHED || 0,
       draftPostsCount: postsData.counts?.DRAFT || 0,
@@ -223,7 +219,7 @@ export function Marketing() {
               <div className="flex items-start justify-between gap-3 w-full shrink-0">
                 <div className="min-w-0">
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Site & Identidade</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Hero, Mídias & Legal</p>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Hero, Redes & Legal</p>
                 </div>
                 <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
                   <Globe size={15} strokeWidth={2.5} />
@@ -241,11 +237,11 @@ export function Marketing() {
             <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
               <button
                 type="button"
-                onClick={(e) => handleOpenSection('site', e, { initialSubTab: 'media' })}
+                onClick={(e) => handleOpenSection('site', e, { initialSubTab: 'social' })}
                 className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
               >
-                <ImageIcon size={13} className="text-accent shrink-0" />
-                <span>Mídias</span>
+                <Share2 size={13} className="text-accent shrink-0" />
+                <span>Redes</span>
               </button>
               <button
                 type="button"
@@ -515,31 +511,20 @@ export function Marketing() {
                 })}
               </div>
 
-              <div className="flex flex-col gap-2.5 pt-1">
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-[11.5px] font-bold">
-                    <span className="opacity-80 flex items-center gap-1.5">
-                      <ImageIcon size={12} className="text-accent" /> Backdrops dos 7 Capítulos
-                    </span>
-                    <span className="tabular-nums opacity-70">{metrics.filledBackdrops}/7</span>
-                  </div>
-                  <div className="w-full h-1.5 bg-current/10 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-accent transition-all duration-500"
-                      style={{ width: `${Math.min(100, (metrics.filledBackdrops / 7) * 100)}%` }}
-                    />
-                  </div>
+              <div className="grid grid-cols-2 gap-2.5 pt-1 shrink-0">
+                <div className="p-3 rounded-2xl bg-current/5 border border-current/10 flex items-center justify-between gap-2 text-[11.5px] font-semibold">
+                  <span className="flex items-center gap-1.5 opacity-80">
+                    <Activity size={13} className="text-emerald-400 shrink-0" />
+                    Redes ativas
+                  </span>
+                  <strong className="tabular-nums">{metrics.activeSocials}/10</strong>
                 </div>
-
-                <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold opacity-80 pt-1">
-                  <span className="flex items-center gap-1.5">
-                    <Activity size={12} className="text-emerald-400" />
-                    Redes ativas: <strong className="tabular-nums">{metrics.activeSocials}/10</strong>
+                <div className="p-3 rounded-2xl bg-current/5 border border-current/10 flex items-center justify-between gap-2 text-[11.5px] font-semibold">
+                  <span className="flex items-center gap-1.5 opacity-80">
+                    <Sparkles size={13} className="text-amber-400 shrink-0" />
+                    Feriados
                   </span>
-                  <span className="flex items-center gap-1.5">
-                    <Sparkles size={12} className="text-amber-400" />
-                    Feriados: <strong className="tabular-nums">{holidaysCount}</strong>
-                  </span>
+                  <strong className="tabular-nums">{holidaysCount}</strong>
                 </div>
               </div>
             </div>

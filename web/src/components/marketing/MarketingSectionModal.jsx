@@ -14,7 +14,7 @@ export function MarketingModalHeaderActions({ children }) {
 const SECTION_META = {
   site: {
     title: 'Site & Identidade',
-    subtitle: 'Hero, lotação ao vivo, mídias dos 7 capítulos, redes sociais, localização e privacidade',
+    subtitle: 'Hero, lotação ao vivo, redes sociais, localização e privacidade',
     icon: Globe,
     accentClass: 'icon-sky'
   },

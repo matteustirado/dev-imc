@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   Sliders,
-  Image as ImageIcon,
   Share2,
   MapPin,
   ShieldCheck,
@@ -16,25 +15,13 @@ import {
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
-import { SiteImageField } from './SiteImageField';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 const SUB_TABS = [
   { id: 'hero', label: 'Hero & Lotação', icon: Sliders },
-  { id: 'media', label: 'Mídias (7 Capítulos)', icon: ImageIcon },
   { id: 'social', label: 'Redes Sociais', icon: Share2 },
   { id: 'location', label: 'Localização', icon: MapPin },
   { id: 'legal', label: 'Privacidade & Cookies', icon: ShieldCheck }
-];
-
-const CHAPTER_LABELS = [
-  { key: 'inicio', label: '01 · Início' },
-  { key: 'space-1', label: '02 · Espaço 01 (Saunas & Piscina)' },
-  { key: 'space-2', label: '03 · Espaço 02 (Lounge & Bar)' },
-  { key: 'drinks', label: '04 · Nossos Drinks' },
-  { key: 'novidades', label: '05 · Novidades & Agenda' },
-  { key: 'contato', label: '06 · Contato & Carreiras' },
-  { key: 'como-chegar', label: '07 · Como Chegar' }
 ];
 
 const SOCIAL_CATALOG = [
@@ -66,6 +53,10 @@ const MAP_VARIANT_OPTIONS = [
   { id: 'night-cold', label: 'Noite Fria' }
 ];
 
+function resolveValidSubTab(tabId) {
+  return SUB_TABS.some((t) => t.id === tabId) ? tabId : 'hero';
+}
+
 function mergeSocialCatalog(existingLinks = []) {
   const byPlatform = new Map(
     (Array.isArray(existingLinks) ? existingLinks : []).map((item) => [item.platform, item])
@@ -83,7 +74,7 @@ function mergeSocialCatalog(existingLinks = []) {
 }
 
 export function MarketingSiteTab({ config, livePreview, saveConfigMutation, initialSubTab = 'hero' }) {
-  const [subTab, setSubTab] = useState(initialSubTab);
+  const [subTab, setSubTab] = useState(() => resolveValidSubTab(initialSubTab));
   const [draft, setDraft] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -92,7 +83,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
   const contentDrag = useDragToScroll('y');
 
   useEffect(() => {
-    setSubTab(initialSubTab || 'hero');
+    setSubTab(resolveValidSubTab(initialSubTab));
   }, [initialSubTab]);
 
   useEffect(() => {
@@ -101,10 +92,6 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
       occupancyVisible: Boolean(config.occupancyVisible),
       nowPlayingVisible: Boolean(config.nowPlayingVisible),
       heroSlides: Array.isArray(config.heroSlides) ? config.heroSlides : [],
-      media: {
-        posterUrl: config.media?.posterUrl || '',
-        actBackdrops: { ...(config.media?.actBackdrops || {}) }
-      },
       socialLinks: mergeSocialCatalog(config.socialLinks),
       location: { ...(config.location || {}) },
       legal: {
@@ -131,7 +118,6 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         occupancyVisible: draft.occupancyVisible,
         nowPlayingVisible: draft.nowPlayingVisible,
         heroSlides: draft.heroSlides,
-        media: draft.media,
         socialLinks: activeSocials,
         location: draft.location,
         legal: draft.legal
@@ -274,7 +260,6 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         {...contentDrag.dragProps}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
       >
-
         {subTab === 'hero' && (
           <>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -443,48 +428,6 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
               </div>
             </div>
           </>
-        )}
-
-        {subTab === 'media' && (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
-            <div className="border-b border-solid-border pb-4">
-              <h3 className="text-sm font-bold text-ink">Pôster Global & Backdrops dos 7 Capítulos</h3>
-              <p className="text-xs text-ink-muted mt-1">
-                Todas as imagens enviadas são convertidas automaticamente para WebP otimizado no Cloudflare R2.
-              </p>
-            </div>
-
-            <SiteImageField
-              label="Pôster de Fallback do Palco (posterUrl)"
-              value={draft.media.posterUrl}
-              onChange={(url) =>
-                setDraft((prev) => ({ ...prev, media: { ...prev.media, posterUrl: url } }))
-              }
-              hint="Usado quando o vídeo principal não carrega ou em telas reduzidas."
-            />
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-4 border-t border-solid-border">
-              {CHAPTER_LABELS.map((chapter) => (
-                <SiteImageField
-                  key={chapter.key}
-                  label={chapter.label}
-                  value={draft.media.actBackdrops[chapter.key] || ''}
-                  onChange={(url) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      media: {
-                        ...prev.media,
-                        actBackdrops: {
-                          ...prev.media.actBackdrops,
-                          [chapter.key]: url
-                        }
-                      }
-                    }))
-                  }
-                />
-              ))}
-            </div>
-          </div>
         )}
 
         {subTab === 'social' && (

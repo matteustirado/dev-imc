@@ -72,22 +72,6 @@ function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function resolveMediaTree(req, siteConfig) {
-  const rawMedia = siteConfig?.media || {};
-  const defaultBackdrops = DEFAULT_SITE_CONFIG.media.actBackdrops;
-  const rawBackdrops = rawMedia.actBackdrops || {};
-
-  const actBackdrops = {};
-  for (const key of Object.keys(defaultBackdrops)) {
-    actBackdrops[key] = resolvePublicMediaUrl(req, rawBackdrops[key] || defaultBackdrops[key] || '');
-  }
-
-  return {
-    posterUrl: resolvePublicMediaUrl(req, rawMedia.posterUrl || DEFAULT_SITE_CONFIG.media.posterUrl || ''),
-    actBackdrops
-  };
-}
-
 function resolveSpacesTree(req, rawSpaces, productMap = new Map()) {
   const source = Array.isArray(rawSpaces) && rawSpaces.length > 0 ? rawSpaces : DEFAULT_SITE_CONFIG.spaces;
 
@@ -245,7 +229,6 @@ export const getPublicSiteData = async (req, res) => {
       .map(formatCouponForPublicSite);
 
     const payload = {
-      media: resolveMediaTree(req, siteConfig),
       legal: siteConfig?.legal || DEFAULT_SITE_CONFIG.legal,
       hero: {
         slides:
