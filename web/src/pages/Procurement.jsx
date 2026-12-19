@@ -1,53 +1,35 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowUpRight,
   LayoutDashboard,
   Scale,
   PackageCheck,
   Boxes,
   FlaskConical,
   TrendingUp,
-  Plus,
-  FileText,
+  CalendarClock,
   ShoppingCart,
+  FileText,
   AlertTriangle,
-  ArrowLeft,
-  History,
+  CheckCircle2,
+  Clock,
   Truck,
-  CalendarClock
+  History
 } from 'lucide-react';
+import { api } from '../services/api';
 import { StageReveal } from '../components/common/StageReveal';
 import { useAuth } from '../contexts/AuthContext';
 import { resolveEffectiveRole } from '../utils/rbac';
+import { formatCurrency } from '../components/checkin/useCheckIn';
 import {
   useStock,
-  INITIAL_ITEM_FORM,
   INITIAL_INVOICE_FORM,
   INITIAL_PURCHASE_FORM,
-  INITIAL_LOSS_FORM,
-  STOCK_CATEGORIES,
-  STOCK_UNITS
+  INITIAL_LOSS_FORM
 } from '../components/estoque/useStock';
-import { StockList } from '../components/estoque/StockList';
-import { StockItemForm } from '../components/estoque/StockItemForm';
-import { StockLossForm } from '../components/estoque/StockLossForm';
-import { StockPurchaseList, StockPurchaseForm } from '../components/estoque/StockPurchaseList';
-import { StockInvoiceList, StockInvoiceForm } from '../components/estoque/StockInvoiceFlow';
-import { ProcurementCentralTab } from '../components/compras/ProcurementCentralTab';
-import { ProcurementMovementsTab } from '../components/compras/ProcurementMovementsTab';
-import { ProcurementQuotesTab } from '../components/compras/ProcurementQuotesTab';
-import { ProcurementSuppliersTab } from '../components/compras/ProcurementSuppliersTab';
-import { ProcurementRecipesTab } from '../components/compras/ProcurementRecipesTab';
-import { ValidityControlTab } from '../components/compras/ValidityControlTab';
-import { ProcurementCmvTab } from '../components/compras/ProcurementCmvTab';
-
-const NAV_TABS = [
-  { id: 'CENTRAL', label: 'Central de Compras', icon: LayoutDashboard },
-  { id: 'QUOTES', label: 'Cotações', icon: Scale },
-  { id: 'ORDERS', label: 'Pedidos & Recebimentos', icon: PackageCheck },
-  { id: 'STOCK', label: 'Estoque & Validade', icon: Boxes },
-  { id: 'RECIPES', label: 'Fichas & Produção', icon: FlaskConical },
-  { id: 'CMV', label: 'CMV & Preços', icon: TrendingUp }
-];
+import { ProcurementQuickNav } from '../components/compras/ProcurementQuickNav';
+import { ProcurementSectionModal } from '../components/compras/ProcurementSectionModal';
 
 export function Procurement() {
   const { user } = useAuth();
@@ -55,524 +37,600 @@ export function Procurement() {
   const isManager = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
   const canAdjustStock = effectiveRole === 'SUPERVISOR' || isManager;
 
-  const [section, setSection] = useState('CENTRAL');
-  const [quotesSubTab, setQuotesSubTab] = useState('ROUNDS');
-  const [ordersSubTab, setOrdersSubTab] = useState('PURCHASES');
-  const [stockSubTab, setStockSubTab] = useState('ITEMS');
+  const [activeModal, setActiveModal] = useState(null);
 
-  const { state, actions, mutations } = useStock({
+  const stock = useStock({
     includeOverview: true,
     includeMovements: true
   });
 
-  const {
-    viewMode,
-    formData,
-    invoiceData,
-    purchaseData,
-    lossData,
-    error,
-    overview,
-    suppliers,
-    stockItems,
-    purchases,
-    invoices,
-    movements,
-    isLoading,
-    loadingSuppliers,
-    loadingMovements
-  } = state;
+  const { data: quoteRounds = [] } = useQuery({
+    queryKey: ['quote-rounds'],
+    queryFn: async () => {
+      const res = await api.get('/stock/quotes');
+      return res.data;
+    }
+  });
 
-  const expiredLotsCount = overview?.summary?.expiredLotsCount || 0;
-  const expiringSoonCount = overview?.summary?.expiringSoonLotsCount || 0;
+  const { data: recipes = [] } = useQuery({
+    queryKey: ['recipes'],
+    queryFn: async () => {
+      const res = await api.get('/stock/recipes');
+      return res.data;
+    }
+  });
 
-  const resetToSection = (nextSection) => {
-    actions.setError('');
-    actions.setViewMode('list');
-    setSection(nextSection);
+  const { data: cmvEngineering } = useQuery({
+    queryKey: ['cmv-engineering'],
+    queryFn: async () => {
+      const res = await api.get('/stock/cmv/engineering');
+      return res.data;
+    }
+  });
+
+  const summary = stock.state.overview?.summary || {};
+  const queues = stock.state.overview?.queues || {};
+  const stages = cmvEngineering?.financialStages || {};
+  const projectedCmv = cmvEngineering?.projectedSummary || {};
+
+  const openQuoteRoundsCount = useMemo(
+    () => quoteRounds.filter((r) => r.status === 'OPEN').length,
+    [quoteRounds]
+  );
+
+  const subRecipesCount = useMemo(
+    () => recipes.filter((r) => r.kind === 'SUB_RECIPE').length,
+    [recipes]
+  );
+
+  const urgentRadar = useMemo(() => {
+    const items = [];
+
+    for (const lot of (queues.expiringLots || []).slice(0, 2)) {
+      items.push({
+        id: `lot-${lot.id}`,
+        kind: lot.isExpired ? 'danger' : 'warning',
+        title: lot.itemName,
+        meta: lot.isExpired
+          ? `Lote ${lot.lotCode} vencido — descartar ou revisar`
+          : `Lote ${lot.lotCode} vence em breve`,
+        actionLabel: 'Validade',
+        onClick: (e) => handleOpenSection('stock', e, { subTab: 'VALIDITY' })
+      });
+    }
+
+    for (const po of (queues.openOrders || []).slice(0, 2)) {
+      items.push({
+        id: `po-${po.id}`,
+        kind: po.isOverdue ? 'danger' : 'info',
+        title: `${po.shortCode} · ${po.supplier}`,
+        meta: `${po.pendingItemsCount} linha(s) pendente(s) · ${formatCurrency(po.total)}`,
+        actionLabel: 'Receber',
+        onClick: (e) => handleOpenReceiptForOrder(po, e)
+      });
+    }
+
+    const uncovered = (queues.belowMinItems || []).filter((i) => !i.coveredByOpenOrder).slice(0, 2);
+    for (const item of uncovered) {
+      items.push({
+        id: `min-${item.id}`,
+        kind: 'warning',
+        title: item.name,
+        meta: `Saldo ${item.currentStock} / Mín. ${item.minStock} ${item.unit} (pedir ${item.netGap})`,
+        actionLabel: 'Comprar',
+        onClick: (e) => handleOpenSmartPurchase([item], e)
+      });
+    }
+
+    return items.slice(0, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queues]);
+
+  const handleOpenSection = (id, e = null, options = {}) => {
+    if (e?.stopPropagation) e.stopPropagation();
+    const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
+    stock.actions.setError('');
+    if (!options.keepViewMode) {
+      stock.actions.setViewMode('list');
+    }
+    setActiveModal({ id, rect, subTab: options.subTab || null });
   };
 
-  const openNewItem = () => {
-    actions.setError('');
-    actions.setFormData(INITIAL_ITEM_FORM);
-    setSection('STOCK');
-    setStockSubTab('ITEMS');
-    actions.setActiveTab('ITEMS');
-    actions.setViewMode('form');
+  const handleCloseModal = () => {
+    stock.actions.setError('');
+    stock.actions.setViewMode('list');
+    setActiveModal(null);
   };
 
-  const openEditItem = (item) => {
-    actions.setError('');
-    actions.setFormData(item);
-    setSection('STOCK');
-    setStockSubTab('ITEMS');
-    actions.setActiveTab('ITEMS');
-    actions.setViewMode('form');
+  const handleSwitchSection = (nextId, options = {}) => {
+    if (!nextId) {
+      handleCloseModal();
+      return;
+    }
+    stock.actions.setError('');
+    if (!options.keepViewMode) {
+      stock.actions.setViewMode('list');
+    }
+    setActiveModal((prev) => ({
+      id: nextId,
+      rect: prev?.rect || null,
+      subTab: options.subTab || null
+    }));
   };
 
-  const openLossForm = () => {
-    if (!canAdjustStock) return;
-    actions.setError('');
-    actions.setLossData(INITIAL_LOSS_FORM);
-    setSection('STOCK');
-    actions.setViewMode('loss');
+  const handleOpenNewPurchase = (e) => {
+    e?.stopPropagation?.();
+    stock.actions.setPurchaseData(INITIAL_PURCHASE_FORM);
+    stock.actions.setActiveTab('PURCHASES');
+    stock.actions.setViewMode('form');
+    handleOpenSection('orders', e, { subTab: 'PURCHASES', keepViewMode: true });
   };
 
-  const openNewPurchase = () => {
-    actions.setError('');
-    actions.setPurchaseData(INITIAL_PURCHASE_FORM);
-    setSection('ORDERS');
-    setOrdersSubTab('PURCHASES');
-    actions.setActiveTab('PURCHASES');
-    actions.setViewMode('form');
-  };
-
-  const openNewReceipt = (order = null) => {
-    actions.setError('');
-    actions.setInvoiceData({
+  const handleOpenReceiptForOrder = (order, e) => {
+    e?.stopPropagation?.();
+    stock.actions.setInvoiceData({
       ...INITIAL_INVOICE_FORM,
       purchaseOrderId: order?.id || '',
       supplier: order?.supplier || ''
     });
-    setSection('ORDERS');
-    setOrdersSubTab('INVOICES');
-    actions.setActiveTab('INVOICES');
-    actions.setViewMode('form');
+    stock.actions.setActiveTab('INVOICES');
+    stock.actions.setViewMode('form');
+    handleOpenSection('orders', e, { subTab: 'INVOICES', keepViewMode: true });
   };
 
-  const handleGenerateSmartPurchase = (customShortages = null) => {
-    const list = Array.isArray(customShortages)
-      ? customShortages.map((s) => {
-          const ref = stockItems.find((i) => i.id === s.id);
-          return {
-            id: `smart-${s.id}`,
-            inventoryItemId: s.id,
-            name: s.name,
-            unit: s.unit || ref?.unit || 'UN',
-            unitCost: ref?.avgCost > 0 ? String(ref.avgCost) : '',
-            packName: ref?.packName || '',
-            unitsPerPack: ref?.unitsPerPack || 1,
-            supplier: ref?.supplier || s.supplier || '',
-            orderQty: Math.max(1, Number((s.netGap ?? (s.minStock - s.currentStock)).toFixed(4)))
-          };
-        })
-      : stockItems
-          .filter((item) => item.catalogStatus === 'ACTIVE' && item.minStock > 0 && item.currentStock < item.minStock)
-          .map((item) => ({
-            id: `smart-${item.id}`,
-            inventoryItemId: item.id,
-            name: item.name,
-            unit: item.unit,
-            unitCost: item.avgCost > 0 ? String(item.avgCost) : '',
-            packName: item.packName || '',
-            unitsPerPack: item.unitsPerPack || 1,
-            supplier: item.supplier || '',
-            orderQty: Math.max(1, Number((item.minStock - item.currentStock).toFixed(4)))
-          }));
-
-    actions.setError('');
-    actions.setPurchaseData({
-      ...INITIAL_PURCHASE_FORM,
-      supplier: list.length === 1 ? list[0].supplier : '',
-      items: list
+  const handleOpenSmartPurchase = (shortages, e) => {
+    e?.stopPropagation?.();
+    const items = (shortages || []).map((s) => {
+      const ref = (stock.state.stockItems || []).find((i) => i.id === s.id);
+      return {
+        id: `smart-${s.id}`,
+        inventoryItemId: s.id,
+        name: s.name,
+        unit: s.unit || ref?.unit || 'UN',
+        unitCost: ref?.avgCost > 0 ? String(ref.avgCost) : '',
+        packName: ref?.packName || '',
+        unitsPerPack: ref?.unitsPerPack || 1,
+        supplier: ref?.supplier || s.supplier || '',
+        orderQty: Math.max(1, Number((s.netGap ?? (s.minStock - s.currentStock)).toFixed(4)))
+      };
     });
-    setSection('ORDERS');
-    setOrdersSubTab('PURCHASES');
-    actions.setActiveTab('PURCHASES');
-    actions.setViewMode('form');
+    stock.actions.setPurchaseData({
+      ...INITIAL_PURCHASE_FORM,
+      supplier: items.length === 1 ? items[0].supplier : '',
+      items
+    });
+    stock.actions.setActiveTab('PURCHASES');
+    stock.actions.setViewMode('form');
+    handleOpenSection('orders', e, { subTab: 'PURCHASES', keepViewMode: true });
   };
 
-  const handleSaveItem = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    actions.setError('');
-    if (!formData.name || formData.avgCost === '') {
-      return actions.setError('Nome e Custo Médio são obrigatórios.');
-    }
-    mutations.saveItemMutation.mutate(formData);
+  const handleOpenLoss = (e) => {
+    if (!canAdjustStock) return;
+    e?.stopPropagation?.();
+    stock.actions.setLossData(INITIAL_LOSS_FORM);
+    stock.actions.setViewMode('loss');
+    handleOpenSection('stock', e, { subTab: 'ITEMS', keepViewMode: true });
   };
 
-  const handleSavePurchase = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    actions.setError('');
-    mutations.savePurchaseMutation.mutate(purchaseData);
-  };
-
-  const handleSaveInvoice = (payloadOrEvent) => {
-    if (payloadOrEvent?.preventDefault) payloadOrEvent.preventDefault();
-    actions.setError('');
-    const payload = payloadOrEvent && !payloadOrEvent.preventDefault ? payloadOrEvent : invoiceData;
-    mutations.reconcileInvoiceMutation.mutate(payload);
-  };
-
-  const handleSaveLoss = (e) => {
-    if (e?.preventDefault) e.preventDefault();
-    actions.setError('');
-    mutations.registerLossMutation.mutate(lossData);
-  };
-
-  const isFormActive = viewMode === 'form';
+  const expiredLotsCount = summary.expiredLotsCount || 0;
+  const expiringSoonCount = summary.expiringSoonLotsCount || 0;
 
   return (
-    <StageReveal className="w-full h-full flex flex-col pointer-events-auto max-w-7xl mx-auto px-4 md:px-6 pb-4 gap-4 min-h-0">
-      <div className="surface-glass-card rounded-4xl flex-1 flex flex-col overflow-hidden shadow-2xl border border-solid-border-strong min-h-0">
-        <header className="px-6 py-4 border-b border-solid-border bg-solid-panel/70 flex flex-wrap items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            {isFormActive && (
-              <button
-                type="button"
-                onClick={() => {
-                  actions.setError('');
-                  actions.setViewMode('list');
-                }}
-                className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <ArrowLeft size={18} strokeWidth={2.5} />
-              </button>
-            )}
-            <div className="min-w-0">
-              <h1 className="text-xl font-black tracking-tight text-ink truncate">
-                {isFormActive
-                  ? state.activeTab === 'ITEMS'
-                    ? (formData.id ? 'Editar Item de Estoque' : 'Novo Item de Estoque')
-                    : state.activeTab === 'INVOICES'
-                      ? 'Conferência e Entrada de NF-e'
-                      : 'Novo Pedido de Compra'
-                  : 'Compras e Estoque'}
-              </h1>
-              <p className="text-xs text-ink-muted truncate">
-                Central de compras, cotações V06, pedidos, controle de validade (8×5cm), fichas técnicas e CMV
-              </p>
+    <>
+      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-5 px-3 py-4 md:px-5 md:py-5">
+
+        <ProcurementQuickNav
+          activeSection={activeModal?.id || null}
+          onSwitch={(nextId) => handleSwitchSection(nextId)}
+          expiredLotsCount={expiredLotsCount}
+        />
+
+        <div className="surface-glass-card rounded-3xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 shrink-0">
+          <div className="flex flex-wrap items-center gap-5 md:gap-7">
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Estoque Valorizado</span>
+              <strong className="text-base md:text-lg font-black tabular-nums">
+                {formatCurrency(summary.stockValue || 0)}
+              </strong>
+            </div>
+            <div className="h-7 w-px bg-current/15 hidden sm:block" />
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Orçamento</span>
+              <strong className="text-sm md:text-base font-bold tabular-nums opacity-90">
+                {formatCurrency(stages.budgetEstimatedTotal || 0)}
+              </strong>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Comprometido</span>
+              <strong className="text-sm md:text-base font-bold tabular-nums text-amber-400">
+                {formatCurrency(summary.committedTotal || 0)}
+              </strong>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Recebido (NFs)</span>
+              <strong className="text-sm md:text-base font-bold tabular-nums text-emerald-400">
+                {formatCurrency(summary.receivedTotal || 0)}
+              </strong>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Pago</span>
+              <strong className="text-sm md:text-base font-bold tabular-nums text-sky-400">
+                {formatCurrency(summary.paidTotal || 0)}
+              </strong>
             </div>
           </div>
 
-          {!isFormActive && (
-            <div className="flex items-center gap-2 flex-wrap">
-              {(expiredLotsCount > 0 || expiringSoonCount > 0) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSection('STOCK');
-                    setStockSubTab('VALIDITY');
-                  }}
-                  className={`h-10 px-3.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
-                    expiredLotsCount > 0
-                      ? 'bg-danger-soft text-danger border-danger/40 animate-pulse'
-                      : 'bg-warning-soft text-warning border-warning/40'
-                  }`}
-                >
-                  <CalendarClock size={14} />
-                  <span>
+          <div className="flex items-center gap-2 shrink-0">
+            {(expiredLotsCount > 0 || expiringSoonCount > 0) ? (
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('stock', e, { subTab: 'VALIDITY' })}
+                className={`h-9 px-3.5 rounded-full text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-transform active:scale-95 ${
+                  expiredLotsCount > 0
+                    ? 'bg-danger-soft text-danger border-danger/40 animate-pulse'
+                    : 'bg-warning-soft text-warning border-warning/40'
+                }`}
+              >
+                <CalendarClock size={14} />
+                <span>
+                  {expiredLotsCount > 0
+                    ? `${expiredLotsCount} lote(s) vencido(s)`
+                    : `${expiringSoonCount} vence(m) em 48h`}
+                </span>
+              </button>
+            ) : (
+              <span className="h-9 px-3.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold flex items-center gap-1.5">
+                <CheckCircle2 size={14} /> Validades em dia
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-5 shrink-0">
+          <div
+            onClick={(e) => handleOpenSection('central', e)}
+            className="min-h-44 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group cursor-pointer relative"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
+              <div className="flex items-start justify-between gap-3 w-full shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Central</h2>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 leading-snug">Necessidades & Alertas</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <LayoutDashboard size={14} strokeWidth={2.5} />
+                </span>
+              </div>
+
+              <div className="flex-1 flex flex-col justify-center gap-1.5 mt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Sem cobertura</span>
+                  <span className={`text-[13px] font-bold tabular ${summary.uncoveredCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
+                    {summary.uncoveredCount || 0} {summary.uncoveredCount === 1 ? 'item' : 'itens'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Fila de revisão</span>
+                  <span className="text-[13px] font-bold tabular">{summary.reviewCount || 0}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('central', e)}
+                className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <span>Abrir Central</span>
+                <ArrowUpRight size={14} className="text-accent shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => handleOpenSection('quotes', e, { subTab: 'ROUNDS' })}
+            className="min-h-44 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group cursor-pointer relative"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
+              <div className="flex items-start justify-between gap-3 w-full shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Cotações</h2>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 leading-snug">Motor V06 & Fornecedores</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Scale size={14} strokeWidth={2.5} />
+                </span>
+              </div>
+
+              <div className="flex-1 flex flex-col justify-center gap-1.5 mt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Rodadas abertas</span>
+                  <span className="text-[13px] font-bold tabular">{openQuoteRoundsCount}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Fornecedores</span>
+                  <span className="text-[13px] font-bold tabular">{stock.state.suppliers.length}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('quotes', e, { subTab: 'ROUNDS' })}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
+              >
+                <Scale size={13} /> Rodadas
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('quotes', e, { subTab: 'SUPPLIERS' })}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <Truck size={13} /> Fornecedores
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => handleOpenSection('orders', e, { subTab: 'PURCHASES' })}
+            className="min-h-44 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group cursor-pointer relative"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
+              <div className="flex items-start justify-between gap-3 w-full shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Pedidos & NFs</h2>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 leading-snug">Compras & Recebimentos</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <PackageCheck size={14} strokeWidth={2.5} />
+                </span>
+              </div>
+
+              <div className="flex-1 flex flex-col justify-center gap-1.5 mt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Pedidos abertos</span>
+                  <span className="text-[13px] font-bold tabular">
+                    {summary.openOrdersCount || 0}
+                    {summary.partialOrdersCount > 0 ? ` (${summary.partialOrdersCount} parc.)` : ''}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">A pagar</span>
+                  <span className="text-[13px] font-bold tabular">{summary.unpaidOrdersCount || 0}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+              <button
+                type="button"
+                onClick={handleOpenNewPurchase}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
+              >
+                <ShoppingCart size={13} /> Novo Pedido
+              </button>
+              <button
+                type="button"
+                onClick={(e) => handleOpenReceiptForOrder(null, e)}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <FileText size={13} /> Lançar NF
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => handleOpenSection('stock', e, { subTab: 'ITEMS' })}
+            className="min-h-44 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group cursor-pointer relative"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
+              <div className="flex items-start justify-between gap-3 w-full shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Estoque</h2>
+                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-0.5 leading-snug">Saldos, Validade & Etiquetas</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Boxes size={14} strokeWidth={2.5} />
+                </span>
+              </div>
+
+              <div className="flex-1 flex flex-col justify-center gap-1.5 mt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Itens ativos</span>
+                  <span className="text-[13px] font-bold tabular">{summary.activeItemsCount || 0}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold opacity-70">Etiquetas / Validade</span>
+                  <span className={`text-[13px] font-bold tabular ${expiredLotsCount > 0 ? 'text-danger' : expiringSoonCount > 0 ? 'text-amber-400' : 'text-emerald-400'}`}>
                     {expiredLotsCount > 0
                       ? `${expiredLotsCount} vencido(s)`
-                      : `${expiringSoonCount} vence(m) em 48h`}
+                      : expiringSoonCount > 0
+                        ? `${expiringSoonCount} em 48h`
+                        : 'Em dia'}
                   </span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={openNewPurchase}
-                className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
-              >
-                <ShoppingCart size={15} /> Novo Pedido
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewReceipt(null)}
-                className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
-              >
-                <FileText size={15} /> Lançar NF-e
-              </button>
-              {section === 'STOCK' && (
-                <>
-                  {canAdjustStock && (
-                    <button
-                      type="button"
-                      onClick={openLossForm}
-                      className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-danger hover:bg-danger-soft cursor-pointer flex items-center gap-1.5"
-                    >
-                      <AlertTriangle size={15} /> Avarias
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={openNewItem}
-                    className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
-                  >
-                    <Plus size={15} /> Novo Insumo
-                  </button>
-                </>
-              )}
-            </div>
-          )}
-        </header>
-
-        {!isFormActive && (
-          <nav className="px-6 py-3 border-b border-solid-border bg-solid-panel/40 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
-            {NAV_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = section === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => resetToSection(tab.id)}
-                  className={`h-10 px-4 rounded-xl text-xs font-bold flex items-center gap-2 border whitespace-nowrap transition-all cursor-pointer shrink-0 ${
-                    isActive
-                      ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
-                      : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink)'
-                  }`}
-                >
-                  <Icon size={14} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        <div className="flex-1 min-h-0 p-6 flex flex-col overflow-hidden relative">
-          {isFormActive ? (
-            <>
-              {state.activeTab === 'ITEMS' && (
-                <StockItemForm
-                  formData={formData}
-                  setFormData={actions.setFormData}
-                  onSave={handleSaveItem}
-                  isPending={mutations.saveItemMutation.isPending}
-                  error={error}
-                  categories={STOCK_CATEGORIES}
-                  units={STOCK_UNITS}
-                  canAdjustBalance={isManager}
-                />
-              )}
-
-              {state.activeTab === 'PURCHASES' && (
-                <StockPurchaseForm
-                  purchaseData={purchaseData}
-                  setPurchaseData={actions.setPurchaseData}
-                  onSave={handleSavePurchase}
-                  isPending={mutations.savePurchaseMutation.isPending}
-                  error={error}
-                  stockItems={stockItems}
-                />
-              )}
-
-              {state.activeTab === 'INVOICES' && (
-                <StockInvoiceForm
-                  invoiceData={invoiceData}
-                  setInvoiceData={actions.setInvoiceData}
-                  onSave={handleSaveInvoice}
-                  isPending={mutations.reconcileInvoiceMutation.isPending}
-                  error={error}
-                  stockItems={stockItems}
-                  purchases={purchases}
-                  canApproveExcess={isManager}
-                />
-              )}
-            </>
-          ) : section === 'CENTRAL' ? (
-            <ProcurementCentralTab
-              overview={overview}
-              isLoading={isLoading}
-              onCreatePurchaseFromShortages={handleGenerateSmartPurchase}
-              onReceiveOrder={openNewReceipt}
-              onGoToOrders={() => {
-                setSection('ORDERS');
-                setOrdersSubTab('PURCHASES');
-              }}
-              onGoToInventory={() => {
-                setSection('STOCK');
-                setStockSubTab('ITEMS');
-              }}
-            />
-          ) : section === 'QUOTES' ? (
-            <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex items-center gap-2 mb-4 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setQuotesSubTab('ROUNDS')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                    quotesSubTab === 'ROUNDS'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <Scale size={13} /> Rodadas & Comparador
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuotesSubTab('SUPPLIERS')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                    quotesSubTab === 'SUPPLIERS'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <Truck size={13} /> Fornecedores ({suppliers.length})
-                </button>
-              </div>
-
-              {quotesSubTab === 'ROUNDS' ? (
-                <ProcurementQuotesTab
-                  stockItems={stockItems}
-                  suppliers={suppliers}
-                  isManager={isManager}
-                  onOrdersGenerated={() => {
-                    setSection('ORDERS');
-                    setOrdersSubTab('PURCHASES');
-                  }}
-                />
-              ) : (
-                <ProcurementSuppliersTab
-                  suppliers={suppliers}
-                  isLoading={loadingSuppliers}
-                  onSave={(payload, opts) => mutations.saveSupplierMutation.mutate(payload, opts)}
-                  isSaving={mutations.saveSupplierMutation.isPending}
-                  error={error}
-                />
-              )}
-            </div>
-          ) : section === 'ORDERS' ? (
-            <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex items-center gap-2 mb-4 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setOrdersSubTab('PURCHASES')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                    ordersSubTab === 'PURCHASES'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  Pedidos ({purchases.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrdersSubTab('INVOICES')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                    ordersSubTab === 'INVOICES'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  Recebimentos / NFs ({invoices.length})
-                </button>
-              </div>
-
-              {error && (
-                <div className="mb-3 px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
-                  {error}
                 </div>
-              )}
+              </div>
+            </div>
 
-              {ordersSubTab === 'PURCHASES' ? (
-                <StockPurchaseList
-                  purchases={purchases}
-                  stockItems={stockItems}
-                  isLoading={isLoading}
-                  canManageApprovals={isManager}
-                  onGenerateSmartList={() => handleGenerateSmartPurchase()}
-                  onReceiveOrder={openNewReceipt}
-                  onApproveOrder={(id) => mutations.approvePurchaseMutation.mutate(id)}
-                  onRecordPayment={(payload) => mutations.recordPaymentMutation.mutate(payload)}
-                  onCancelOrder={(id) => mutations.cancelPurchaseMutation.mutate(id)}
-                />
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('stock', e, { subTab: 'VALIDITY' })}
+                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
+              >
+                <CalendarClock size={13} /> Validade
+              </button>
+              {canAdjustStock ? (
+                <button
+                  type="button"
+                  onClick={handleOpenLoss}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <AlertTriangle size={13} className="text-danger" /> Avarias
+                </button>
               ) : (
-                <StockInvoiceList
-                  invoices={invoices}
-                  isLoading={isLoading}
-                  canReverse={isManager}
-                  onReverseReceipt={(payload) => mutations.reverseReceiptMutation.mutate(payload)}
-                />
+                <button
+                  type="button"
+                  onClick={(e) => handleOpenSection('stock', e, { subTab: 'MOVEMENTS' })}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+                >
+                  <History size={13} /> Movimentos
+                </button>
               )}
             </div>
-          ) : section === 'STOCK' ? (
-            <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex items-center gap-2 mb-4 shrink-0 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setStockSubTab('ITEMS')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                    stockSubTab === 'ITEMS'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  Itens & Saldos ({stockItems.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStockSubTab('VALIDITY')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                    stockSubTab === 'VALIDITY'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <CalendarClock size={13} /> Estoque × Validade
-                  {expiredLotsCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-danger text-white text-[10px] font-black">
-                      {expiredLotsCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStockSubTab('MOVEMENTS')}
-                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                    stockSubTab === 'MOVEMENTS'
-                      ? 'bg-accent text-white border-accent shadow-sm'
-                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                  }`}
-                >
-                  <History size={13} /> Trilha de Movimentos
-                </button>
+          </div>
+        </div>
+
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-3.5 md:gap-5 shrink-0">
+          <div
+            onClick={(e) => handleOpenSection('recipes', e)}
+            className="lg:col-span-4 min-h-48 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.02] group cursor-pointer"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Fichas & Produção</h2>
+                  <p className="text-[12.5px] opacity-75 mt-0.5">Receitas, Pré-batch, Lotes & Metas</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <FlaskConical size={14} strokeWidth={2.5} />
+                </span>
               </div>
 
-              {stockSubTab === 'ITEMS' ? (
-                <StockList
-                  items={stockItems}
-                  isLoading={isLoading}
-                  onEdit={openEditItem}
-                  onDelete={isManager ? (id) => mutations.deleteItemMutation.mutate(id) : () => {}}
-                  onSaveCount={canAdjustStock ? (counts) => mutations.saveCountMutation.mutate(counts) : () => {}}
-                  isSavingCount={mutations.saveCountMutation.isPending}
-                />
-              ) : stockSubTab === 'VALIDITY' ? (
-                <ValidityControlTab stockItems={stockItems} />
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-semibold opacity-70">Fichas versionadas</span>
+                  <strong className="font-bold tabular">{recipes.length}</strong>
+                </div>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-semibold opacity-70">Preparados / Xaropes</span>
+                  <strong className="font-bold tabular text-emerald-400">{subRecipesCount}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('recipes', e)}
+                className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <span>Gerenciar Fichas & Produzir Lotes</span>
+                <ArrowUpRight size={14} className="text-accent shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => handleOpenSection('cmv', e)}
+            className="lg:col-span-4 min-h-48 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.02] group cursor-pointer"
+          >
+            <div className="flex-1 p-5 md:p-6 flex flex-col justify-between gap-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">CMV & Preços</h2>
+                  <p className="text-[12.5px] opacity-75 mt-0.5">4 Custos, Simulador & Fechamento</p>
+                </div>
+                <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <TrendingUp size={14} strokeWidth={2.5} />
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-semibold opacity-70">CMV Projetado (Simples)</span>
+                  <strong className="font-bold tabular">
+                    {projectedCmv.simpleAvgCmvPct !== null && projectedCmv.simpleAvgCmvPct !== undefined
+                      ? `${Number(projectedCmv.simpleAvgCmvPct).toFixed(2)}%`
+                      : 'Pend.'}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between text-[13px]">
+                  <span className="font-semibold opacity-70">CMV Projetado (Ponderado)</span>
+                  <strong className="font-bold tabular text-accent">
+                    {projectedCmv.weightedCmvPct !== null && projectedCmv.weightedCmvPct !== undefined
+                      ? `${Number(projectedCmv.weightedCmvPct).toFixed(2)}%`
+                      : 'Pend.'}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => handleOpenSection('cmv', e)}
+                className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <span>Abrir Engenharia & Fechamento</span>
+                <ArrowUpRight size={14} className="text-accent shrink-0" />
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-4 min-h-48 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-current/10 bg-current/5 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Clock size={14} className="text-accent shrink-0" />
+                <strong className="text-xs font-bold uppercase tracking-wider truncate">Ações Imediatas</strong>
+              </div>
+              <span className="text-[11px] font-bold opacity-60 tabular">
+                {urgentRadar.length} {urgentRadar.length === 1 ? 'pendência' : 'pendências'}
+              </span>
+            </div>
+
+            <div className="flex-1 p-3.5 flex flex-col justify-center gap-2">
+              {urgentRadar.length === 0 ? (
+                <div className="flex flex-col items-center justify-center text-center gap-1.5 py-4 opacity-70">
+                  <CheckCircle2 size={22} className="text-emerald-400" />
+                  <span className="text-xs font-bold">Operação de compras e estoque em dia.</span>
+                  <span className="text-[11px] opacity-75">Nenhuma ruptura, atraso ou validade crítica agora.</span>
+                </div>
               ) : (
-                <ProcurementMovementsTab movements={movements} isLoading={loadingMovements} />
+                urgentRadar.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={entry.onClick}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-current/5 hover:bg-current/10 border border-current/10 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <strong className="text-xs font-bold block truncate">{entry.title}</strong>
+                      <span className="text-[10.5px] opacity-70 block truncate">{entry.meta}</span>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase shrink-0 border ${
+                      entry.kind === 'danger'
+                        ? 'bg-danger-soft text-danger border-danger/30'
+                        : entry.kind === 'warning'
+                          ? 'bg-warning-soft text-warning border-warning/30'
+                          : 'bg-accent-soft text-accent border-accent/30'
+                    }`}>
+                      {entry.actionLabel}
+                    </span>
+                  </button>
+                ))
               )}
             </div>
-          ) : section === 'RECIPES' ? (
-            <ProcurementRecipesTab
-              stockItems={stockItems}
-              isManager={isManager}
-              onRequisitionCreated={() => {
-                setSection('QUOTES');
-                setQuotesSubTab('ROUNDS');
-              }}
-            />
-          ) : (
-            <ProcurementCmvTab isManager={isManager} />
-          )}
-
-          {viewMode === 'loss' && canAdjustStock && (
-            <StockLossForm
-              lossData={lossData}
-              setLossData={actions.setLossData}
-              onSave={handleSaveLoss}
-              onCancel={() => {
-                actions.setError('');
-                actions.setViewMode('list');
-              }}
-              isPending={mutations.registerLossMutation.isPending}
-              error={error}
-              stockItems={stockItems}
-            />
-          )}
+          </div>
         </div>
+      </StageReveal>
+
+      <div className="contents pointer-events-auto">
+        {activeModal && (
+          <ProcurementSectionModal
+            section={activeModal.id}
+            initialSubTab={activeModal.subTab}
+            originRect={activeModal.rect}
+            onClose={handleCloseModal}
+            onSwitchSection={handleSwitchSection}
+            stock={stock}
+            isManager={isManager}
+            canAdjustStock={canAdjustStock}
+          />
+        )}
       </div>
-    </StageReveal>
+    </>
   );
 }
