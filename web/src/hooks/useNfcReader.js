@@ -62,7 +62,7 @@ export function useNfcReader({ enabled = true, onRead }) {
         };
       } catch (err) {
         if (err.name !== 'AbortError') {
-          setReaderError('Leitor NFC do aparelho indisponível. Use o leitor USB ou informe o ID.');
+          setReaderError('Leitor NFC do aparelho indisponível. Utilize o leitor NFC USB.');
         }
       }
     }
@@ -75,7 +75,9 @@ export function useNfcReader({ enabled = true, onRead }) {
     let lastKeyTime = Date.now();
 
     const handleKeyDown = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if ((e.target.tagName === 'INPUT' && !e.target.readOnly) || e.target.tagName === 'TEXTAREA') {
+        return;
+      }
 
       const now = Date.now();
       if (now - lastKeyTime > 80) {

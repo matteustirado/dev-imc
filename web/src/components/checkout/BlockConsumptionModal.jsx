@@ -106,16 +106,23 @@ export function BlockConsumptionModal({ originRect, onClose }) {
                 <h2 className="text-xl font-black tracking-tight text-ink">Controle de Consumo</h2>
                 <p className="text-[13px] opacity-60 font-semibold mt-0.5">
                   {nfcEnabled
-                    ? 'Aproxime a pulseira ou informe a comanda'
-                    : 'Informe o código da comanda ou número do armário'}
+                    ? 'Aproxime a pulseira NFC do cliente no leitor'
+                    : 'Informe o código da comanda (UUID), @username ou nº do armário'}
                 </p>
               </div>
 
-              <div className={`w-24 h-24 rounded-full border-4 flex items-center justify-center transition-all ${
-                step === 'SEARCHING'
-                  ? 'border-accent text-accent animate-pulse bg-accent/10'
-                  : 'border-accent/40 text-accent bg-accent/15'
-              }`}>
+              <button
+                type="button"
+                disabled={!nfcEnabled || step === 'SEARCHING'}
+                onClick={() => {
+                  if (nfcEnabled && !nfcReader.isScanning) nfcReader.startScanning();
+                }}
+                className={`w-24 h-24 rounded-full border-4 flex items-center justify-center transition-all ${
+                  step === 'SEARCHING' || (nfcEnabled && nfcReader.isScanning)
+                    ? 'border-accent text-accent animate-pulse bg-accent/10'
+                    : 'border-accent/40 text-accent bg-accent/15'
+                } ${nfcEnabled ? 'cursor-pointer' : 'cursor-default'}`}
+              >
                 {step === 'SEARCHING' ? (
                   <Loader2 size={36} className="animate-spin" />
                 ) : nfcEnabled && nfcReader.supportsWebNfc ? (
@@ -125,41 +132,59 @@ export function BlockConsumptionModal({ originRect, onClose }) {
                 ) : (
                   <Lock size={36} strokeWidth={2} />
                 )}
-              </div>
+              </button>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleLookup(identifier);
-                }}
-                className="w-full flex flex-col gap-3"
-              >
-                <div className="relative w-full">
-                  <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-40 text-ink" />
-                  <input
-                    type="text"
-                    autoFocus={!nfcEnabled}
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value.toUpperCase())}
-                    placeholder="Cód. Comanda, Armário ou Pulseira..."
-                    className="pos-input w-full h-12! rounded-2xl! pl-11! pr-4! text-sm font-semibold uppercase"
-                  />
+              {nfcEnabled ? (
+                <div className="w-full flex flex-col items-center gap-3">
+                  <span className="px-4 py-1.5 rounded-full bg-current/5 border border-current/15 text-xs font-bold text-ink-muted">
+                    {step === 'SEARCHING'
+                      ? 'Localizando comanda...'
+                      : nfcReader.isScanning
+                        ? 'Aguardando leitura NFC...'
+                        : 'Clique no ícone para ativar o leitor'}
+                  </span>
+
+                  {(errorMsg || nfcReader.readerError) && (
+                    <div className="w-full text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3 py-2.5 rounded-xl text-center">
+                      {errorMsg || nfcReader.readerError}
+                    </div>
+                  )}
                 </div>
-
-                {(errorMsg || nfcReader.readerError) && (
-                  <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3 py-2.5 rounded-xl text-center">
-                    {errorMsg || nfcReader.readerError}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={!identifier.trim() || step === 'SEARCHING'}
-                  className="btn-primary w-full h-11! rounded-xl! text-sm font-bold disabled:opacity-50"
+              ) : (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleLookup(identifier);
+                  }}
+                  className="w-full flex flex-col gap-3"
                 >
-                  {step === 'SEARCHING' ? 'Buscando...' : 'Localizar Comanda'}
-                </button>
-              </form>
+                  <div className="relative w-full">
+                    <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-40 text-ink" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="Cód. Comanda, @username ou Armário..."
+                      className="pos-input w-full h-12! rounded-2xl! pl-11! pr-4! text-sm font-semibold"
+                    />
+                  </div>
+
+                  {errorMsg && (
+                    <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3 py-2.5 rounded-xl text-center">
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={!identifier.trim() || step === 'SEARCHING'}
+                    className="btn-primary w-full h-11! rounded-xl! text-sm font-bold disabled:opacity-50"
+                  >
+                    {step === 'SEARCHING' ? 'Buscando...' : 'Localizar Comanda'}
+                  </button>
+                </form>
+              )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center w-full gap-4 mt-1">

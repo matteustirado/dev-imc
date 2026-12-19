@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   Fingerprint,
   Loader2,
@@ -27,6 +27,16 @@ export function SelfServiceAuth({
   onCancel
 }) {
   const [codeInput, setCodeInput] = useState('');
+  const prevLookingUpRef = useRef(isLookingUp);
+  const nfcReaderRef = useRef(nfcReader);
+  nfcReaderRef.current = nfcReader;
+
+  useEffect(() => {
+    if (prevLookingUpRef.current && !isLookingUp && nfcEnabled && selfServiceEnabled) {
+      nfcReaderRef.current.startScanning();
+    }
+    prevLookingUpRef.current = isLookingUp;
+  }, [isLookingUp, nfcEnabled, selfServiceEnabled]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -74,6 +84,67 @@ export function SelfServiceAuth({
     );
   }
 
+  if (nfcEnabled) {
+    return (
+      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-500 select-none">
+        <div className="surface-glass rounded-4xl p-8 md:p-12 max-w-lg w-full flex flex-col items-center gap-6 shadow-2xl border border-white/20 relative text-center">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="absolute top-5 left-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
+            title="Voltar à tela inicial"
+          >
+            <ArrowLeft size={18} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!isLookingUp && !nfcReader.isScanning) nfcReader.startScanning();
+            }}
+            className={`w-28 h-28 rounded-full border-4 flex items-center justify-center transition-all mt-2 cursor-pointer ${
+              isLookingUp || nfcReader.isScanning
+                ? 'bg-accent/20 border-accent text-accent animate-pulse shadow-[0_0_40px_rgba(0,0,0,0.25)]'
+                : 'bg-white/10 border-white/20 text-white hover:border-accent'
+            }`}
+            aria-label="Ativar leitura NFC"
+          >
+            {isLookingUp ? (
+              <Loader2 size={46} className="animate-spin" />
+            ) : nfcReader.supportsWebNfc ? (
+              <Smartphone size={46} strokeWidth={2} />
+            ) : (
+              <Fingerprint size={50} strokeWidth={2} />
+            )}
+          </button>
+
+          <div>
+            <h2 className="text-3xl font-black text-white tracking-tight">
+              Aproxime sua Pulseira
+            </h2>
+            <p className="text-white/65 mt-2 text-base">
+              Encoste sua pulseira NFC no leitor para abrir o cardápio.
+            </p>
+          </div>
+
+          <span className="px-4 py-2 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-widest text-white/80">
+            {isLookingUp
+              ? 'Identificando comanda...'
+              : nfcReader.isScanning
+                ? 'Leitor NFC pronto'
+                : 'Toque no ícone para ativar o leitor'}
+          </span>
+
+          {(authError || nfcReader.readerError) && (
+            <div className="w-full text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-3 rounded-xl text-center">
+              {authError || nfcReader.readerError}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-500 select-none">
       <div className="surface-glass rounded-4xl p-6 md:p-8 max-w-2xl w-full flex flex-col items-center gap-5 shadow-2xl border border-white/20 relative">
@@ -90,27 +161,21 @@ export function SelfServiceAuth({
           <div className={`w-16 h-16 rounded-full border-2 flex items-center justify-center transition-all ${
             isLookingUp
               ? 'bg-accent/20 border-accent text-accent animate-pulse'
-              : nfcEnabled && nfcReader.isScanning
-                ? 'bg-accent/20 border-accent text-accent animate-pulse'
-                : 'bg-white/10 border-white/20 text-white'
+              : 'bg-white/10 border-white/20 text-white'
           }`}>
             {isLookingUp ? (
               <Loader2 size={32} className="animate-spin" />
-            ) : nfcEnabled && nfcReader.supportsWebNfc ? (
-              <Smartphone size={32} strokeWidth={2} />
             ) : (
-              <Fingerprint size={34} strokeWidth={2} />
+              <Search size={30} strokeWidth={2} />
             )}
           </div>
 
           <div className="text-center">
             <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-              {nfcEnabled ? 'Aproxime sua Pulseira' : 'Informe sua Comanda'}
+              Informe sua Comanda
             </h2>
             <p className="text-white/60 mt-1 text-sm md:text-base">
-              {nfcEnabled
-                ? 'Encoste sua pulseira NFC no leitor ou use o teclado abaixo para comanda, @username ou armário.'
-                : 'Use o teclado abaixo para digitar sua comanda, @username ou nº do armário.'}
+              Use o teclado abaixo para digitar sua comanda (UUID), @username ou nº do armário.
             </p>
           </div>
         </div>
@@ -125,11 +190,7 @@ export function SelfServiceAuth({
                 inputMode="none"
                 autoComplete="off"
                 value={codeInput}
-                placeholder={
-                  nfcEnabled
-                    ? 'Comanda, @username ou armário...'
-                    : 'Comanda, @username ou nº do armário...'
-                }
+                placeholder="Comanda, @username ou nº do armário..."
                 className="w-full h-14 pl-12 pr-12 rounded-2xl bg-black/50 border border-white/20 text-white placeholder-white/40 outline-none focus:border-accent transition-all text-lg font-black tracking-wide"
               />
               {codeInput && (
@@ -153,9 +214,9 @@ export function SelfServiceAuth({
             </button>
           </div>
 
-          {(authError || nfcReader.readerError) && (
+          {authError && (
             <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-2.5 rounded-xl text-center">
-              {authError || nfcReader.readerError}
+              {authError}
             </div>
           )}
 

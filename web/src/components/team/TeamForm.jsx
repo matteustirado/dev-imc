@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, RefreshCw, Info, Monitor } from 'lucide-react';
+import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, Info, Monitor, X } from 'lucide-react';
 import { useNfcReader } from '../../hooks/useNfcReader';
 import { resolveConsumptionProfile } from '../../utils/rbac';
 import {
@@ -7,8 +7,7 @@ import {
   DEFAULT_SYSTEM_RELEASE,
   validateCPF,
   isNoSystemAccessPosition,
-  getDefaultRoleForPosition,
-  generateHash
+  getDefaultRoleForPosition
 } from './useTeam';
 
 function CustomSelect({ label, value, options, onChange, icon, disabled }) {
@@ -487,21 +486,27 @@ export function TeamForm({
               Hash / UUID do Crachá (NFC) <Fingerprint size={12} className="text-success" />
             </label>
             <div className="flex items-center gap-2.5">
-              <input
-                type="text"
-                value={formData.nfcHash || ''}
-                onChange={(e) => setFormData({ ...formData, nfcHash: e.target.value.toUpperCase().replace(/\s/g, '') })}
-                placeholder="Aproxime o crachá ou gere um código..."
-                className="flex-1 min-w-0 pos-input tabular-nums font-mono font-bold uppercase text-success border-success/30 bg-success-soft focus:border-success"
-              />
-              <button
-                type="button"
-                onClick={() => setFormData((prev) => ({ ...prev, nfcHash: generateHash() }))}
-                className="shrink-0 w-11 h-11 rounded-xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink-muted hover:text-ink flex items-center justify-center transition-colors cursor-pointer"
-                title="Gerar novo código"
-              >
-                <RefreshCw size={15} />
-              </button>
+              <div className="relative flex-1 min-w-0">
+                <input
+                  type="text"
+                  readOnly
+                  tabIndex={-1}
+                  value={formData.nfcHash || ''}
+                  placeholder={nfcReader.isScanning ? 'Aproxime o crachá NFC no leitor...' : 'Clique em "Ler NFC" para vincular o crachá...'}
+                  className="w-full pos-input tabular-nums font-mono font-bold uppercase text-success border-success/30 bg-success-soft cursor-default select-all pr-10!"
+                />
+                {formData.nfcHash && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData((prev) => ({ ...prev, nfcHash: '' }))}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-solid-panel hover:bg-danger-soft text-ink-muted hover:text-danger flex items-center justify-center transition-colors cursor-pointer"
+                    title="Desvincular crachá"
+                    aria-label="Desvincular crachá"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={handleToggleNfcBind}

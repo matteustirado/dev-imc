@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Search,
   Fingerprint,
@@ -12,7 +11,6 @@ import {
   Minus,
   Loader2,
   Smartphone,
-  Check,
   Ban
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -20,7 +18,6 @@ import { formatReturnDeadline } from './useReturn';
 
 export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
   const { state, actions, drags } = retorno;
-  const [manualNfcInput, setManualNfcInput] = useState('');
 
   const toggleAccordion = (section) => actions.setExpandedSection(state.expandedSection === section ? null : section);
 
@@ -33,7 +30,6 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
     if (!state.nfcEnabled) return;
     if (state.nfcLinked) {
       actions.unlinkWristband();
-      setManualNfcInput('');
       return;
     }
     if (state.nfcReader.isScanning) {
@@ -41,14 +37,6 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
     } else {
       state.nfcReader.startScanning();
     }
-  };
-
-  const handleManualNfcSubmit = async (e) => {
-    e.preventDefault();
-    if (!manualNfcInput.trim()) return;
-    state.nfcReader.stopScanning();
-    await actions.verifyAndLinkWristband(manualNfcInput);
-    setManualNfcInput('');
   };
 
   if (!state.returnsEnabled) {
@@ -175,7 +163,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
                       {state.nfcLinked
                         ? 'Nova Pulseira NFC Vinculada'
                         : state.nfcReader.isScanning
-                          ? 'Leitor NFC Ativo — Aproxime a Pulseira'
+                          ? 'Aproxime a Pulseira NFC no Leitor'
                           : 'Vincular Nova Pulseira NFC'}
                     </strong>
                     <span className="text-xs opacity-60 block truncate">
@@ -184,8 +172,8 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
                         : state.nfcReader.isScanning
                           ? (state.nfcReader.supportsWebNfc
                             ? 'Escutando NFC do aparelho e leitor USB...'
-                            : 'Aguardando leitura no leitor NFC-USB...')
-                          : 'Clique para ativar a leitura via USB ou celular'}
+                            : 'Aguardando aproximação no leitor NFC-USB...')
+                          : 'Clique para ativar a leitura por aproximação'}
                     </span>
                   </div>
                 </div>
@@ -200,25 +188,6 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
                 </span>
               </button>
 
-              {state.nfcReader.isScanning && !state.nfcLinked && (
-                <form onSubmit={handleManualNfcSubmit} className="flex items-center gap-2 px-1 animate-in fade-in slide-in-from-top-1 duration-200">
-                  <input
-                    type="text"
-                    value={manualNfcInput}
-                    onChange={(e) => setManualNfcInput(e.target.value)}
-                    placeholder="Ou digite a hash / ID da pulseira manualmente..."
-                    className="pos-input h-10! rounded-xl! px-3.5 text-xs font-semibold uppercase flex-1"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!manualNfcInput.trim() || state.isValidatingNfc}
-                    className="btn-primary h-10! px-4! rounded-xl! text-xs! shrink-0 disabled:opacity-50"
-                  >
-                    <Check size={14} /> Vincular ID
-                  </button>
-                </form>
-              )}
-
               {(state.nfcError || state.nfcReader.readerError) && (
                 <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3.5 py-2.5 rounded-xl">
                   {state.nfcError || state.nfcReader.readerError}
@@ -226,17 +195,16 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
               )}
             </div>
           ) : (
-            <div className="w-full p-3.5 rounded-2xl border border-current/15 bg-current/5 flex items-center justify-between gap-4 shrink-0">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-current/10 flex items-center justify-center shrink-0 opacity-60">
-                  <Fingerprint size={20} />
-                </div>
-                <div className="min-w-0">
-                  <strong className="text-sm block truncate">NFC Desativado nas Configurações</strong>
-                  <span className="text-xs opacity-60 block truncate">Reabertura por código da comanda (sem cobrança de pulseira)</span>
-                </div>
+            <div className="w-full px-3.5 py-2.5 rounded-2xl border border-current/10 bg-current/5 flex items-center justify-between gap-3 shrink-0 opacity-75">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Fingerprint size={16} className="opacity-60 shrink-0" />
+                <span className="text-xs font-semibold truncate">
+                  Modo NFC desativado — reabertura pelo código da comanda
+                </span>
               </div>
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-current/10 opacity-70 shrink-0">Modo ID</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-current/10 opacity-80 shrink-0 uppercase">
+                NFC Off
+              </span>
             </div>
           )}
 

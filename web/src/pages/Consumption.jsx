@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, ArrowRight, X, Fingerprint, Loader2, Smartphone, Ban, AtSign } from 'lucide-react';
 import { api } from '../services/api';
@@ -30,6 +30,17 @@ export function Consumption({ unitId }) {
   const [menuInitialGroup, setMenuInitialGroup] = useState(null);
   const [menuOriginRect, setMenuOriginRect] = useState(null);
   const [isMobileCommandOpen, setIsMobileCommandOpen] = useState(false);
+
+  const nfcReaderRef = useRef(state.nfcReader);
+  nfcReaderRef.current = state.nfcReader;
+
+  useEffect(() => {
+    if (state.nfcEnabled && !state.customerTab && !state.isLookingUp) {
+      nfcReaderRef.current.startScanning();
+    } else {
+      nfcReaderRef.current.stopScanning();
+    }
+  }, [state.nfcEnabled, state.customerTab, state.isLookingUp]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -103,33 +114,74 @@ export function Consumption({ unitId }) {
                 type="button"
                 onClick={actions.clearCustomer}
                 className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-current/5 hover:bg-danger-soft hover:text-danger flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                title="Limpar e buscar nova comanda"
+                title="Limpar e ler nova pulseira"
               >
                 <X size={20} />
               </button>
             </div>
+          ) : state.nfcEnabled ? (
+            <>
+              <button
+                type="button"
+                onClick={toggleNfcScan}
+                disabled={state.isLookingUp}
+                className={`w-full min-h-14 px-4 py-2.5 rounded-2xl border-2 flex items-center justify-between gap-4 text-left transition-all cursor-pointer animate-in fade-in ${
+                  state.nfcReader.isScanning || state.isLookingUp
+                    ? 'bg-accent-soft/40 border-accent shadow-sm'
+                    : 'bg-current/5 border-dashed border-current/20 hover:bg-current/10'
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                      state.nfcReader.isScanning || state.isLookingUp
+                        ? 'bg-accent text-white animate-pulse'
+                        : 'bg-current/10 text-ink'
+                    }`}
+                  >
+                    {state.isLookingUp ? (
+                      <Loader2 size={20} className="animate-spin" />
+                    ) : state.nfcReader.isScanning && state.nfcReader.supportsWebNfc ? (
+                      <Smartphone size={22} />
+                    ) : (
+                      <Fingerprint size={22} />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <strong className={`text-sm md:text-base block truncate ${state.nfcReader.isScanning || state.isLookingUp ? 'text-accent' : ''}`}>
+                      {state.isLookingUp
+                        ? 'Localizando comanda...'
+                        : state.nfcReader.isScanning
+                          ? 'Aproxime a Pulseira NFC do Cliente'
+                          : 'Ler Pulseira NFC'}
+                    </strong>
+                    <span className="text-xs opacity-60 block truncate">
+                      {state.nfcReader.isScanning
+                        ? (state.nfcReader.supportsWebNfc
+                          ? 'Escutando NFC do aparelho e leitor USB...'
+                          : 'Aguardando aproximação no leitor NFC-USB...')
+                        : 'Clique para ativar a leitura por aproximação'}
+                    </span>
+                  </div>
+                </div>
+                <span className={`text-xs font-bold px-3.5 py-1.5 rounded-full shrink-0 ${
+                  state.nfcReader.isScanning
+                    ? 'bg-accent text-white'
+                    : 'bg-current/10 opacity-75 border border-current/15'
+                }`}>
+                  {state.isLookingUp ? 'Lendo...' : state.nfcReader.isScanning ? 'Leitor Ativo' : 'Ativar Leitor'}
+                </span>
+              </button>
+
+              {(state.lookupError || state.nfcReader.readerError) && (
+                <span className="text-xs font-bold text-danger px-2">
+                  {state.lookupError || state.nfcReader.readerError}
+                </span>
+              )}
+            </>
           ) : (
             <>
               <form onSubmit={handleSearchSubmit} className="flex items-center w-full gap-3 animate-in fade-in">
-                {state.nfcEnabled && (
-                  <button
-                    type="button"
-                    onClick={toggleNfcScan}
-                    className={`w-12 h-12 md:w-14 md:h-14 rounded-2xl border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                      state.nfcReader.isScanning
-                        ? 'bg-accent text-white border-accent animate-pulse'
-                        : 'bg-current/5 border-current/10 text-ink hover:bg-current/10'
-                    }`}
-                    title={state.nfcReader.isScanning ? 'Cancelar leitura NFC' : 'Ativar leitura NFC'}
-                  >
-                    {state.nfcReader.isScanning && state.nfcReader.supportsWebNfc ? (
-                      <Smartphone size={22} />
-                    ) : (
-                      <Fingerprint size={22} className="opacity-80" />
-                    )}
-                  </button>
-                )}
-
                 <div className="relative flex-1 h-12 md:h-14">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted">
                     {state.isLookingUp ? <Loader2 size={18} className="animate-spin text-accent" /> : <Search size={18} />}
@@ -138,11 +190,7 @@ export function Consumption({ unitId }) {
                     type="text"
                     value={state.searchComanda}
                     onChange={(e) => actions.setSearchComanda(e.target.value)}
-                    placeholder={
-                      state.nfcReader.isScanning
-                        ? 'Aproxime a pulseira ou digite comanda / @username...'
-                        : 'Buscar por comanda, @username, pulseira ou nº do armário...'
-                    }
+                    placeholder="Buscar por comanda (UUID), @username ou nº do armário..."
                     autoFocus
                     className="pos-input h-full! pl-12! rounded-2xl! text-[14px] md:text-base! font-bold w-full"
                   />
@@ -157,9 +205,9 @@ export function Consumption({ unitId }) {
                 </button>
               </form>
 
-              {(state.lookupError || state.nfcReader.readerError) && (
+              {state.lookupError && (
                 <span className="text-xs font-bold text-danger px-2">
-                  {state.lookupError || state.nfcReader.readerError}
+                  {state.lookupError}
                 </span>
               )}
             </>
