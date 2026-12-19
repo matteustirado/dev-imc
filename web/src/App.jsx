@@ -184,7 +184,7 @@ function AppContent() {
   const isSystemTerminal = effectiveRole === 'SYSTEM';
   const isLockedTerminal = isLockedDirectTerminal(user);
   const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
-  const canOpenSupport = effectiveRole !== 'ADMIN' && !isSystemTerminal;
+  const canOpenSupport = !isSystemTerminal;
   const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
   const handleSelectView = useCallback((nextView) => {
