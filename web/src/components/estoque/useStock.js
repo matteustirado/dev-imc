@@ -2,6 +2,14 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 
+export const STORAGE_CONDITIONS = [
+  'Refrigerado 2–8 °C',
+  'Ambiente seco e fresco',
+  'Congelado -18 °C',
+  'Bar / Estação refrigerada',
+  'Protegido da luz'
+];
+
 export const INITIAL_ITEM_FORM = {
   id: null,
   sku: '',
@@ -21,6 +29,11 @@ export const INITIAL_ITEM_FORM = {
   catalogStatus: 'ACTIVE',
   originTag: '',
   notes: '',
+  isPreparedItem: false,
+  requiresValidityLabel: false,
+  openedShelfLifeDays: '',
+  storageCondition: STORAGE_CONDITIONS[0],
+  alcoholAbv: '',
   imageBase64: null
 };
 
@@ -83,6 +96,8 @@ export function useStock({ includeOverview = true, includeMovements = true } = {
     queryClient.invalidateQueries({ queryKey: ['invoices'] });
     queryClient.invalidateQueries({ queryKey: ['stock-movements'] });
     queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+    queryClient.invalidateQueries({ queryKey: ['inventory-lots'] });
+    queryClient.invalidateQueries({ queryKey: ['recipes'] });
   };
 
   const { data: overview, isLoading: loadingOverview } = useQuery({
@@ -126,6 +141,11 @@ export function useStock({ includeOverview = true, includeMovements = true } = {
         catalogStatus: item.catalogStatus || 'ACTIVE',
         originTag: item.originTag || '',
         notes: item.notes || '',
+        isPreparedItem: Boolean(item.isPreparedItem),
+        requiresValidityLabel: Boolean(item.requiresValidityLabel),
+        openedShelfLifeDays: item.openedShelfLifeDays ? String(item.openedShelfLifeDays) : '',
+        storageCondition: item.storageCondition || STORAGE_CONDITIONS[0],
+        alcoholAbv: item.alcoholAbv !== null && item.alcoholAbv !== undefined ? String(parseFloat(item.alcoholAbv)) : '',
         imageBase64: item.imageBase64
       }));
     }

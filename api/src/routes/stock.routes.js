@@ -29,6 +29,20 @@ import {
   selectQuoteOffer,
   generateOrdersFromQuoteRound
 } from '../controllers/procurement.controller.js';
+import {
+  getMenuProductsForRecipes,
+  getRecipes,
+  saveRecipe,
+  deactivateRecipe,
+  produceRecipeBatch,
+  previewProductionPlan,
+  getProductionBatches,
+  getInventoryLots,
+  openInventoryLot,
+  markLotPrinted,
+  consumeInventoryLot,
+  discardInventoryLot
+} from '../controllers/recipes.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -54,6 +68,22 @@ router.post('/quotes/:id/offers', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPE
 router.delete('/quotes/offers/:offerId', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), deleteQuoteOffer);
 router.patch('/quotes/offers/:offerId/select', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), selectQuoteOffer);
 router.post('/quotes/:id/generate-orders', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), generateOrdersFromQuoteRound);
+
+// Fichas Técnicas & Produção (Pré-batch)
+router.get('/menu-products', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getMenuProductsForRecipes);
+router.get('/recipes', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getRecipes);
+router.post('/recipes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveRecipe);
+router.delete('/recipes/:id', requireRole(['ADMIN', 'DEVELOPER']), deactivateRecipe);
+router.get('/production/batches', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getProductionBatches);
+router.post('/production/batches', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), produceRecipeBatch);
+router.post('/production/plan', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), previewProductionPlan);
+
+// Controle de Estoque x Validade & Etiquetas (8x5cm)
+router.get('/lots', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryLots);
+router.post('/lots/open', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), openInventoryLot);
+router.patch('/lots/:id/printed', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), markLotPrinted);
+router.patch('/lots/:id/consume', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), consumeInventoryLot);
+router.post('/lots/:id/discard', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), discardInventoryLot);
 
 // Catálogo de Insumos & Estoque (GET liberado para SUPERVISOR por causa do Cardápio PDV)
 router.get('/inventory', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryItems);

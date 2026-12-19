@@ -12,7 +12,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   History,
-  Truck
+  Truck,
+  CalendarClock
 } from 'lucide-react';
 import { StageReveal } from '../components/common/StageReveal';
 import { useAuth } from '../contexts/AuthContext';
@@ -35,12 +36,14 @@ import { ProcurementCentralTab } from '../components/compras/ProcurementCentralT
 import { ProcurementMovementsTab } from '../components/compras/ProcurementMovementsTab';
 import { ProcurementQuotesTab } from '../components/compras/ProcurementQuotesTab';
 import { ProcurementSuppliersTab } from '../components/compras/ProcurementSuppliersTab';
+import { ProcurementRecipesTab } from '../components/compras/ProcurementRecipesTab';
+import { ValidityControlTab } from '../components/compras/ValidityControlTab';
 
 const NAV_TABS = [
   { id: 'CENTRAL', label: 'Central de Compras', icon: LayoutDashboard },
   { id: 'QUOTES', label: 'Cotações', icon: Scale },
   { id: 'ORDERS', label: 'Pedidos & Recebimentos', icon: PackageCheck },
-  { id: 'STOCK', label: 'Estoque', icon: Boxes },
+  { id: 'STOCK', label: 'Estoque & Validade', icon: Boxes },
   { id: 'RECIPES', label: 'Fichas & Produção', icon: FlaskConical },
   { id: 'CMV', label: 'CMV & Preços', icon: TrendingUp }
 ];
@@ -78,6 +81,9 @@ export function Procurement() {
     loadingSuppliers,
     loadingMovements
   } = state;
+
+  const expiredLotsCount = overview?.summary?.expiredLotsCount || 0;
+  const expiringSoonCount = overview?.summary?.expiringSoonLotsCount || 0;
 
   const resetToSection = (nextSection) => {
     actions.setError('');
@@ -233,13 +239,34 @@ export function Procurement() {
                   : 'Compras e Estoque'}
               </h1>
               <p className="text-xs text-ink-muted truncate">
-                Central de compras, cotações V06, pedidos com preço contratado, recebimento parcial e saldo físico
+                Central de compras, cotações V06, pedidos, controle de validade (8×5cm) e fichas técnicas
               </p>
             </div>
           </div>
 
           {!isFormActive && (
             <div className="flex items-center gap-2 flex-wrap">
+              {(expiredLotsCount > 0 || expiringSoonCount > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection('STOCK');
+                    setStockSubTab('VALIDITY');
+                  }}
+                  className={`h-10 px-3.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
+                    expiredLotsCount > 0
+                      ? 'bg-danger-soft text-danger border-danger/40 animate-pulse'
+                      : 'bg-warning-soft text-warning border-warning/40'
+                  }`}
+                >
+                  <CalendarClock size={14} />
+                  <span>
+                    {expiredLotsCount > 0
+                      ? `${expiredLotsCount} vencido(s)`
+                      : `${expiringSoonCount} vence(m) em 48h`}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={openNewPurchase}
@@ -460,7 +487,7 @@ export function Procurement() {
             </div>
           ) : section === 'STOCK' ? (
             <div className="flex-1 flex flex-col min-h-0">
-              <div className="flex items-center gap-2 mb-4 shrink-0">
+              <div className="flex items-center gap-2 mb-4 shrink-0 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setStockSubTab('ITEMS')}
@@ -471,6 +498,22 @@ export function Procurement() {
                   }`}
                 >
                   Itens & Saldos ({stockItems.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStockSubTab('VALIDITY')}
+                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                    stockSubTab === 'VALIDITY'
+                      ? 'bg-accent text-white border-accent shadow-sm'
+                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <CalendarClock size={13} /> Estoque × Validade
+                  {expiredLotsCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-danger text-white text-[10px] font-black">
+                      {expiredLotsCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
@@ -494,18 +537,21 @@ export function Procurement() {
                   onSaveCount={canAdjustStock ? (counts) => mutations.saveCountMutation.mutate(counts) : () => {}}
                   isSavingCount={mutations.saveCountMutation.isPending}
                 />
+              ) : stockSubTab === 'VALIDITY' ? (
+                <ValidityControlTab stockItems={stockItems} />
               ) : (
                 <ProcurementMovementsTab movements={movements} isLoading={loadingMovements} />
               )}
             </div>
           ) : section === 'RECIPES' ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 surface-solid rounded-3xl border border-dashed border-solid-border-strong">
-              <FlaskConical size={36} className="text-accent opacity-80" />
-              <h2 className="text-lg font-black text-ink">Fichas Técnicas & Produção (Pré-batch) — Fase 4.3</h2>
-              <p className="text-xs text-ink-muted max-w-lg leading-relaxed">
-                Editor unificado de fichas versionadas, variantes de sabor, cálculo de diluição/ABV, lotes preparados sem dupla baixa e explosão de meta para requisição de compra.
-              </p>
-            </div>
+            <ProcurementRecipesTab
+              stockItems={stockItems}
+              isManager={isManager}
+              onRequisitionCreated={() => {
+                setSection('QUOTES');
+                setQuotesSubTab('ROUNDS');
+              }}
+            />
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 surface-solid rounded-3xl border border-dashed border-solid-border-strong">
               <TrendingUp size={36} className="text-accent opacity-80" />

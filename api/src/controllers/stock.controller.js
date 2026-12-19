@@ -31,10 +31,17 @@ function parseNonNegativeDecimal(raw) {
   return roundQty(num);
 }
 
-function parseOptionalPositiveInt(raw) {
+function parseOptionalPositiveInt(raw, max = 365) {
   if (raw === '' || raw === null || raw === undefined) return null;
   const parsed = parseInt(String(raw).trim(), 10);
-  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 365) return null;
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > max) return null;
+  return parsed;
+}
+
+function parseOptionalShelfLifeDays(raw) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const parsed = parseInt(String(raw).trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1825) return null;
   return parsed;
 }
 
@@ -234,8 +241,10 @@ async function computePurchaseOrderStatusTx(tx, purchaseOrderId) {
 export const getProcurementOverview = async (req, res) => {
   try {
     const unitId = req.user.unitId;
+    const now = new Date();
+    const in48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
-    const [inventory, orders, receipts] = await Promise.all([
+    const [inventory, orders, receipts, activeLots] = await Promise.all([
       prisma.inventoryItem.findMany({
         where: { unitId, isActive: true },
         include: { supplier: true },
@@ -256,6 +265,11 @@ export const getProcurementOverview = async (req, res) => {
       prisma.stockReceipt.findMany({
         where: { unitId, status: 'CONFIRMED' },
         include: { stockReceiptItemRecords: true }
+      }),
+      prisma.inventoryLot.findMany({
+        where: { unitId, status: 'ACTIVE', expiresAt: { lte: in48h } },
+        include: { inventoryItem: { select: { name: true, sku: true } } },
+        orderBy: { expiresAt: 'asc' }
       })
     ]);
 
@@ -342,6 +356,9 @@ export const getProcurementOverview = async (req, res) => {
         .reduce((sum, o) => sum + o.paidAmount, 0)
     );
 
+    const expiredLotsCount = activeLots.filter((l) => new Date(l.expiresAt) <= now).length;
+    const expiringSoonLotsCount = activeLots.length - expiredLotsCount;
+
     return res.json({
       summary: {
         activeItemsCount: inventory.filter((i) => i.catalogStatus === 'ACTIVE').length,
@@ -353,6 +370,8 @@ export const getProcurementOverview = async (req, res) => {
         overdueOrdersCount: overdueOrders.length,
         pendingApprovalCount: pendingApprovalOrders.length,
         unpaidOrdersCount: unpaidOrders.length,
+        expiredLotsCount,
+        expiringSoonLotsCount,
         stockValue: roundMoney(stockValue),
         committedTotal,
         receivedTotal,
@@ -364,7 +383,14 @@ export const getProcurementOverview = async (req, res) => {
         openOrders: openOrders.slice(0, 20),
         partialOrders: partialOrders.slice(0, 15),
         overdueOrders: overdueOrders.slice(0, 15),
-        unpaidOrders: unpaidOrders.slice(0, 15)
+        unpaidOrders: unpaidOrders.slice(0, 15),
+        expiringLots: activeLots.slice(0, 15).map((l) => ({
+          id: l.id,
+          lotCode: l.lotCode,
+          itemName: l.inventoryItem?.name || 'Item',
+          expiresAt: l.expiresAt.toISOString(),
+          isExpired: new Date(l.expiresAt) <= now
+        }))
       }
     });
   } catch (error) {
@@ -478,12 +504,19 @@ export const saveInventoryItem = async (req, res) => {
     const requestedStock = parseNonNegativeDecimal(data.currentStock);
     const minStock = parseNonNegativeDecimal(data.minStock);
     const averageCost = parseNonNegativeDecimal(data.avgCost);
+    const alcoholAbv =
+      data.alcoholAbv === '' || data.alcoholAbv === null || data.alcoholAbv === undefined
+        ? null
+        : parseNonNegativeDecimal(data.alcoholAbv);
 
     if (unitsPerPack === null || packContent === null) {
       return res.status(400).json({ error: 'Informe uma quantidade/conteúdo por embalagem maior que zero.' });
     }
     if (requestedStock === null || minStock === null || averageCost === null) {
       return res.status(400).json({ error: 'Saldo, estoque mínimo e custo médio não podem ser negativos.' });
+    }
+    if (alcoholAbv !== null && alcoholAbv > 100) {
+      return res.status(400).json({ error: 'Teor alcoólico (ABV %) deve estar entre 0 e 100.' });
     }
 
     let existingItem = null;
@@ -530,6 +563,8 @@ export const saveInventoryItem = async (req, res) => {
 
       const measureUnit = String(data.unit || existingItem?.measureUnit || 'UN').trim().slice(0, 20) || 'UN';
       const baseUnit = inferBaseUnit(data.baseUnit || existingItem?.baseUnit, measureUnit);
+      const isPreparedItem = Boolean(data.isPreparedItem);
+      const openedShelfLifeDays = parseOptionalShelfLifeDays(data.openedShelfLifeDays);
 
       const payload = {
         unitId,
@@ -549,6 +584,11 @@ export const saveInventoryItem = async (req, res) => {
         catalogStatus: normalizeCatalogStatus(data.catalogStatus),
         originTag: data.originTag ? String(data.originTag).trim().slice(0, 60) : null,
         notes: data.notes ? String(data.notes).trim().slice(0, 1000) : null,
+        isPreparedItem,
+        requiresValidityLabel: Boolean(data.requiresValidityLabel || isPreparedItem || openedShelfLifeDays),
+        openedShelfLifeDays,
+        storageCondition: data.storageCondition ? String(data.storageCondition).trim().slice(0, 80) : null,
+        alcoholAbv,
         imageBase64: imageSync.value,
         supplierId
       };
@@ -997,7 +1037,6 @@ export const createPurchaseOrder = async (req, res) => {
           inferredSupplierName = String(rawItem?.supplier || inv.supplier?.name || '').trim();
         }
 
-        // Grava o preço contratado informado na linha (não sobrescreve silenciosamente com averageCost)
         const explicitUnitCost =
           rawItem?.unitCost !== undefined && rawItem?.unitCost !== '' && rawItem?.unitCost !== null
             ? parseNonNegativeDecimal(rawItem.unitCost)
@@ -1193,7 +1232,7 @@ export const recordPurchasePayment = async (req, res) => {
     }
 
     const formattedBefore = formatPurchaseOrderRecord(existing);
-    let nextPaymentStatus = ['PENDING', 'PARTIAL', 'PAID'].includes(String(paymentStatus || '').toUpperCase())
+    const nextPaymentStatus = ['PENDING', 'PARTIAL', 'PAID'].includes(String(paymentStatus || '').toUpperCase())
       ? String(paymentStatus).toUpperCase()
       : parsedPaid <= 0
         ? 'PENDING'
@@ -1418,7 +1457,6 @@ export const createStockReceipt = async (req, res) => {
       const supplierName = String(supplier || linkedPo?.supplier?.name || '').trim();
       const supplierRecord = await resolveOrCreateSupplier(tx, unitId, supplierName);
 
-      // Idempotência: impede duplicar NF confirmada do mesmo fornecedor
       const duplicateReceipt = await tx.stockReceipt.findFirst({
         where: {
           unitId,
@@ -1619,7 +1657,6 @@ export const createStockReceipt = async (req, res) => {
         });
       }
 
-      // Status do pedido recalculado no servidor pelo saldo acumulado real por linha
       let nextPoStatus = null;
       if (linkedPo) {
         nextPoStatus = await computePurchaseOrderStatusTx(tx, linkedPo.id);

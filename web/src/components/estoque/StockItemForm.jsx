@@ -11,9 +11,10 @@ import {
   Box,
   X,
   Tag,
-  ShieldCheck
+  ShieldCheck,
+  CalendarClock
 } from 'lucide-react';
-import { PACK_NAMES, BASE_UNITS, CATALOG_STATUSES } from './useStock';
+import { PACK_NAMES, BASE_UNITS, CATALOG_STATUSES, STORAGE_CONDITIONS } from './useStock';
 
 const sanitizeDecimal = (value) => {
   const normalized = String(value).replace(',', '.').replace(/[^0-9.]/g, '');
@@ -272,9 +273,6 @@ export function StockItemForm({
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <Box size={16} className="text-accent" /> Normalização de Cotação & Embalagem Padrão
           </h3>
-          <p className="text-[12px] text-ink-muted leading-relaxed -mt-2">
-            Mantenha a <strong>unidade-base</strong> (<code>ml</code>, <code>g</code> ou <code>un</code>) e o <strong>conteúdo da embalagem padrão</strong> separados para o comparador V06 calcular o custo real e o arredondamento de embalagens.
-          </p>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <CustomSelect
               label="Unidade-Base (Cotação)"
@@ -328,6 +326,74 @@ export function StockItemForm({
               </span>
             </div>
           )}
+        </div>
+
+        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm">
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
+            <CalendarClock size={16} className="text-accent" /> Validade, Etiqueta (8×5cm) & Ficha Técnica
+          </h3>
+          <div className="flex flex-wrap items-center gap-5">
+            <label className="flex items-center gap-2 text-xs font-bold text-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.requiresValidityLabel || formData.isPreparedItem)}
+                onChange={(e) => setFormData({ ...formData, requiresValidityLabel: e.target.checked })}
+                className="w-4 h-4 accent-sky-500 cursor-pointer"
+              />
+              <span>Exige etiqueta de validade ao abrir / fracionar</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-bold text-ink cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.isPreparedItem)}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    isPreparedItem: e.target.checked,
+                    requiresValidityLabel: e.target.checked ? true : formData.requiresValidityLabel
+                  })
+                }
+                className="w-4 h-4 accent-emerald-500 cursor-pointer"
+              />
+              <span>Item produzido na unidade (xarope, pré-batch, preparo)</span>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                Validade após aberto / produzido (dias)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="1825"
+                value={formData.openedShelfLifeDays ?? ''}
+                onChange={(e) => setFormData({ ...formData, openedShelfLifeDays: e.target.value })}
+                placeholder="Ex: 5"
+                className="pos-input tabular-nums font-bold"
+              />
+            </div>
+            <CustomSelect
+              label="Condição de Conservação"
+              value={formData.storageCondition || STORAGE_CONDITIONS[0]}
+              options={STORAGE_CONDITIONS}
+              onChange={(val) => setFormData({ ...formData, storageCondition: val })}
+            />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                Teor Alcoólico — ABV % (p/ Fichas)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={formData.alcoholAbv ?? ''}
+                onChange={(e) => handleDecimalInput('alcoholAbv', e.target.value)}
+                placeholder="Ex: 43"
+                className="pos-input tabular-nums font-bold"
+              />
+            </div>
+          </div>
         </div>
 
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm">
