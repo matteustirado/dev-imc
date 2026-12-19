@@ -168,51 +168,46 @@ export function Procurement() {
     handleOpenSection('stock', e, { subTab: 'ITEMS', keepViewMode: true });
   };
 
-  const immediateActions = useMemo(() => {
-    const list = [];
+  const immediateActions = [];
 
-    for (const lot of (queues.expiringLots || []).slice(0, 2)) {
-      list.push({
-        id: `lot-${lot.id}`,
-        category: 'VALIDITY',
-        severity: lot.isExpired ? 'danger' : 'warning',
-        title: lot.itemName,
-        meta: lot.isExpired
-          ? `Lote ${lot.lotCode} vencido — conferir e descartar`
-          : `Lote ${lot.lotCode} próximo da validade — conferir`,
-        badge: lot.isExpired ? 'Vencido' : 'Validade',
-        onClick: (e) => handleOpenSection('stock', e, { subTab: 'VALIDITY' })
-      });
-    }
+  for (const lot of (queues.expiringLots || []).slice(0, 3)) {
+    immediateActions.push({
+      id: `lot-${lot.id}`,
+      category: 'VALIDITY',
+      severity: lot.isExpired ? 'danger' : 'warning',
+      title: lot.itemName,
+      meta: lot.isExpired
+        ? `Lote ${lot.lotCode} vencido — conferir e descartar`
+        : `Lote ${lot.lotCode} próximo da validade — conferir`,
+      actionLabel: lot.isExpired ? 'Descartar' : 'Conferir',
+      onClick: (e) => handleOpenSection('stock', e, { subTab: 'VALIDITY' })
+    });
+  }
 
-    for (const spike of (queues.salesSpikes || []).slice(0, 2)) {
-      list.push({
-        id: `spike-${spike.productId}`,
-        category: 'SPIKE',
-        severity: 'warning',
-        title: spike.productName,
-        meta: `${spike.recentQty4h} un. nas últimas 4h${spike.spikeRatio ? ` (${spike.spikeRatio}× média)` : ''} — subir reposição do estoque`,
-        badge: 'Pico Vendas',
-        onClick: (e) => handleOpenSection('reports', e, { subTab: 'SPIKES' })
-      });
-    }
+  for (const spike of (queues.salesSpikes || []).slice(0, 3)) {
+    immediateActions.push({
+      id: `spike-${spike.productId}`,
+      category: 'SPIKE',
+      severity: 'warning',
+      title: spike.productName,
+      meta: `${spike.recentQty4h} un. nas últimas 4h${spike.spikeRatio ? ` (${spike.spikeRatio}× média)` : ''} — subir reposição do estoque`,
+      actionLabel: 'Ver Pico',
+      onClick: (e) => handleOpenSection('reports', e, { subTab: 'SPIKES' })
+    });
+  }
 
-    const uncovered = (queues.belowMinItems || []).filter((i) => !i.coveredByOpenOrder).slice(0, 3);
-    for (const item of uncovered) {
-      list.push({
-        id: `buy-${item.id}`,
-        category: 'BUY',
-        severity: 'neutral',
-        title: item.name,
-        meta: `Saldo ${item.currentStock} / Mín. ${item.minStock} ${item.unit} — pedir ${item.netGap} ${item.unit}`,
-        badge: 'Comprar',
-        onClick: (e) => handleOpenSmartPurchase([item], e)
-      });
-    }
-
-    return list.slice(0, 5);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queues]);
+  const uncovered = (queues.belowMinItems || []).filter((i) => !i.coveredByOpenOrder).slice(0, 4);
+  for (const item of uncovered) {
+    immediateActions.push({
+      id: `buy-${item.id}`,
+      category: 'BUY',
+      severity: 'neutral',
+      title: item.name,
+      meta: `Saldo ${item.currentStock} / Mín. ${item.minStock} ${item.unit} — pedir ${item.netGap} ${item.unit}`,
+      actionLabel: 'Pedir',
+      onClick: (e) => handleOpenSmartPurchase([item], e)
+    });
+  }
 
   const expiredLotsCount = summary.expiredLotsCount || 0;
   const expiringSoonCount = summary.expiringSoonLotsCount || 0;
@@ -239,8 +234,8 @@ export function Procurement() {
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Pedidos</h2>
                   <p className="text-[12.5px] md:text-[13px] opacity-70 mt-0.5 leading-snug">Compras & Recebimentos</p>
                 </div>
-                <span className="w-8 h-8 rounded-full bg-current/10 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <PackageCheck size={14} strokeWidth={2.3} />
+                <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <PackageCheck size={14} strokeWidth={2.5} />
                 </span>
               </div>
 
@@ -287,8 +282,8 @@ export function Procurement() {
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Estoque</h2>
                   <p className="text-[12.5px] md:text-[13px] opacity-70 mt-0.5 leading-snug">Saldos, Validade & Etiquetas</p>
                 </div>
-                <span className="w-8 h-8 rounded-full bg-current/10 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Boxes size={14} strokeWidth={2.3} />
+                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Boxes size={14} strokeWidth={2.5} />
                 </span>
               </div>
 
@@ -320,7 +315,7 @@ export function Procurement() {
                   onClick={handleOpenLoss}
                   className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
                 >
-                  <AlertTriangle size={13} /> Avarias
+                  <AlertTriangle size={13} className="text-danger" /> Avarias
                 </button>
               ) : (
                 <button
@@ -344,8 +339,8 @@ export function Procurement() {
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Cotações</h2>
                   <p className="text-[12.5px] md:text-[13px] opacity-70 mt-0.5 leading-snug">Fornecedores & Motor V06</p>
                 </div>
-                <span className="w-8 h-8 rounded-full bg-current/10 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Scale size={14} strokeWidth={2.3} />
+                <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <Scale size={14} strokeWidth={2.5} />
                 </span>
               </div>
 
@@ -389,8 +384,8 @@ export function Procurement() {
                   <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Fichas & Produção</h2>
                   <p className="text-[12.5px] md:text-[13px] opacity-70 mt-0.5 leading-snug">Receitas, Pré-batch & Metas</p>
                 </div>
-                <span className="w-8 h-8 rounded-full bg-current/10 flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <FlaskConical size={14} strokeWidth={2.3} />
+                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
+                  <FlaskConical size={14} strokeWidth={2.5} />
                 </span>
               </div>
 
@@ -413,21 +408,21 @@ export function Procurement() {
                 className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
               >
                 <span>Abrir Fichas & Produzir</span>
-                <ArrowUpRight size={14} className="shrink-0" />
+                <ArrowUpRight size={14} className="text-accent shrink-0" />
               </button>
             </div>
           </div>
         </div>
 
         <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-3.5 md:gap-6 shrink-0">
-          <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden min-h-60">
+          <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden min-h-64">
             <div className="px-6 py-4 border-b border-current/10 bg-current/5 flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-base font-bold tracking-tight truncate">Resumo do Setor</h2>
                 <p className="text-[11.5px] opacity-65 truncate">Posição consolidada de estoque, compras e CMV</p>
               </div>
-              <span className="w-8 h-8 rounded-full bg-current/10 flex items-center justify-center shrink-0">
-                <PieChart size={15} />
+              <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center shrink-0">
+                <PieChart size={15} strokeWidth={2.3} />
               </span>
             </div>
 
@@ -486,12 +481,12 @@ export function Procurement() {
                 className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer"
               >
                 <span>Abrir Relatórios (CMV, Compras, Perdas & Picos)</span>
-                <ArrowUpRight size={15} className="shrink-0" />
+                <ArrowUpRight size={15} className="text-accent shrink-0" />
               </button>
             </div>
           </div>
 
-          <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden min-h-60">
+          <div className="surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden min-h-64 max-h-84">
             <div className="px-6 py-4 border-b border-current/10 bg-current/5 flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <h2 className="text-base font-bold tracking-tight truncate">Ações Imediatas</h2>
@@ -504,31 +499,29 @@ export function Procurement() {
               </span>
             </div>
 
-            <div className="flex-1 p-4 flex flex-col justify-center gap-2">
-              {immediateActions.length === 0 ? (
-                <div className="flex flex-col items-center justify-center text-center gap-1.5 py-6 opacity-65">
-                  <Clock size={20} />
-                  <span className="text-xs font-bold">Nenhuma pendência imediata no momento.</span>
-                  <span className="text-[11px] opacity-80">
-                    Alertas de compra, validade próxima e picos de saída aparecem aqui automaticamente.
-                  </span>
-                </div>
-              ) : (
-                immediateActions.map((entry) => (
-                  <button
+            {immediateActions.length === 0 ? (
+              <div className="flex-1 px-6 py-8 flex flex-col items-center justify-center text-center gap-1.5 opacity-65">
+                <Clock size={20} />
+                <span className="text-xs font-bold">Nenhuma pendência imediata no momento.</span>
+                <span className="text-[11px] opacity-80">
+                  Alertas de compra, validade próxima e picos de saída aparecem aqui automaticamente.
+                </span>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-current/10">
+                {immediateActions.map((entry) => (
+                  <div
                     key={entry.id}
-                    type="button"
-                    onClick={entry.onClick}
-                    className="w-full px-4 py-2.5 rounded-2xl bg-current/5 hover:bg-current/10 border border-current/10 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+                    className="px-6 py-3 flex items-center justify-between gap-3 hover:bg-current/5 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-7 h-7 rounded-xl bg-current/10 flex items-center justify-center shrink-0">
+                      <span className="shrink-0">
                         {entry.category === 'VALIDITY' ? (
-                          <CalendarClock size={13} className={entry.severity === 'danger' ? 'text-danger' : 'text-warning'} />
+                          <CalendarClock size={15} className={entry.severity === 'danger' ? 'text-danger' : 'text-warning'} />
                         ) : entry.category === 'SPIKE' ? (
-                          <Flame size={13} className="text-warning" />
+                          <Flame size={15} className="text-warning" />
                         ) : (
-                          <ShoppingCart size={13} />
+                          <ShoppingCart size={15} className="text-accent" />
                         )}
                       </span>
                       <div className="min-w-0">
@@ -536,19 +529,23 @@ export function Procurement() {
                         <span className="text-[11px] opacity-70 block truncate">{entry.meta}</span>
                       </div>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase shrink-0 border ${
-                      entry.severity === 'danger'
-                        ? 'bg-danger-soft text-danger border-danger/30'
-                        : entry.severity === 'warning'
-                          ? 'bg-warning-soft text-warning border-warning/30'
-                          : 'bg-current/10 border-current/15 opacity-85'
-                    }`}>
-                      {entry.badge}
-                    </span>
-                  </button>
-                ))
-              )}
-            </div>
+                    <button
+                      type="button"
+                      onClick={entry.onClick}
+                      className={`h-8 px-3 rounded-xl text-[11px] font-bold shrink-0 border transition-colors cursor-pointer ${
+                        entry.severity === 'danger'
+                          ? 'bg-danger-soft text-danger border-danger/30 hover:bg-danger hover:text-white'
+                          : entry.severity === 'warning'
+                            ? 'bg-warning-soft text-warning border-warning/30 hover:bg-warning hover:text-white'
+                            : 'bg-accent-soft text-accent border-accent/30 hover:bg-accent hover:text-white'
+                      }`}
+                    >
+                      {entry.actionLabel}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </StageReveal>
