@@ -30,7 +30,6 @@ export function useTeamListFilters(activeTab, members) {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortConfig, setSortConfig] = useState({ key: 'name', direction: 'asc' });
   const [sectorFilter, setSectorFilter] = useState('');
-  const [positionFilter, setPositionFilter] = useState('');
   const [releaseFilter, setReleaseFilter] = useState('');
   const [permissionFilter, setPermissionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -43,7 +42,6 @@ export function useTeamListFilters(activeTab, members) {
   useEffect(() => {
     setSortConfig({ key: 'name', direction: 'asc' });
     setSectorFilter('');
-    setPositionFilter('');
     setReleaseFilter('');
     setPermissionFilter('');
     setStatusFilter('ALL');
@@ -51,18 +49,12 @@ export function useTeamListFilters(activeTab, members) {
 
   const filterOptions = useMemo(() => {
     const sectorSet = new Set();
-    const positionSet = new Set();
     const releaseSet = new Set();
     const permissionSet = new Set();
 
     for (const member of members || []) {
       const sector = String(member.sector || (isAccountEntity ? 'Geral' : '')).trim();
       if (sector) sectorSet.add(sector);
-
-      if (isCollaborators) {
-        const position = String(member.position || '').trim();
-        if (position) positionSet.add(position);
-      }
 
       if (isSystems) {
         const release = String(member.shift || '').trim();
@@ -77,11 +69,10 @@ export function useTeamListFilters(activeTab, members) {
 
     return {
       sectors: Array.from(sectorSet).sort(compareText),
-      positions: Array.from(positionSet).sort(compareText),
       releases: Array.from(releaseSet).sort(compareText),
       permissions: Array.from(permissionSet).sort(compareText)
     };
-  }, [members, isCollaborators, isSystems, isAccountEntity]);
+  }, [members, isSystems, isAccountEntity]);
 
   const filteredMembers = useMemo(() => {
     const query = normalizeSearchText(searchQuery);
@@ -94,10 +85,6 @@ export function useTeamListFilters(activeTab, members) {
       if (sectorFilter) {
         const memberSector = String(member.sector || (isAccountEntity ? 'Geral' : '')).trim();
         if (memberSector !== sectorFilter) return false;
-      }
-
-      if (isCollaborators && positionFilter) {
-        if (String(member.position || '').trim() !== positionFilter) return false;
       }
 
       if (isSystems && releaseFilter) {
@@ -153,12 +140,10 @@ export function useTeamListFilters(activeTab, members) {
     members,
     searchQuery,
     sectorFilter,
-    positionFilter,
     releaseFilter,
     permissionFilter,
     statusFilter,
     sortConfig,
-    isCollaborators,
     isSystems,
     isFreela,
     isAccountEntity
@@ -168,9 +153,6 @@ export function useTeamListFilters(activeTab, members) {
     const chips = [];
     if (sectorFilter) {
       chips.push({ id: 'sector', label: `Setor: ${sectorFilter}`, clear: () => setSectorFilter('') });
-    }
-    if (positionFilter) {
-      chips.push({ id: 'position', label: `Cargo: ${positionFilter}`, clear: () => setPositionFilter('') });
     }
     if (releaseFilter) {
       chips.push({ id: 'release', label: `Liberação: ${releaseFilter}`, clear: () => setReleaseFilter('') });
@@ -186,11 +168,10 @@ export function useTeamListFilters(activeTab, members) {
       chips.push({ id: 'status', label: `Status: ${label}`, clear: () => setStatusFilter('ALL') });
     }
     return chips;
-  }, [sectorFilter, positionFilter, releaseFilter, permissionFilter, statusFilter, isAccountEntity]);
+  }, [sectorFilter, releaseFilter, permissionFilter, statusFilter, isAccountEntity]);
 
   const clearAllFilters = useCallback(() => {
     setSectorFilter('');
-    setPositionFilter('');
     setReleaseFilter('');
     setPermissionFilter('');
     setStatusFilter('ALL');
@@ -217,14 +198,12 @@ export function useTeamListFilters(activeTab, members) {
     applySort,
     filters: {
       sector: sectorFilter,
-      position: positionFilter,
       release: releaseFilter,
       permission: permissionFilter,
       status: statusFilter
     },
     setFilters: {
       sector: setSectorFilter,
-      position: setPositionFilter,
       release: setReleaseFilter,
       permission: setPermissionFilter,
       status: setStatusFilter

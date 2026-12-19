@@ -127,7 +127,7 @@ export function TeamListHeader({
       : <ArrowDown size={11} className="text-accent shrink-0" />;
   };
 
-  const hasSectorRoleFilter = Boolean(filters.sector || filters.position || filters.release);
+  const hasSectorRoleFilter = Boolean(filters.sector || filters.release);
   const hasPermissionFilter = Boolean(filters.permission);
   const hasStatusFilter = filters.status !== 'ALL';
 
@@ -191,20 +191,6 @@ export function TeamListHeader({
                   selectedValue={filters.sector}
                   onSelect={(val) => {
                     setFilters.sector(val);
-                    setOpenMenu(null);
-                  }}
-                />
-              )}
-
-              {isCollaborators && filterOptions.positions.length > 0 && (
-                <FilterOptionsSection
-                  title="Filtrar por Cargo"
-                  allLabel="Todos os cargos"
-                  options={filterOptions.positions}
-                  selectedValue={filters.position}
-                  borderTop={filterOptions.sectors.length > 0}
-                  onSelect={(val) => {
-                    setFilters.position(val);
                     setOpenMenu(null);
                   }}
                 />
