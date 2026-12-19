@@ -69,6 +69,7 @@ export const getEligibleReturns = async (req, res) => {
     const items = closedCheckIns.map((ci) => ({
       id: ci.id,
       comandaCode: ci.comandaCode,
+      locale: ci.locale || 'pt',
       guestName: ci.player?.nickname || 'Cliente',
       playerDcode: ci.player?.dcode || '',
       oldLockerId: ci.lockerId,
@@ -490,6 +491,7 @@ export const reopenCheckIn = async (req, res) => {
         hasOrderLines: orderLines.length > 0,
         summary: {
           guestName: reopenedCheckIn.player?.nickname || 'Cliente',
+          locale: reopenedCheckIn.locale || 'pt',
           comandaCode: reopenedCheckIn.comandaCode,
           lockerNumber: newLocker.number,
           lockerLabel: newLocker.tier ? `Tamanho ${newLocker.tier.name}` : 'Armário',

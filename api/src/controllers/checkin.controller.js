@@ -12,6 +12,12 @@ import { invalidatePublicSiteCache } from './publicSite.controller.js';
 const MONTH_LETTERS = ['J', 'F', 'R', 'B', 'M', 'U', 'L', 'A', 'S', 'O', 'N', 'D'];
 const MASK_PRIME = 67349;
 const PERMUTATION_MODULO = 100000;
+const ALLOWED_CLIENT_LOCALES = new Set(['pt', 'en', 'es']);
+
+function normalizeClientLocale(raw) {
+  const clean = String(raw || '').trim().toLowerCase().slice(0, 2);
+  return ALLOWED_CLIENT_LOCALES.has(clean) ? clean : 'pt';
+}
 
 function isAdditionalProduct(product) {
   if (!product) return false;
@@ -263,6 +269,7 @@ export const createCheckin = async (req, res) => {
   const actorId = req.user.id;
   const {
     guestName,
+    locale,
     nfcHash,
     lockerId,
     lockerTierId,
@@ -275,6 +282,8 @@ export const createCheckin = async (req, res) => {
   } = req.body;
 
   const cleanGuestName = String(guestName || '').trim();
+  const clientLocale = normalizeClientLocale(locale);
+
   if (!cleanGuestName) {
     return res.status(400).json({ error: 'O nome do cliente é obrigatório.' });
   }
@@ -581,6 +590,7 @@ export const createCheckin = async (req, res) => {
           couponId: appliedVoucher?.id || null,
           type: checkInType,
           status: 'OPEN',
+          locale: clientLocale,
           entryPrice: totalEntryCharge,
           entryDiscount: entryDiscount > 0 ? entryDiscount : null
         },
@@ -738,6 +748,7 @@ export const createCheckin = async (req, res) => {
         hasOrderLines: orderLines.length > 0,
         summary: {
           guestName: cleanGuestName,
+          locale: checkIn.locale,
           comandaCode: checkIn.comandaCode,
           lockerNumber: locker.number,
           lockerLabel: locker.tier ? `Tamanho ${locker.tier.name}` : 'Armário',

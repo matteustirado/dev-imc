@@ -191,6 +191,7 @@ export const getCustomerTab = async (req, res) => {
     return res.json({
       checkInId: checkIn.id,
       comandaCode: checkIn.comandaCode,
+      locale: checkIn.locale || 'pt',
       playerId: checkIn.playerId,
       playerDcode: checkIn.player?.dcode || '',
       guestName: checkIn.player?.nickname || 'Cliente',

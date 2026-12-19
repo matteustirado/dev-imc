@@ -105,7 +105,8 @@ export const getCheckoutAccount = async (req, res) => {
         price: depositFee,
         isDeposit: true,
         isFree: false,
-        itemType: 'deposit'
+        itemType: 'deposit',
+        baseKind: 'wristband'
       });
     }
 
@@ -124,7 +125,10 @@ export const getCheckoutAccount = async (req, res) => {
       price: entryNet,
       isDeposit: false,
       isFree: entryNet === 0,
-      itemType: 'base'
+      itemType: 'base',
+      baseKind: checkIn.locker ? 'entry_locker' : 'entry',
+      lockerNumber: checkIn.locker?.number || null,
+      lockerTierName: checkIn.locker?.tier?.name || null
     });
 
     const stayStart = getEffectiveStayStart(checkIn);
@@ -141,7 +145,8 @@ export const getCheckoutAccount = async (req, res) => {
           price: dailyRate,
           isDeposit: false,
           isFree: false,
-          itemType: 'base'
+          itemType: 'base',
+          baseKind: 'extra_24h'
         });
       }
     }
@@ -165,6 +170,7 @@ export const getCheckoutAccount = async (req, res) => {
     return res.json({
       checkInId: checkIn.id,
       comandaCode: checkIn.comandaCode,
+      locale: checkIn.locale || 'pt',
       guestName: checkIn.player?.nickname || 'Cliente',
       playerDcode: checkIn.player?.dcode || '',
       wristbandId: checkIn.wristbandId,

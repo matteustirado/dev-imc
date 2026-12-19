@@ -1,6 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Fingerprint, CheckCircle2, AlertTriangle, LogOut, Package } from 'lucide-react';
 import { formatCurrency } from '../components/checkin/useCheckIn';
+import {
+  normalizeClientLocale,
+  getClientDisplayCopy,
+  translateMenuGroup
+} from '../utils/clientDisplayI18n';
 
 function getIngredientImage(item, ingredientName) {
   if (item?.ingredientImages?.[ingredientName]) {
@@ -19,6 +24,61 @@ function readAutoFullscreenFlag() {
   } catch {
     return false;
   }
+}
+
+function localizeDisplayItemLabel(item, pdvCopy) {
+  if (!item) return '';
+  if (item.baseKind === 'entry_locker') {
+    return item.lockerNumber
+      ? pdvCopy.items.entryWithLocker(item.lockerNumber, item.lockerTierName)
+      : pdvCopy.items.entry;
+  }
+  if (item.baseKind === 'entry' || item.id === 'base-entry') {
+    return item.lockerNumber
+      ? pdvCopy.items.entryWithLocker(item.lockerNumber, item.lockerTierName)
+      : pdvCopy.items.entry;
+  }
+  if (item.baseKind === 'extra_24h' || item.id === 'base-entry-extra') {
+    return pdvCopy.items.extra24h;
+  }
+  if (item.baseKind === 'return_entry' || item.id === 'ret-entry') {
+    return pdvCopy.items.returnEntry;
+  }
+  if (item.baseKind === 'locker' || item.id === 'base-locker' || item.id === 'ret-locker') {
+    if (item.lockerNumber) {
+      return pdvCopy.items.lockerWithNumber(item.lockerNumber, item.lockerTierName);
+    }
+    if (item.lockerTierName) {
+      return pdvCopy.items.lockerTierOnly(item.lockerTierName);
+    }
+  }
+  if (item.baseKind === 'return_wristband' || item.id === 'ret-nfc') {
+    return pdvCopy.items.returnWristband;
+  }
+  if (item.baseKind === 'wristband' || item.id === 'base-nfc') {
+    return pdvCopy.items.wristband;
+  }
+  return item.label || '';
+}
+
+function localizeDisplayItemNote(item, pdvCopy) {
+  if (!item) return '';
+  if (item.noteKind === 'return_benefit') {
+    return pdvCopy.notes.returnBenefit(item.returnTimeLabel || '');
+  }
+  if (item.noteKind === 'locker_diff') {
+    return pdvCopy.notes.lockerDiff(item.oldLockerTierName || '?');
+  }
+  if (item.noteKind === 'locker_no_diff') {
+    return pdvCopy.notes.lockerNoDiff;
+  }
+  if (item.noteKind === 'wristband_returned') {
+    return pdvCopy.notes.wristbandReturned;
+  }
+  if (item.noteKind === 'removed') {
+    return pdvCopy.notes.removed;
+  }
+  return item.note || '';
 }
 
 export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
@@ -117,22 +177,16 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
     return () => channel.close();
   }, []);
 
+  const activeLocale = normalizeClientLocale(menuView?.locale || liveData?.locale);
+  const pdvCopy = getClientDisplayCopy(activeLocale).pdv;
   const items = liveData?.items || [];
 
-  const modeTitle =
-    liveData?.mode === 'wristband'
-      ? 'Lançamento na Pulseira'
-      : liveData?.mode === 'checkin'
-        ? 'Check-in'
-        : liveData?.mode === 'checkout'
-          ? 'Checkout'
-          : liveData?.mode === 'retorno'
-            ? 'Retorno'
-            : null;
+  const modeTitle = liveData?.mode ? (pdvCopy.modes[liveData.mode] || null) : null;
 
   const hasRealGuest = Boolean(
-    liveData?.guestName?.trim() &&
-    liveData.guestName.trim().toLowerCase() !== 'aguardando cliente...'
+    liveData?.linkedCount > 0 ||
+    (liveData?.guestName?.trim() &&
+      liveData.guestName.trim().toLowerCase() !== 'aguardando cliente...')
   );
 
   const isActive = Boolean(
@@ -143,6 +197,17 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
   const displayUnitLabel = liveData?.companyName || unitName || "Men's Club — Unidade Ipanema";
   const canExit = Boolean(onExitDisplay && !window.opener);
 
+  const displayGuestTitle =
+    liveData?.linkedCount > 1
+      ? pdvCopy.linkedTabs(liveData.linkedCount)
+      : (liveData?.guestName?.trim() || pdvCopy.waitingGuest);
+
+  const localizedDiscountLabel = liveData?.voucherCodeOrName
+    ? `${pdvCopy.voucherPrefix} (${liveData.voucherCodeOrName})`
+    : liveData?.discountLabel && activeLocale === 'pt'
+      ? liveData.discountLabel
+      : pdvCopy.discountFallback;
+
   const renderProductDetails = (item) => {
     if (!item) return null;
     return (
@@ -151,7 +216,9 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
           {item.imageBase64 ? (
             <img src={item.imageBase64} alt={item.name} className="absolute inset-0 w-full h-full object-cover" />
           ) : (
-            <div className="absolute inset-0 w-full h-full flex items-center justify-center bg-white/5 text-white/20 font-black text-4xl">SEM FOTO</div>
+            <div className="absolute inset-0 w-full h-full flex items-center justify-center bg-white/5 text-white/20 font-black text-4xl">
+              {pdvCopy.noPhoto}
+            </div>
           )}
 
           <div className="absolute inset-0 bg-linear-to-r from-transparent via-black/50 to-black/95 pointer-events-none z-10" />
@@ -228,16 +295,16 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
               type="button"
               onClick={handleExit}
               className="absolute top-0 right-0 h-11 px-4 rounded-full bg-black/45 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer backdrop-blur-md"
-              title="Sair do Modo PDV (Esc)"
-              aria-label="Sair do Modo PDV"
+              title={`${pdvCopy.exitPdv} (Esc)`}
+              aria-label={pdvCopy.exitPdv}
             >
               <LogOut size={16} />
-              <span>Sair do PDV</span>
+              <span>{pdvCopy.exitPdv}</span>
             </button>
           )}
           <div className="flex flex-col items-center gap-3">
             <span className="text-[#fef3c7]/40 text-sm font-medium tracking-widest uppercase">
-              Terminal de Atendimento
+              {pdvCopy.idleSubtitle}
             </span>
             <span className="w-12 h-px bg-[#fcd34d]/20 rounded-full" />
           </div>
@@ -247,8 +314,10 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
 
           <header className="px-8 py-6 border-b border-white/10 bg-black/30 flex flex-wrap items-center justify-between gap-4 shrink-0">
             <div className="flex flex-col min-w-0">
-              <h1 className="text-3xl font-black text-white tracking-tight truncate">Catálogo Digital</h1>
-              <span className="text-[13px] font-semibold text-sky-400 mt-1 uppercase tracking-wider">{menuView.activeGroup}</span>
+              <h1 className="text-3xl font-black text-white tracking-tight truncate">{pdvCopy.catalogTitle}</h1>
+              <span className="text-[13px] font-semibold text-sky-400 mt-1 uppercase tracking-wider">
+                {translateMenuGroup(menuView.activeGroup, activeLocale)}
+              </span>
             </div>
             <div className="flex items-center gap-3 flex-wrap">
               {menuView.categories?.length > 0 && (
@@ -265,11 +334,11 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                   type="button"
                   onClick={handleExit}
                   className="h-10 px-3.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer shrink-0"
-                  title="Sair do Modo PDV (Esc)"
-                  aria-label="Sair do Modo PDV"
+                  title={`${pdvCopy.exitPdv} (Esc)`}
+                  aria-label={pdvCopy.exitPdv}
                 >
                   <LogOut size={15} />
-                  <span className="hidden sm:inline">Sair</span>
+                  <span className="hidden sm:inline">{pdvCopy.exitShort}</span>
                 </button>
               )}
             </div>
@@ -290,7 +359,7 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                     {item.allergyAlert && (
                       <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-warning/95 text-white px-3 py-1.5 rounded-xl shadow-lg z-10">
                         <AlertTriangle size={14} strokeWidth={3} />
-                        <span className="text-[11px] font-black uppercase tracking-wider">Alergênico</span>
+                        <span className="text-[11px] font-black uppercase tracking-wider">{pdvCopy.allergen}</span>
                       </div>
                     )}
 
@@ -305,7 +374,7 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
           </section>
 
           <footer className="px-8 py-5 border-t border-white/10 bg-black/40 flex items-center justify-center gap-4 shrink-0">
-            <span className="text-white/40 text-[13px] font-semibold tracking-wider">Deslize para ver mais opções. Para ingredientes, solicite ao atendente os detalhes.</span>
+            <span className="text-white/40 text-[13px] font-semibold tracking-wider">{pdvCopy.catalogFooter}</span>
           </footer>
 
           {detailItem && renderProductDetails(detailItem)}
@@ -322,11 +391,11 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
               )}
               <div className="flex flex-col">
                 <h1 className="text-3xl font-black text-white tracking-tight truncate">
-                  {liveData.guestName?.trim() || 'Aguardando cliente...'}
+                  {displayGuestTitle}
                 </h1>
                 {(liveData.comandaSubtitle || liveData.comandaCode) && (
                   <span className="text-[13px] font-semibold text-emerald-400 mt-1">
-                    {liveData.comandaSubtitle || `Cód: ${liveData.comandaCode}`}
+                    {liveData.comandaSubtitle || `${pdvCopy.codePrefix}: ${liveData.comandaCode}`}
                   </span>
                 )}
               </div>
@@ -335,18 +404,18 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
             <div className="flex items-center gap-3 shrink-0">
               <div className={`flex items-center gap-2 px-4 py-2.5 rounded-full border text-xs font-semibold ${liveData.nfcLinked ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400' : 'bg-white/5 border-white/10 text-white/50'}`}>
                 {liveData.nfcLinked ? <CheckCircle2 size={16} /> : <Fingerprint size={16} />}
-                <span>{liveData.nfcLinked ? 'Pulseira Vinculada' : 'Aguardando Pulseira'}</span>
+                <span>{liveData.nfcLinked ? pdvCopy.wristbandLinked : pdvCopy.wristbandWaiting}</span>
               </div>
               {canExit && (
                 <button
                   type="button"
                   onClick={handleExit}
                   className="h-10 px-3.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/15 text-white/60 hover:text-white flex items-center gap-2 text-xs font-bold transition-colors cursor-pointer"
-                  title="Sair do Modo PDV (Esc)"
-                  aria-label="Sair do Modo PDV"
+                  title={`${pdvCopy.exitPdv} (Esc)`}
+                  aria-label={pdvCopy.exitPdv}
                 >
                   <LogOut size={15} />
-                  <span className="hidden sm:inline">Sair</span>
+                  <span className="hidden sm:inline">{pdvCopy.exitShort}</span>
                 </button>
               )}
             </div>
@@ -358,14 +427,16 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                 <div key={item.uid || item.id || idx} className={`p-4.5 rounded-2xl border flex flex-col justify-between gap-3 transition-all ${item.isCanceled ? 'bg-red-500/10 border-red-500/20 text-red-300 opacity-60' : item.isDeposit ? 'bg-orange-500/10 border-orange-500/20 text-orange-300' : item.isFree ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300' : 'bg-white/5 border-white/10 text-white'}`}>
                   <div className="flex items-start justify-between gap-2.5">
                     <span className={`text-[15px] font-semibold leading-snug line-clamp-2 ${item.isCanceled ? 'line-through' : ''}`}>
-                      {item.label}
+                      {localizeDisplayItemLabel(item, pdvCopy)}
                     </span>
                     <span className="px-2.5 py-1 rounded-md bg-white/10 text-[11px] font-bold tabular shrink-0">
                       {item.qty || 1}x
                     </span>
                   </div>
                   <div className="flex items-end justify-between gap-2 pt-2.5 border-t border-white/5">
-                    <span className="text-[11px] font-medium opacity-50 truncate">{item.note || ''}</span>
+                    <span className="text-[11px] font-medium opacity-50 truncate">
+                      {localizeDisplayItemNote(item, pdvCopy)}
+                    </span>
                     <span className="text-[15px] font-bold tabular shrink-0 ml-auto">
                       {formatCurrency(item.subtotal)}
                     </span>
@@ -383,12 +454,12 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
                 <span className="tabular">{currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
               <div className="text-[12px] font-medium text-white/40">
-                Você está sendo atendido por {attendantName || 'Operador'}
+                {pdvCopy.attendantLine(attendantName)}
               </div>
               {liveData.discountAmt > 0 && (
                 <div className="mt-1">
                   <span className="px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold tabular">
-                    {liveData.discountLabel}: - {formatCurrency(liveData.discountAmt)}
+                    {localizedDiscountLabel}: - {formatCurrency(liveData.discountAmt)}
                   </span>
                 </div>
               )}
@@ -397,7 +468,13 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
             <div className="flex flex-col items-end justify-center">
               <div className="flex items-baseline gap-4">
                 <span className="text-lg font-semibold text-white/60">
-                  {liveData.remaining > 0 && liveData.totalPaid > 0 ? 'Falta Pagar' : liveData.change > 0 ? 'Troco a Devolver' : liveData.totalPaid > 0 ? 'Conta Paga' : 'Total a Pagar'}
+                  {liveData.remaining > 0 && liveData.totalPaid > 0
+                    ? pdvCopy.totalRemaining
+                    : liveData.change > 0
+                      ? pdvCopy.totalChange
+                      : liveData.totalPaid > 0
+                        ? pdvCopy.totalPaid
+                        : pdvCopy.totalDue}
                 </span>
                 <span className={`text-3xl font-black tabular tracking-tight ${liveData.remaining > 0 && liveData.totalPaid > 0 ? 'text-orange-400' : liveData.change > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
                   {formatCurrency(liveData.remaining > 0 ? liveData.remaining : liveData.change > 0 ? liveData.change : liveData.grandTotal || 0)}
@@ -406,10 +483,10 @@ export function CustomerDisplay({ attendantName, unitName, onExitDisplay }) {
 
               {liveData.totalPaid > 0 && (
                 <div className="flex items-center gap-3 mt-2 text-[13px] font-semibold">
-                  <span className="text-white/40">Total: {formatCurrency(liveData.grandTotal)}</span>
+                  <span className="text-white/40">{pdvCopy.summaryTotal}: {formatCurrency(liveData.grandTotal)}</span>
                   <span className="text-white/20">•</span>
                   <span className="text-emerald-500/80">
-                    Recebido: {formatCurrency(liveData.totalPaid)}
+                    {pdvCopy.summaryReceived}: {formatCurrency(liveData.totalPaid)}
                   </span>
                 </div>
               )}

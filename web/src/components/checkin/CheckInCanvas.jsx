@@ -18,6 +18,7 @@ import {
   Check
 } from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
+import { ClientLocaleFlags } from '../common/ClientLocaleFlags';
 
 export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
   const { state, actions, drags } = checkIn;
@@ -97,37 +98,49 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
         </div>
 
         {state.accessMode === 'name' ? (
-          <input
-            type="text"
-            value={state.guestName}
-            onChange={(e) => actions.setGuestName(e.target.value)}
-            placeholder="Digite o nome para iniciar a comanda..."
-            autoFocus
-            className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold"
-          />
+          <div className="flex items-center gap-2.5">
+            <input
+              type="text"
+              value={state.guestName}
+              onChange={(e) => actions.setGuestName(e.target.value)}
+              placeholder="Digite o nome para iniciar a comanda..."
+              autoFocus
+              className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold flex-1 min-w-0"
+            />
+            <ClientLocaleFlags
+              value={state.clientLocale}
+              onChange={actions.setClientLocale}
+            />
+          </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <AtSign size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50" />
-                <input
-                  type="text"
-                  value={state.usernameQuery}
-                  onChange={(e) => actions.setUsernameQuery(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))}
-                  placeholder="Digite o username do cliente..."
-                  autoFocus
-                  className="pos-input h-14! rounded-2xl! pl-10! pr-4 text-base! font-semibold w-full"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!state.usernameQuery.trim() || state.isLookingUpClient}
-                className="btn-primary h-14! px-5! rounded-2xl! text-sm! font-bold shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-2"
-              >
-                {state.isLookingUpClient ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-                <span>Buscar</span>
-              </button>
-            </form>
+            <div className="flex items-center gap-2.5">
+              <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2 flex-1 min-w-0">
+                <div className="relative flex-1 min-w-0">
+                  <AtSign size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50" />
+                  <input
+                    type="text"
+                    value={state.usernameQuery}
+                    onChange={(e) => actions.setUsernameQuery(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))}
+                    placeholder="Digite o username do cliente..."
+                    autoFocus
+                    className="pos-input h-14! rounded-2xl! pl-10! pr-4 text-base! font-semibold w-full"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!state.usernameQuery.trim() || state.isLookingUpClient}
+                  className="btn-primary h-14! px-5! rounded-2xl! text-sm! font-bold shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                >
+                  {state.isLookingUpClient ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+                  <span>Buscar</span>
+                </button>
+              </form>
+              <ClientLocaleFlags
+                value={state.clientLocale}
+                onChange={actions.setClientLocale}
+              />
+            </div>
 
             {state.clientLookupError && (
               <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3.5 py-2.5 rounded-xl">

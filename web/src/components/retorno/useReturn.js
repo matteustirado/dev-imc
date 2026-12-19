@@ -6,6 +6,7 @@ import { useLockers } from '../armarios/useLockers';
 import { useMenu } from '../cardapio/useMenu';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
+import { normalizeClientLocale } from '../../utils/clientDisplayI18n';
 
 const CONFIRMATION_DURATION_MS = 10000;
 const DEFAULT_RETURN_LIMIT_MINUTES = 1440;
@@ -362,7 +363,18 @@ export function useReturn(unitId, shiftId) {
   const displayItems = useMemo(() => {
     const list = [];
     if (selectedComanda) {
-      list.push({ id: 'ret-entry', label: 'Isenção de Entrada', note: `Benefício Retorno (${returnTimeLabel})`, qty: 1, subtotal: 0, isFree: true, itemType: 'base' });
+      list.push({
+        id: 'ret-entry',
+        label: 'Isenção de Entrada',
+        note: `Benefício Retorno (${returnTimeLabel})`,
+        qty: 1,
+        subtotal: 0,
+        isFree: true,
+        itemType: 'base',
+        baseKind: 'return_entry',
+        noteKind: 'return_benefit',
+        returnTimeLabel
+      });
       if (selectedTier) {
         const label = selectedLocker
           ? `Armário #${selectedLocker.number} (${selectedTier.name})`
@@ -374,24 +386,41 @@ export function useReturn(unitId, shiftId) {
           qty: 1,
           subtotal: lockerDiff,
           isFree: lockerDiff === 0,
-          itemType: 'base'
+          itemType: 'base',
+          baseKind: 'locker',
+          lockerNumber: selectedLocker?.number || null,
+          lockerTierName: selectedTier.name || '',
+          noteKind: lockerDiff > 0 ? 'locker_diff' : 'locker_no_diff',
+          oldLockerTierName: selectedComanda.oldLockerTierName || '?'
         });
       }
       if (nfcEnabled && nfcLinked && wristbandCharge > 0) {
-        list.push({ id: 'ret-nfc', label: 'Nova Pulseira NFC', qty: 1, subtotal: wristbandCharge, isDeposit: true, itemType: 'deposit' });
+        list.push({
+          id: 'ret-nfc',
+          label: 'Nova Pulseira NFC',
+          qty: 1,
+          subtotal: wristbandCharge,
+          isDeposit: true,
+          itemType: 'deposit',
+          baseKind: 'return_wristband'
+        });
       }
     }
     return [...list, ...processedAdditionals];
   }, [selectedComanda, returnTimeLabel, selectedTier, selectedLocker, lockerDiff, nfcEnabled, nfcLinked, wristbandCharge, processedAdditionals]);
 
+  const clientLocale = normalizeClientLocale(selectedComanda?.locale);
+
   const syncPayload = JSON.stringify({
     mode: 'retorno',
-    guestName: selectedComanda?.guestName || 'Aguardando cliente...',
+    locale: clientLocale,
+    guestName: selectedComanda?.guestName || '',
     nfcLinked,
     comandaCode: selectedComanda?.comandaCode || '',
     items: displayItems,
     discountAmt,
     discountLabel: appliedVoucher ? `Voucher (${appliedVoucher.code})` : 'Desconto',
+    voucherCodeOrName: appliedVoucher ? appliedVoucher.code : '',
     grandTotal,
     remaining: grandTotal,
     totalPaid: 0,

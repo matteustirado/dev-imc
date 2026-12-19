@@ -185,6 +185,7 @@ export function useCheckout(unitId, shiftId) {
           id: account.checkInId,
           checkInId: account.checkInId,
           guestName: account.guestName,
+          locale: account.locale || 'pt',
           code: account.wristbandCode,
           comandaCode: account.comandaCode,
           lockerNumber: account.lockerNumber,
@@ -714,7 +715,7 @@ export function useCheckout(unitId, shiftId) {
 
   const comandaSubtitle = linkedWristbands.length > 1
     ? linkedWristbands.map((w) => `${w.guestName.split(' ')[0]} - ${w.comandaCode}`).join('  •  ')
-    : (linkedWristbands[0]?.comandaCode ? `Cód: ${linkedWristbands[0].comandaCode}` : '');
+    : '';
 
   const displayItemsRaw = sortedItems.map((item) => {
     if (item.isCanceled) {
@@ -723,20 +724,27 @@ export function useCheckout(unitId, shiftId) {
         isDeposit: false,
         isFree: false,
         subtotal: 0,
-        note: item.id === 'base-nfc' ? 'Pulseira devolvida' : 'Removido'
+        note: item.id === 'base-nfc' ? 'Pulseira devolvida' : 'Removido',
+        noteKind: item.id === 'base-nfc' ? 'wristband_returned' : 'removed'
       };
     }
     return item;
   });
 
+  const checkoutLocale = linkedWristbands[0]?.locale || 'pt';
+
   const syncPayload = JSON.stringify({
     mode: 'checkout',
+    locale: checkoutLocale,
     guestName: guestDisplayTitle,
+    linkedCount: linkedWristbands.length,
     nfcLinked: linkedWristbands.length > 0,
+    comandaCode: linkedWristbands.length === 1 ? (linkedWristbands[0]?.comandaCode || '') : '',
     comandaSubtitle,
     items: displayItemsRaw,
     discountAmt,
     discountLabel,
+    voucherCodeOrName: appliedVoucher ? (appliedVoucher.code || appliedVoucher.name || '') : '',
     grandTotal,
     totalPaid,
     remaining,

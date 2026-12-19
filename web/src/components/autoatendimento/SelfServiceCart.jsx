@@ -1,7 +1,9 @@
 import { ShoppingCart, ChevronDown, Loader2, AlertTriangle, Gift } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
+import { getClientDisplayCopy } from '../../utils/clientDisplayI18n';
 
 export function SelfServiceCart({
+  locale = 'pt',
   cartLines,
   totalItems,
   totalPrice,
@@ -14,6 +16,8 @@ export function SelfServiceCart({
   onConfirm,
   isSubmitting
 }) {
+  const copy = getClientDisplayCopy(locale).selfService;
+
   return (
     <div className={`absolute bottom-6 left-6 right-6 z-40 h-[calc(100%-120px)] transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${isCommandOpen ? 'translate-y-0' : 'translate-y-[calc(100%-80px)]'}`}>
       <div className="w-full h-full flex flex-col surface-glass border border-white/20 rounded-3xl shadow-[0_-10px_50px_rgba(0,0,0,0.5)] bg-[#0d1410]/95 backdrop-blur-xl overflow-hidden">
@@ -28,9 +32,9 @@ export function SelfServiceCart({
               {isCommandOpen ? <ChevronDown size={20} /> : <ShoppingCart size={20} />}
             </div>
             <div className="flex flex-col items-start">
-              <span className="text-[13px] font-bold uppercase tracking-widest opacity-60">Pedido Atual</span>
+              <span className="text-[13px] font-bold uppercase tracking-widest opacity-60">{copy.cartTitle}</span>
               <span className="text-xl font-black text-accent tabular">
-                {cartLines.length > 0 ? formatCurrency(totalPrice) : 'Nenhum item selecionado'}
+                {cartLines.length > 0 ? formatCurrency(totalPrice) : copy.cartEmptyLabel}
               </span>
             </div>
           </div>
@@ -38,11 +42,11 @@ export function SelfServiceCart({
           <div className="flex items-center gap-4">
             {!isCommandOpen && totalItems > 0 && (
               <span className="text-[11px] font-bold text-white/60 uppercase tracking-widest animate-pulse mr-2 hidden md:block">
-                Toque para confirmar
+                {copy.tapToConfirm}
               </span>
             )}
             <span className="text-sm font-bold bg-white/10 px-4 py-1.5 rounded-full tabular">
-              {totalItems} {totalItems === 1 ? 'Item' : 'Itens'}
+              {totalItems} {totalItems === 1 ? copy.itemSingular : copy.itemPlural}
             </span>
           </div>
         </button>
@@ -54,10 +58,10 @@ export function SelfServiceCart({
                 <div className="flex flex-col min-w-0">
                   <span className="text-lg font-bold text-white truncate">{line.name}</span>
                   <div className="flex items-center gap-2 text-sm text-white/50">
-                    <span>{formatCurrency(line.unitPrice)} cada</span>
+                    <span>{formatCurrency(line.unitPrice)} {copy.each}</span>
                     {line.freeUnits > 0 && (
                       <span className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                        <Gift size={12} /> {line.freeUnits} cortesia
+                        <Gift size={12} /> {line.freeUnits} {copy.courtesyUnit}
                       </span>
                     )}
                   </div>
@@ -85,7 +89,7 @@ export function SelfServiceCart({
 
           {cartLines.length === 0 && (
             <div className="flex-1 flex items-center justify-center opacity-40 font-bold text-lg">
-              Selecione itens no cardápio para pedir agora.
+              {copy.cartEmptyPrompt}
             </div>
           )}
         </div>
@@ -94,9 +98,7 @@ export function SelfServiceCart({
           <div className="px-6 pb-3 shrink-0">
             <div className="flex items-center gap-2 text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-3 rounded-xl">
               <AlertTriangle size={15} className="shrink-0" />
-              <span>
-                {orderError || 'Este pedido ultrapassa o limite de consumo disponível na sua comanda. Procure a recepção.'}
-              </span>
+              <span>{orderError || copy.limitExceededError}</span>
             </div>
           </div>
         )}
@@ -104,7 +106,7 @@ export function SelfServiceCart({
         {cartLines.length > 0 && (
           <div className="p-6 border-t border-white/10 bg-black/40 flex items-center justify-between gap-4 shrink-0">
             <span className="text-xs text-white/60 font-semibold hidden md:block">
-              Seu pedido será enviado imediatamente ao balcão/barman para retirada.
+              {copy.cartFooterNote}
             </span>
             <button
               type="button"
@@ -113,7 +115,7 @@ export function SelfServiceCart({
               className="btn-primary h-16! px-10! rounded-2xl! text-lg shadow-xl shadow-accent-soft font-black cursor-pointer disabled:opacity-40 flex items-center gap-2 ml-auto"
             >
               {isSubmitting ? <Loader2 size={20} className="animate-spin" /> : null}
-              {isSubmitting ? 'Enviando ao Bar...' : `Confirmar e Pedir Agora — ${formatCurrency(totalPrice)}`}
+              {isSubmitting ? copy.sendingToBar : copy.confirmOrderNow(formatCurrency(totalPrice))}
             </button>
           </div>
         )}

@@ -1,8 +1,11 @@
 import { X, Receipt, Clock, CheckCircle2, Gift } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
+import { getClientDisplayCopy } from '../../utils/clientDisplayI18n';
 
-export function SelfServiceHistoryModal({ customerTab, onClose }) {
+export function SelfServiceHistoryModal({ locale = 'pt', customerTab, onClose }) {
   if (!customerTab) return null;
+
+  const copy = getClientDisplayCopy(locale).selfService;
 
   return (
     <div
@@ -19,12 +22,12 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
               <Receipt size={20} />
             </div>
             <div>
-              <h2 className="text-lg font-black text-white leading-tight">Minha Comanda</h2>
+              <h2 className="text-lg font-black text-white leading-tight">{copy.historyTitle}</h2>
               <p className="text-xs text-white/60 mt-0.5">
                 {customerTab.guestName}
                 {customerTab.clientUsername ? ` (@${customerTab.clientUsername})` : ''}
-                {` · Cód. ${customerTab.comandaCode}`}
-                {customerTab.lockerNumber ? ` · Armário #${customerTab.lockerNumber}` : ''}
+                {` · ${copy.codePrefix}. ${customerTab.comandaCode}`}
+                {customerTab.lockerNumber ? ` · ${copy.lockerPrefix} #${customerTab.lockerNumber}` : ''}
               </p>
             </div>
           </div>
@@ -41,7 +44,7 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
           {customerTab.freeAllowances?.length > 0 && (
             <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex flex-col gap-1.5">
               <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 uppercase tracking-wider">
-                <Gift size={14} /> Cortesias Disponíveis para Pedir
+                <Gift size={14} /> {copy.courtesiesAvailableTitle}
               </span>
               <div className="flex flex-wrap gap-2 mt-1">
                 {customerTab.freeAllowances.map((a) => (
@@ -54,15 +57,15 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
           )}
 
           <div className="flex justify-between items-center p-4 rounded-2xl bg-white/5 border border-white/10">
-            <span className="text-sm font-bold text-white/80">Entrada & Armário</span>
+            <span className="text-sm font-bold text-white/80">{copy.entryAndLocker}</span>
             <span className="text-base font-black text-white tabular-nums">{formatCurrency(customerTab.entryNet)}</span>
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/50 px-1">Consumo Lançado</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-white/50 px-1">{copy.consumedItemsTitle}</span>
             {customerTab.history?.length === 0 ? (
               <div className="py-10 text-center text-white/40 text-sm font-semibold border border-dashed border-white/15 rounded-2xl">
-                Nenhum item de consumo pedido ainda.
+                {copy.noConsumedItems}
               </div>
             ) : (
               customerTab.history.map((item) => {
@@ -76,11 +79,11 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
                       <div className="flex items-center gap-2 mt-1">
                         {isPending ? (
                           <span className="text-[11px] font-bold text-warning flex items-center gap-1">
-                            <Clock size={12} /> Em preparo / fila
+                            <Clock size={12} /> {copy.statusPending}
                           </span>
                         ) : (
                           <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
-                            <CheckCircle2 size={12} /> Entregue
+                            <CheckCircle2 size={12} /> {copy.statusDelivered}
                           </span>
                         )}
                       </div>
@@ -97,10 +100,10 @@ export function SelfServiceHistoryModal({ customerTab, onClose }) {
 
         <div className="px-7 py-5 border-t border-white/10 bg-black/40 flex items-center justify-between shrink-0">
           <div className="flex flex-col">
-            <span className="text-xs uppercase tracking-wider text-white/50 font-bold">Total Acumulado</span>
+            <span className="text-xs uppercase tracking-wider text-white/50 font-bold">{copy.accumulatedTotal}</span>
             {customerTab.consumptionLimit?.active && (
               <span className="text-[11px] text-white/60">
-                Saldo restante no limite: {formatCurrency(customerTab.consumptionLimit.remaining)}
+                {copy.remainingLimit}: {formatCurrency(customerTab.consumptionLimit.remaining)}
               </span>
             )}
           </div>

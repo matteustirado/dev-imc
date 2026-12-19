@@ -5,6 +5,7 @@ import { useLockers } from '../armarios/useLockers';
 import { useMenu } from '../cardapio/useMenu';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
+import { normalizeClientLocale } from '../../utils/clientDisplayI18n';
 
 const CONFIRMATION_DURATION_MS = 10000;
 
@@ -105,6 +106,7 @@ export function useCheckIn(unitId, shiftId) {
 
   const [accessMode, setAccessMode] = useState('name');
   const [guestName, setGuestName] = useState('');
+  const [clientLocale, setClientLocaleState] = useState('pt');
   const [usernameQuery, setUsernameQuery] = useState('');
   const [linkedClient, setLinkedClient] = useState(null);
   const [isLookingUpClient, setIsLookingUpClient] = useState(false);
@@ -140,6 +142,10 @@ export function useCheckIn(unitId, shiftId) {
 
   const additionalsDrag = useDragScroll('x');
   const comandaScrollDrag = useDragScroll('y');
+
+  const setClientLocale = useCallback((nextLocale) => {
+    setClientLocaleState(normalizeClientLocale(nextLocale));
+  }, []);
 
   const nfcEnabled = preparedSession?.nfcEnabled ?? (systemState.settings?.nfcEnabled ?? true);
   const isGuestActive = guestName.trim().length > 0;
@@ -555,6 +561,7 @@ export function useCheckIn(unitId, shiftId) {
   const resetForm = useCallback(() => {
     setAccessMode('name');
     setGuestName('');
+    setClientLocaleState('pt');
     setUsernameQuery('');
     setLinkedClient(null);
     setClientLookupError('');
@@ -594,6 +601,7 @@ export function useCheckIn(unitId, shiftId) {
 
       const payload = {
         guestName: guestName.trim(),
+        locale: clientLocale,
         clientAccountId: linkedClient?.id || null,
         comandaCode: preparedSession?.comandaCode,
         nfcHash: nfcEnabled ? nfcData : null,
@@ -611,6 +619,7 @@ export function useCheckIn(unitId, shiftId) {
       return {
         checkInApiId: res.data.checkIn.id,
         guestName: res.data.summary.guestName,
+        locale: res.data.summary.locale || clientLocale,
         comandaCode: res.data.summary.comandaCode,
         lockerNumber: res.data.summary.lockerNumber,
         lockerLabel: res.data.summary.lockerLabel,
@@ -661,16 +670,40 @@ export function useCheckIn(unitId, shiftId) {
   const displayItems = useMemo(() => {
     const list = [];
     if (isGuestActive && preparedSession) {
-      list.push({ id: 'base-entry', label: 'Entrada', qty: 1, subtotal: entryPrice, itemType: 'base' });
+      list.push({
+        id: 'base-entry',
+        label: 'Entrada',
+        qty: 1,
+        subtotal: entryPrice,
+        itemType: 'base',
+        baseKind: 'entry'
+      });
     }
     if (selectedTier) {
       const label = selectedLocker
         ? `Armário #${selectedLocker.number} (${selectedTier.name})`
         : `Armário ${selectedTier.name}`;
-      list.push({ id: 'base-locker', label, qty: 1, subtotal: lockerPrice, itemType: 'base' });
+      list.push({
+        id: 'base-locker',
+        label,
+        qty: 1,
+        subtotal: lockerPrice,
+        itemType: 'base',
+        baseKind: 'locker',
+        lockerNumber: selectedLocker?.number || null,
+        lockerTierName: selectedTier.name || ''
+      });
     }
     if (nfcEnabled && nfcLinked && wristbandCharge > 0) {
-      list.push({ id: 'base-nfc', label: 'Pulseira NFC', qty: 1, subtotal: wristbandCharge, isDeposit: true, itemType: 'deposit' });
+      list.push({
+        id: 'base-nfc',
+        label: 'Pulseira NFC',
+        qty: 1,
+        subtotal: wristbandCharge,
+        isDeposit: true,
+        itemType: 'deposit',
+        baseKind: 'wristband'
+      });
     }
     list.push(...processedAdditionals);
     return list;
@@ -678,6 +711,7 @@ export function useCheckIn(unitId, shiftId) {
 
   const syncPayload = JSON.stringify({
     mode: 'checkin',
+    locale: clientLocale,
     guestName,
     nfcLinked,
     comandaCode: preparedSession?.comandaCode || '',
@@ -685,6 +719,7 @@ export function useCheckIn(unitId, shiftId) {
     items: displayItems,
     discountAmt,
     discountLabel: appliedVoucher ? `Voucher (${appliedVoucher.code || appliedVoucher.name})` : 'Desconto',
+    voucherCodeOrName: appliedVoucher ? (appliedVoucher.code || appliedVoucher.name) : '',
     grandTotal
   });
 
@@ -705,6 +740,7 @@ export function useCheckIn(unitId, shiftId) {
   return {
     state: {
       accessMode,
+      clientLocale,
       usernameQuery,
       linkedClient,
       isLookingUpClient,
@@ -751,6 +787,7 @@ export function useCheckIn(unitId, shiftId) {
     },
     actions: {
       toggleAccessMode,
+      setClientLocale,
       setUsernameQuery,
       lookupClientByUsername,
       clearLinkedClient,

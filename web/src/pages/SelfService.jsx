@@ -5,6 +5,11 @@ import { useSelfService, SELF_SERVICE_GROUPS } from '../components/autoatendimen
 import { SelfServiceAuth } from '../components/autoatendimento/SelfServiceAuth';
 import { SelfServiceCart } from '../components/autoatendimento/SelfServiceCart';
 import { SelfServiceHistoryModal } from '../components/autoatendimento/SelfServiceHistoryModal';
+import {
+  normalizeClientLocale,
+  getClientDisplayCopy,
+  translateMenuGroup
+} from '../utils/clientDisplayI18n';
 
 function getInitials(name) {
   const parts = String(name || 'CL').trim().split(/\s+/);
@@ -41,6 +46,8 @@ export function SelfService({ unitId, onExitDisplay }) {
     orderConfirmation
   } = state;
 
+  const clientLocale = normalizeClientLocale(customerTab?.locale);
+  const copy = getClientDisplayCopy(clientLocale).selfService;
   const currentCategories = SELF_SERVICE_GROUPS[activeGroup] || [];
 
   return (
@@ -67,14 +74,14 @@ export function SelfService({ unitId, onExitDisplay }) {
                 onExitDisplay();
               }}
               className="absolute top-6 right-6 w-11 h-11 rounded-full bg-black/40 hover:bg-white/15 border border-white/10 text-white/40 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              title="Sair do Modo Totem"
+              title={copy.exitTotem}
             >
               <LogOut size={18} />
             </button>
           )}
           <div className="flex flex-col items-center gap-3 animate-pulse">
             <span className="text-white text-2xl md:text-3xl font-black tracking-widest uppercase drop-shadow-[0_4px_6px_rgba(0,0,0,0.8)]">
-              Toque na tela para pedir
+              {copy.wakePrompt}
             </span>
             <span className="w-24 h-1.5 bg-white/80 rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.6)]" />
           </div>
@@ -86,13 +93,15 @@ export function SelfService({ unitId, onExitDisplay }) {
               <CheckCircle2 size={48} />
             </div>
             <div>
-              <h2 className="text-3xl font-black text-white tracking-tight">Pedido Enviado!</h2>
+              <h2 className="text-3xl font-black text-white tracking-tight">{copy.orderSentTitle}</h2>
               <p className="text-white/70 mt-2 text-base">
-                {orderConfirmation.itemsCount} {orderConfirmation.itemsCount === 1 ? 'item encaminhado' : 'itens encaminhados'} para preparo e retirada no balcão.
+                {copy.orderSentDesc(orderConfirmation.itemsCount)}
               </p>
             </div>
             <div className="w-full rounded-2xl bg-white/5 border border-white/10 p-4 flex items-center justify-between">
-              <span className="text-xs uppercase font-bold text-white/50">Comanda {orderConfirmation.comandaCode}</span>
+              <span className="text-xs uppercase font-bold text-white/50">
+                {copy.tabLabel} {orderConfirmation.comandaCode}
+              </span>
               <span className="text-xl font-black text-emerald-400 tabular-nums">{formatCurrency(orderConfirmation.totalAmount)}</span>
             </div>
             <button
@@ -100,7 +109,7 @@ export function SelfService({ unitId, onExitDisplay }) {
               onClick={actions.handleFinish}
               className="btn-primary w-full h-14! rounded-2xl! text-base! font-black cursor-pointer"
             >
-              Concluir e Sair
+              {copy.finishAndExit}
             </button>
           </div>
         </div>
@@ -132,7 +141,7 @@ export function SelfService({ unitId, onExitDisplay }) {
               </div>
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-xl font-bold truncate">Olá, {customerTab.guestName}</span>
+                  <span className="text-xl font-bold truncate">{copy.hello} {customerTab.guestName}</span>
                   {customerTab.clientUsername && (
                     <span className="text-xs font-bold text-accent bg-accent/15 border border-accent/30 px-2.5 py-0.5 rounded-full flex items-center gap-0.5 shrink-0">
                       <AtSign size={11} />
@@ -141,7 +150,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                   )}
                 </div>
                 <div className="flex items-center gap-3 text-[13px] font-semibold">
-                  <span className="text-sky-400 tabular">Cód: {customerTab.comandaCode}</span>
+                  <span className="text-sky-400 tabular">{copy.codePrefix}: {customerTab.comandaCode}</span>
                   {customerTab.isVip && (
                     <span className="text-emerald-400 flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" /> VIP
@@ -149,7 +158,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                   )}
                   {customerTab.freeAllowances?.length > 0 && (
                     <span className="text-emerald-400 flex items-center gap-1">
-                      <Gift size={13} /> Cortesia disponível
+                      <Gift size={13} /> {copy.courtesyAvailable}
                     </span>
                   )}
                 </div>
@@ -163,7 +172,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                 className="px-5 py-3 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition-colors cursor-pointer flex items-center gap-2"
               >
                 <Receipt size={16} />
-                <span className="hidden md:inline">Minha Comanda</span>
+                <span className="hidden md:inline">{copy.myTab}</span>
                 <span className="text-sky-400 tabular-nums">{formatCurrency(customerTab.tabTotal)}</span>
               </button>
               <button
@@ -171,7 +180,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                 onClick={actions.handleFinish}
                 className="px-6 py-3 rounded-full bg-current/10 hover:bg-danger/20 hover:text-danger text-white font-bold text-sm transition-colors cursor-pointer"
               >
-                Sair
+                {copy.exit}
               </button>
             </div>
           </header>
@@ -182,12 +191,10 @@ export function SelfService({ unitId, onExitDisplay }) {
                 <Ban size={40} />
               </div>
               <h2 className="text-2xl font-black text-white">
-                {customerTab.clientAccountBlocked ? 'Conta Bloqueada' : 'Consumo Bloqueado'}
+                {customerTab.clientAccountBlocked ? copy.accountBlockedTitle : copy.consumptionBlockedTitle}
               </h2>
               <p className="text-white/60 max-w-md text-base">
-                {customerTab.clientAccountBlocked
-                  ? 'Sua conta está temporariamente bloqueada para novos pedidos. Procure a recepção.'
-                  : 'Sua comanda está temporariamente bloqueada para novos pedidos. Procure a recepção para liberação.'}
+                {customerTab.clientAccountBlocked ? copy.accountBlockedDesc : copy.consumptionBlockedDesc}
               </p>
             </div>
           ) : (
@@ -197,7 +204,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                 <div className="bg-black/40 p-5 flex flex-wrap items-center gap-4 shrink-0 border-b border-white/10">
                   <div className="relative" onClick={() => actions.setIsGroupOpen(!isGroupOpen)}>
                     <button type="button" className="h-12 px-6 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold flex items-center gap-3 border border-white/20 transition-all cursor-pointer">
-                      <span className="text-lg">{activeGroup}</span>
+                      <span className="text-lg">{translateMenuGroup(activeGroup, clientLocale)}</span>
                       <ChevronDown size={18} className={`transition-transform opacity-70 ${isGroupOpen ? 'rotate-180' : ''}`} />
                     </button>
                     {isGroupOpen && (
@@ -214,7 +221,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                             }}
                             className={`px-4 py-3 text-left rounded-xl font-semibold transition-colors cursor-pointer ${activeGroup === group ? 'bg-accent text-white' : 'text-white/70 hover:bg-white/5'}`}
                           >
-                            {group}
+                            {translateMenuGroup(group, clientLocale)}
                           </button>
                         ))}
                       </div>
@@ -227,7 +234,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                       onClick={() => { actions.setActiveCategory('Todos'); actions.setSearchQuery(''); }}
                       className={`h-11 px-5 rounded-xl font-bold transition-colors whitespace-nowrap cursor-pointer ${activeCategory === 'Todos' && !searchQuery ? 'bg-white text-black' : 'bg-white/5 text-white/60 hover:bg-white/10 border border-white/10'}`}
                     >
-                      Todos
+                      {copy.allCategories}
                     </button>
                     {currentCategories.map((cat) => (
                       <button
@@ -247,7 +254,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                       type="text"
                       value={searchQuery}
                       onChange={(e) => actions.setSearchQuery(e.target.value)}
-                      placeholder="Buscar..."
+                      placeholder={copy.searchPlaceholder}
                       className="w-full h-12 pl-11 pr-4 rounded-2xl bg-black/40 border border-white/10 text-white placeholder-white/40 outline-none focus:border-white/30 transition-all font-semibold"
                     />
                   </div>
@@ -257,11 +264,11 @@ export function SelfService({ unitId, onExitDisplay }) {
                   {isLoadingMenu ? (
                     <div className="w-full h-full flex items-center justify-center text-accent flex-col gap-4">
                       <Loader2 size={40} className="animate-spin" />
-                      <span className="font-bold">Carregando cardápio...</span>
+                      <span className="font-bold">{copy.loadingMenu}</span>
                     </div>
                   ) : filteredItems.length === 0 ? (
                     <div className="w-full h-full flex items-center justify-center text-white/40 font-bold text-lg">
-                      Nenhum produto encontrado nesta categoria.
+                      {copy.emptyCategory}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-6">
@@ -294,14 +301,16 @@ export function SelfService({ unitId, onExitDisplay }) {
 
                                 {!item.isAvailable && (
                                   <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center z-20">
-                                    <span className="px-3 py-1 rounded-full bg-danger text-white text-[11px] font-bold uppercase tracking-wider">Esgotado</span>
+                                    <span className="px-3 py-1 rounded-full bg-danger text-white text-[11px] font-bold uppercase tracking-wider">
+                                      {copy.soldOut}
+                                    </span>
                                   </div>
                                 )}
 
                                 <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
                                   {freeRemaining > 0 && (
                                     <span className="px-2.5 py-1 rounded-lg bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider shadow-lg flex items-center gap-1">
-                                      <Gift size={11} /> {freeRemaining}x Cortesia
+                                      <Gift size={11} /> {copy.courtesyBadge(freeRemaining)}
                                     </span>
                                   )}
                                   {autoPromo && (
@@ -310,7 +319,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                                     </span>
                                   )}
                                   {item.allergyAlert && (
-                                    <span className="bg-warning/95 text-white px-2 py-1 rounded-lg shadow-lg" title="Alerta de Alergia">
+                                    <span className="bg-warning/95 text-white px-2 py-1 rounded-lg shadow-lg" title={copy.allergyTitle}>
                                       <AlertTriangle size={13} strokeWidth={3} />
                                     </span>
                                   )}
@@ -339,7 +348,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                                 onClick={(e) => { e.stopPropagation(); actions.setDetailItem(item); }}
                                 className="text-[12px] font-bold text-white/50 hover:text-white transition-colors uppercase tracking-wider cursor-pointer"
                               >
-                                Ver detalhes
+                                {copy.viewDetails}
                               </button>
                             </div>
                           </div>
@@ -353,6 +362,7 @@ export function SelfService({ unitId, onExitDisplay }) {
               </div>
 
               <SelfServiceCart
+                locale={clientLocale}
                 cartLines={cartLines}
                 totalItems={totalItems}
                 totalPrice={totalPrice}
@@ -370,6 +380,7 @@ export function SelfService({ unitId, onExitDisplay }) {
 
           {isHistoryOpen && (
             <SelfServiceHistoryModal
+              locale={clientLocale}
               customerTab={customerTab}
               onClose={() => actions.setIsHistoryOpen(false)}
             />
