@@ -15,8 +15,7 @@ import {
   Minus,
   Loader2,
   Smartphone,
-  Check,
-  Shuffle
+  Check
 } from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
 
@@ -353,7 +352,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                   Limpar seleção (#{state.selectedLocker.number})
                 </button>
               ) : (
-                <span className="text-[11px] opacity-60">Escolha um tamanho (sorteio automático com número) ou selecione no mapa</span>
+                <span className="text-[11px] opacity-60">Escolha um tamanho (clique novamente para sortear outro) ou selecione no mapa</span>
               )}
               <button
                 type="button"
@@ -379,6 +378,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                       type="button"
                       disabled={isOut}
                       onClick={() => actions.selectLockerTier(tier.id)}
+                      title={isSelected && tier.availableCount > 1 ? 'Clique novamente para sortear outro armário deste tamanho' : undefined}
                       className={`p-3.5 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
                         isOut
                           ? 'bg-current/5 border-transparent opacity-40 cursor-not-allowed'
@@ -399,36 +399,6 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                     </button>
                   );
                 })}
-              </div>
-            )}
-
-            {state.selectedLocker && (
-              <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-accent/15 border border-accent/40 animate-in fade-in duration-200">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-11 min-w-14 px-2.5 rounded-xl bg-accent text-white flex items-center justify-center font-black text-lg tabular-nums shrink-0 shadow-sm">
-                    #{state.selectedLocker.number}
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <strong className="text-sm font-bold text-ink truncate">
-                      {state.isLockerAutoPicked ? 'Armário sorteado automaticamente' : 'Armário selecionado no mapa'}
-                    </strong>
-                    <span className="text-xs opacity-70 truncate">
-                      Tamanho {state.selectedTier?.name} · {state.lockerPrice > 0 ? `+ ${formatCurrency(state.lockerPrice)}` : 'Incluso na entrada'}
-                    </span>
-                  </div>
-                </div>
-
-                {(state.selectedTier?.availableCount || 0) > 1 && (
-                  <button
-                    type="button"
-                    onClick={actions.rerollLocker}
-                    className="h-9 px-3 rounded-xl bg-solid-card border border-solid-border-strong hover:border-accent text-xs font-bold text-ink flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
-                    title="Sortear outro armário livre deste tamanho"
-                  >
-                    <Shuffle size={13} className="text-accent" />
-                    <span>Sortear outro</span>
-                  </button>
-                )}
               </div>
             )}
           </div>

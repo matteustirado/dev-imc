@@ -24,6 +24,15 @@ import { TeamBadge } from './TeamBadge';
 import { TeamFreelaForm } from './TeamFreelaForm';
 import { TeamRecruitment } from './TeamRecruitment';
 
+function isSystemProfile(member) {
+  if (!member) return false;
+  return (
+    member.role === 'SYSTEM' ||
+    member.position === 'Sistema' ||
+    (member.sector === 'DEV' && member.position === 'Sistema')
+  );
+}
+
 export function TeamModal({ originRect, onClose }) {
   const { user: currentUser } = useAuth();
   const actorRole = resolveEffectiveRole(currentUser);
@@ -33,6 +42,19 @@ export function TeamModal({ originRect, onClose }) {
   const { state, actions, mutations } = useTeam();
   const recruitment = useRecruitment(canAccessRecruitment);
   const { activeTab, viewMode, formData, error, fixedMembers, freelaMembers, isLoading } = state;
+
+  const { collaboratorMembers, systemMembers } = useMemo(() => {
+    const collaborators = [];
+    const systems = [];
+    for (const member of fixedMembers || []) {
+      if (isSystemProfile(member)) {
+        systems.push(member);
+      } else {
+        collaborators.push(member);
+      }
+    }
+    return { collaboratorMembers: collaborators, systemMembers: systems };
+  }, [fixedMembers]);
 
   const assignableRoleOptions = useMemo(() => {
     return ROLE_OPTIONS.filter((opt) => {
@@ -77,7 +99,7 @@ export function TeamModal({ originRect, onClose }) {
 
   const handleEditFixed = (member) => {
     if (!canManageRole(actorRole, member.role, member.position)) return;
-    actions.setActiveTab('FIXED');
+    actions.setActiveTab(isSystemProfile(member) ? 'SYSTEM' : 'FIXED');
     actions.setFormData({ ...INITIAL_FIXED_FORM, ...member, password: '' });
     actions.setError('');
     actions.setViewMode('form');
@@ -155,20 +177,37 @@ export function TeamModal({ originRect, onClose }) {
   const isFormActive = viewMode === 'form';
   const isRecruitmentActive = viewMode === 'recruitment';
   const isSubView = isFormActive || isRecruitmentActive;
+  const isFreelaTab = activeTab === 'FREELA';
+
+  const formEntityLabel =
+    activeTab === 'FREELA'
+      ? 'Freelancer'
+      : activeTab === 'SYSTEM'
+        ? 'Sistema'
+        : 'Colaborador';
 
   const headerTitle = isRecruitmentActive
     ? 'Recrutamento · Trabalhe Conosco'
     : !isFormActive
       ? 'Gestão de Equipes'
       : formData.id
-        ? `Editar ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`
-        : `Novo ${activeTab === 'FIXED' ? 'Colaborador' : 'Freelancer'}`;
+        ? `Editar ${formEntityLabel}`
+        : `Novo ${formEntityLabel}`;
 
   const headerSubtitle = isRecruitmentActive
     ? 'Currículos e candidaturas recebidas pelo site institucional filtrados por categoria'
-    : 'Gestão de acessos, contratos, crachás e freelancers';
+    : 'Gestão de acessos, contratos, crachás, sistemas e freelancers';
 
   const pendingApplicationsCount = recruitment.counts?.RECEIVED || 0;
+
+  const visibleMembers =
+    activeTab === 'FREELA'
+      ? freelaMembers
+      : activeTab === 'SYSTEM'
+        ? systemMembers
+        : collaboratorMembers;
+
+  const mutationType = isFreelaTab ? 'FREELA' : 'FIXED';
 
   return (
     <div
@@ -229,12 +268,22 @@ export function TeamModal({ originRect, onClose }) {
               )}
               <div className="hidden lg:flex flex-col items-end border-l border-current/10 pl-6">
                 <span className="text-xs font-semibold uppercase tracking-wider opacity-60">
-                  {isRecruitmentActive ? 'Candidaturas' : 'Equipe Ativa'}
+                  {isRecruitmentActive
+                    ? 'Candidaturas'
+                    : activeTab === 'SYSTEM'
+                      ? 'Sistemas Ativos'
+                      : activeTab === 'FREELA'
+                        ? 'Freelancers'
+                        : 'Equipe Ativa'}
                 </span>
                 <span className="text-sm font-bold text-accent tabular">
                   {isRecruitmentActive
                     ? `${recruitment.counts?.ALL || 0} Total`
-                    : `${fixedMembers.filter((m) => m.isActive).length} Fixos`}
+                    : activeTab === 'SYSTEM'
+                      ? `${systemMembers.filter((m) => m.isActive).length} Sistemas`
+                      : activeTab === 'FREELA'
+                        ? `${freelaMembers.filter((m) => m.isActive).length} Confirmados`
+                        : `${collaboratorMembers.filter((m) => m.isActive).length} Fixos`}
                 </span>
               </div>
             </div>
@@ -245,21 +294,21 @@ export function TeamModal({ originRect, onClose }) {
               <TeamList
                 activeTab={activeTab}
                 setActiveTab={actions.setActiveTab}
-                members={activeTab === 'FIXED' ? fixedMembers : freelaMembers}
+                members={visibleMembers}
                 isLoading={isLoading}
                 error={error}
                 actorId={currentUser?.id}
                 actorRole={actorRole}
-                onEdit={activeTab === 'FIXED' ? handleEditFixed : handleEditFreela}
-                onToggle={(id) => mutations.toggleMutation.mutate({ id, type: activeTab })}
+                onEdit={isFreelaTab ? handleEditFreela : handleEditFixed}
+                onToggle={(id) => mutations.toggleMutation.mutate({ id, type: mutationType })}
                 isTogglePending={mutations.toggleMutation.isPending}
-                onDelete={(id) => mutations.deleteMutation.mutate({ id, type: activeTab })}
+                onDelete={(id) => mutations.deleteMutation.mutate({ id, type: mutationType })}
                 isDeletePending={mutations.deleteMutation.isPending}
               />
             </div>
 
             <div className={`absolute inset-0 flex flex-col transition-all duration-300 ease-out p-8 ${isFormActive ? 'translate-x-0 opacity-100 z-20' : 'translate-x-8 opacity-0 pointer-events-none'}`}>
-              {activeTab === 'FIXED' ? (
+              {!isFreelaTab ? (
                 <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-8 h-full min-h-0">
                   <TeamForm
                     formData={formData}

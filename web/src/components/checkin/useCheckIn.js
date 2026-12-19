@@ -278,29 +278,17 @@ export function useCheckIn(unitId, shiftId) {
   }, [lockerTiers, selectedTierId, selectedLocker]);
 
   const selectLockerTier = useCallback((tierId) => {
-    if (selectedTierId === tierId) {
-      setSelectedLocker(null);
+    const excludeId = selectedTierId === tierId ? (selectedLocker?.id || null) : null;
+    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId, excludeId);
+    if (!picked) {
       setSelectedTierId(null);
+      setSelectedLocker(null);
       setIsLockerAutoPicked(false);
       return;
     }
-    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId);
     setSelectedTierId(tierId);
     setSelectedLocker(picked);
     setIsLockerAutoPicked(true);
-  }, [selectedTierId, lockerState.lockers]);
-
-  const rerollLocker = useCallback(() => {
-    if (!selectedTierId) return;
-    const picked = pickRandomAvailableLocker(
-      lockerState.lockers,
-      selectedTierId,
-      selectedLocker?.id || null
-    );
-    if (picked) {
-      setSelectedLocker(picked);
-      setIsLockerAutoPicked(true);
-    }
   }, [selectedTierId, selectedLocker?.id, lockerState.lockers]);
 
   const selectSpecificLocker = useCallback((locker) => {
@@ -774,7 +762,6 @@ export function useCheckIn(unitId, shiftId) {
         setNfcError('');
       },
       selectLockerTier,
-      rerollLocker,
       selectSpecificLocker,
       clearLockerSelection,
       applyVoucher,

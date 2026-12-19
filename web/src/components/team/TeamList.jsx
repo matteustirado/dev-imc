@@ -1,11 +1,19 @@
-import { useState } from 'react';
-import { Loader2, Shield, Edit2, Power, Trash2, Download } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { Loader2, Shield, Edit2, Power, Trash2, Download, Search, X } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import { getRoleShortBadge } from '../../utils/rbac';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { canManageRole } from './useTeam';
 import { downloadBadgeSvg } from './badgeUtils';
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 export function TeamList({
   activeTab,
@@ -22,27 +30,45 @@ export function TeamList({
   isDeletePending
 }) {
   const [memberToDelete, setMemberToDelete] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const { state: systemState } = useSystem();
   const companyName = systemState.settings?.companyName || 'Vórtice Club';
 
   const tabsDrag = useDragToScroll('x');
   const listDrag = useDragToScroll('y');
 
-  const isFixed = activeTab === 'FIXED';
+  const isCollaborators = activeTab === 'FIXED';
+  const isFreela = activeTab === 'FREELA';
+  const isSystems = activeTab === 'SYSTEM';
+  const isAccountEntity = isCollaborators || isSystems;
+
+  const filteredMembers = useMemo(() => {
+    const query = normalizeSearchText(searchQuery);
+    if (!query) return members || [];
+    return (members || []).filter((member) =>
+      normalizeSearchText(member.name).includes(query)
+    );
+  }, [members, searchQuery]);
+
+  const searchPlaceholder = isSystems
+    ? 'Buscar sistema por nome...'
+    : isFreela
+      ? 'Buscar freelancer por nome...'
+      : 'Buscar colaborador por nome...';
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
 
-      <div className="bg-solid-panel rounded-3xl p-3 flex items-center gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
+      <div className="bg-solid-panel rounded-3xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
         <div
           {...tabsDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-1 cursor-grab active:cursor-grabbing select-none"
+          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing select-none"
         >
           <button
             type="button"
             onClick={() => setActiveTab('FIXED')}
-            className={`w-36 shrink-0 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${
-              isFixed
+            className={`w-34 shrink-0 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${
+              isCollaborators
                 ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
                 : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
             }`}
@@ -53,14 +79,52 @@ export function TeamList({
           <button
             type="button"
             onClick={() => setActiveTab('FREELA')}
-            className={`w-36 shrink-0 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${
-              !isFixed
+            className={`w-34 shrink-0 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${
+              isFreela
                 ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
                 : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
             }`}
           >
             Freelancers
           </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('SYSTEM')}
+            className={`w-34 shrink-0 h-10 rounded-xl text-[13px] font-semibold transition-all flex items-center justify-center border cursor-pointer ${
+              isSystems
+                ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
+                : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
+            }`}
+          >
+            Sistemas
+          </button>
+        </div>
+
+        <div className="relative w-full sm:w-72 shrink-0">
+          <Search
+            size={15}
+            aria-hidden="true"
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            className="pos-input h-10! w-full rounded-xl! pl-9! pr-8! text-xs! font-semibold"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Limpar busca"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -71,9 +135,9 @@ export function TeamList({
       )}
 
       <div className="grid grid-cols-[2fr_1.5fr_1.2fr_0.9fr_1.1fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
-        <span>{isFixed ? 'Colaborador' : 'Freelancer'}</span>
-        <span>{isFixed ? 'Setor & Cargo' : 'Data & Horário'}</span>
-        <span className="text-center">{isFixed ? 'Permissão' : 'Valor Diária'}</span>
+        <span>{isSystems ? 'Sistema' : isCollaborators ? 'Colaborador' : 'Freelancer'}</span>
+        <span>{isSystems ? 'Setor & Liberação' : isCollaborators ? 'Setor & Cargo' : 'Data & Horário'}</span>
+        <span className="text-center">{isAccountEntity ? 'Permissão' : 'Valor Diária'}</span>
         <span className="text-center">Status</span>
         <span className="text-right pr-2">Ações</span>
       </div>
@@ -88,15 +152,17 @@ export function TeamList({
               <Loader2 size={24} className="animate-spin text-accent" />
               <span className="text-sm font-semibold opacity-60">Carregando equipe...</span>
             </div>
-          ) : members?.length === 0 ? (
+          ) : filteredMembers.length === 0 ? (
             <div className="py-12 text-center text-ink-muted text-sm border border-dashed border-solid-border-strong rounded-2xl">
-              Nenhum registro encontrado nesta lista.
+              {searchQuery.trim()
+                ? 'Nenhum registro encontrado para esta busca.'
+                : 'Nenhum registro encontrado nesta lista.'}
             </div>
-          ) : members?.map((member) => {
-            const isSelf = isFixed && member.id === actorId;
-            const allowedToManage = !isFixed || canManageRole(actorRole, member.role, member.position);
+          ) : filteredMembers.map((member) => {
+            const isSelf = isAccountEntity && member.id === actorId;
+            const allowedToManage = !isAccountEntity || canManageRole(actorRole, member.role, member.position);
             const roleBadge = getRoleShortBadge(member.role, member.position, member.shift);
-            const isSystemTerminal = isFixed && member.sector === 'DEV' && member.position === 'Sistema';
+            const isSystemTerminal = isAccountEntity && (member.role === 'SYSTEM' || member.position === 'Sistema');
 
             return (
               <div key={member.id} className={`list-card grid grid-cols-[2fr_1.5fr_1.2fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3 group ${!member.isActive ? 'opacity-60 grayscale hover:grayscale-0' : ''}`}>
@@ -113,7 +179,11 @@ export function TeamList({
                   </div>
                   <div className="flex flex-col min-w-0">
                     <strong className="block text-sm font-semibold text-ink truncate">{member.name}</strong>
-                    {isFixed ? (
+                    {isSystems ? (
+                      <span className="text-[11px] font-medium text-ink-muted mt-0.5 truncate">
+                        {member.username ? `Usuário: ${member.username}` : 'Perfil de sistema'}
+                      </span>
+                    ) : isCollaborators ? (
                       <span className="text-[11px] font-medium text-ink-muted mt-0.5 truncate">
                         {member.nfcHash ? `NFC: ${member.nfcHash}` : 'Sem crachá vinculado'}
                       </span>
@@ -125,7 +195,7 @@ export function TeamList({
 
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-xs font-semibold text-ink truncate">
-                    {isFixed ? `${member.sector || 'Geral'}${member.position ? ` · ${member.position}` : ''}` : member.date}
+                    {isAccountEntity ? `${member.sector || 'Geral'}${member.position ? ` · ${member.position}` : ''}` : member.date}
                   </span>
                   <span className="text-[10px] text-ink-muted font-bold truncate">
                     {isSystemTerminal ? `Liberação: ${member.shift}` : member.shift}
@@ -133,7 +203,7 @@ export function TeamList({
                 </div>
 
                 <div className="flex justify-center">
-                  {isFixed ? (
+                  {isAccountEntity ? (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-solid-panel border border-solid-border text-[10.5px] font-bold text-ink-muted whitespace-nowrap">
                       <Shield size={12} className={member.role === 'NONE' ? 'opacity-40' : 'text-accent'} />
                       {roleBadge}
@@ -145,12 +215,12 @@ export function TeamList({
 
                 <div className="flex justify-center">
                   <span className={`inline-flex items-center px-3 py-1 rounded-full text-[10px] font-bold tracking-wide uppercase shadow-sm ${member.isActive ? 'bg-success-soft text-success border border-success/30' : 'bg-danger-soft text-danger border border-danger/30'}`}>
-                    {member.isActive ? (isFixed ? 'Ativo' : 'Confirmado') : (isFixed ? 'Bloqueado' : 'Cancelado')}
+                    {member.isActive ? (isAccountEntity ? 'Ativo' : 'Confirmado') : (isAccountEntity ? 'Bloqueado' : 'Cancelado')}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
-                  {isFixed && (
+                  {isCollaborators && (
                     <button
                       type="button"
                       onClick={() => downloadBadgeSvg(member, companyName)}
@@ -174,7 +244,7 @@ export function TeamList({
                     onClick={() => onToggle(member.id)}
                     disabled={isTogglePending || !allowedToManage || isSelf}
                     className="w-8 h-8 rounded-full flex items-center justify-center bg-solid hover:bg-warning hover:text-white text-ink-muted transition-colors cursor-pointer disabled:opacity-25 disabled:cursor-not-allowed border border-solid-border shadow-sm"
-                    title={isFixed ? 'Bloquear / Desbloquear' : 'Cancelar Freela'}
+                    title={isAccountEntity ? 'Bloquear / Desbloquear' : 'Cancelar Freela'}
                   >
                     <Power size={14} />
                   </button>
@@ -204,7 +274,7 @@ export function TeamList({
               </div>
               <h3 className="text-lg font-bold text-ink tracking-tight">Excluir Registro?</h3>
               <p className="text-xs text-ink-muted leading-relaxed">
-                Você está prestes a remover <strong>{memberToDelete.name}</strong>. Colaboradores com histórico operacional serão desativados para manter a auditoria.
+                Você está prestes a remover <strong>{memberToDelete.name}</strong>. Registros com histórico operacional serão desativados para manter a auditoria.
               </p>
             </div>
             <div className="flex items-center gap-3 mt-2">
