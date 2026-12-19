@@ -7,6 +7,7 @@ export const ROLE_LEVELS = {
   RECEPTION: 3,
   SUPERVISOR: 4,
   MARKETING: 5,
+  PROCUREMENT: 5,
   DJ: 5,
   ADMIN: 6,
   DEVELOPER: 7,
@@ -21,8 +22,9 @@ export const ROLE_LABELS = {
   BARMAN: 'Consumo',
   RECEPTION: 'Recepção',
   SUPERVISOR: 'Supervisão',
-  MARKETING: 'Marketing',
-  DJ: 'DJ',
+  MARKETING: 'Administração (Marketing)',
+  PROCUREMENT: 'Administração (Compras)',
+  DJ: 'Administração (Prod. Musical)',
   ADMIN: 'Gerência',
   DEVELOPER: 'DEV',
   SYSTEM: 'Sistema'
@@ -73,7 +75,15 @@ export function isSystemTerminalPosition(role, position) {
 }
 
 export function isDjPosition(role, position) {
-  return role === 'MARKETING' && normalizeText(position) === 'dj';
+  if (role !== 'MARKETING') return false;
+  const norm = normalizeText(position);
+  return norm === 'dj' || (norm.includes('prod') && norm.includes('music'));
+}
+
+export function isProcurementPosition(role, position) {
+  if (role !== 'MARKETING') return false;
+  const norm = normalizeText(position);
+  return norm.includes('compra') || norm.includes('suprimento') || norm.includes('estoque');
 }
 
 export function resolveSystemTerminalProfile(role, position, schedule) {
@@ -122,6 +132,9 @@ export function resolveEffectiveRole(role, position) {
   if (isDjPosition(role, position)) {
     return 'DJ';
   }
+  if (isProcurementPosition(role, position)) {
+    return 'PROCUREMENT';
+  }
   if (role === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(role, position);
     if (profile.isBarChief) return 'SUPERVISOR';
@@ -134,10 +147,8 @@ export function resolveAccessLevel(role, position = null) {
   if (isSystemTerminalPosition(role, position)) {
     return 2;
   }
-  if (isDjPosition(role, position)) {
-    return ROLE_LEVELS.DJ;
-  }
-  return ROLE_LEVELS[role] ?? 1;
+  const effective = resolveEffectiveRole(role, position);
+  return ROLE_LEVELS[effective] ?? 1;
 }
 
 export function getGrantedRoleKeys(user) {
@@ -150,9 +161,12 @@ export function getGrantedRoleKeys(user) {
     return terminal ? ['SYSTEM', terminal.roleKey] : ['SYSTEM'];
   }
 
-  // DJ no setor Marketing fica isolado do painel de Marketing (Site/Posts/Cupons).
+  // Cargos administrativos isolados por área (Nível 5 · Administração)
   if (isDjPosition(role, position)) {
     return ['DJ'];
+  }
+  if (isProcurementPosition(role, position)) {
+    return ['PROCUREMENT'];
   }
 
   const keys = new Set([role]);

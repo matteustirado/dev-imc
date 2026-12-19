@@ -25,7 +25,7 @@ export const SECTOR_POSITIONS = {
   'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
-  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador', 'DJ'],
+  'Administrativo': ['Marketing', 'Compras', 'Prod. Musical'],
   'Gerência': [],
   'DEV': ['Desenvolvedor', 'Sistema']
 };
@@ -39,13 +39,13 @@ export const SHIFT_OPTIONS = [
   { value: 'Turno 2 (13:00 às 23:00)', label: 'Turno 2 · 13h às 23h' },
   { value: 'Turno 3 (19:00 às 05:00)', label: 'Turno 3 · 19h às 05h' },
   { value: 'Turno 4 (23:00 às 09:00)', label: 'Turno 4 · 23h às 09h' },
-  { value: 'Integral', label: 'Integral (Gerência / Marketing / DEV)' }
+  { value: 'Integral', label: 'Integral (Gerência / Administrativo / DEV)' }
 ];
 
 export function canManageRole(actorRoleOrUser, targetRole, targetPosition = null) {
   const actorEffective = resolveEffectiveRole(actorRoleOrUser);
   if (actorEffective === 'DEVELOPER') return true;
-  if (actorEffective === 'MARKETING' || actorEffective === 'DJ' || actorEffective === 'SYSTEM') return false;
+  if (['MARKETING', 'PROCUREMENT', 'DJ', 'SYSTEM'].includes(actorEffective)) return false;
 
   const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
   if (targetRole === 'DEVELOPER' || targetEffective === 'DEVELOPER' || targetEffective === 'SYSTEM') {
@@ -70,7 +70,7 @@ export function getDefaultRoleForPosition(sector, position, actorRole) {
   let suggested = 'RECEPTION';
   if (sector === 'DEV') suggested = 'DEVELOPER';
   else if (sector === 'Gerência') suggested = 'ADMIN';
-  else if (sector === 'Marketing') suggested = 'MARKETING';
+  else if (sector === 'Administrativo') suggested = 'MARKETING';
   else if (position === 'Supervisor') suggested = 'SUPERVISOR';
   else if (sector === 'Bar') suggested = 'CONSUMPTION';
   else if (sector === 'Recepção') suggested = 'RECEPTION';

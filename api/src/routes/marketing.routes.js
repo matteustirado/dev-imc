@@ -41,7 +41,7 @@ function handleSiteMediaUpload(req, res, next) {
 }
 
 router.use(requireAuth);
-router.use(requireRole(['MARKETING', 'DEVELOPER']));
+router.use(requireRole(['MARKETING', 'ADMIN', 'DEVELOPER']));
 
 router.post('/translate', jsonParser, translateMarketingText);
 router.post('/media', handleSiteMediaUpload, uploadMarketingMedia);

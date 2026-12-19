@@ -12,7 +12,7 @@ import { requireRole } from '../../middlewares/authMiddleware.js';
 
 const router = Router();
 
-router.use(requireRole(['DJ', 'DEVELOPER']));
+router.use(requireRole(['DJ', 'ADMIN', 'DEVELOPER']));
 
 router.get('/state', getConductorState);
 router.post('/play', playConductor);

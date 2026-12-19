@@ -1,38 +1,58 @@
 import { Router } from 'express';
 import {
+  getProcurementOverview,
   getSuppliers,
-  createSupplier,
+  saveSupplier,
   getInventoryItems,
   saveInventoryItem,
   deactivateInventoryItem,
   adjustStockCounts,
   registerStockLoss,
+  getStockMovements,
   getPurchaseOrders,
   createPurchaseOrder,
+  approvePurchaseOrder,
+  recordPurchasePayment,
+  cancelPurchaseOrder,
   getStockReceipts,
-  createStockReceipt
+  createStockReceipt,
+  reverseStockReceipt
 } from '../controllers/stock.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
 
 router.use(requireAuth);
-router.use(requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
-router.get('/suppliers', getSuppliers);
-router.post('/suppliers', createSupplier);
+// Central acionável de Compras & Estoque
+router.get('/overview', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getProcurementOverview);
 
-router.get('/inventory', getInventoryItems);
-router.post('/inventory', saveInventoryItem);
-router.delete('/inventory/:id', deactivateInventoryItem);
-router.post('/inventory/count', adjustStockCounts);
+// Fornecedores
+router.get('/suppliers', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getSuppliers);
+router.post('/suppliers', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveSupplier);
 
-router.post('/loss', registerStockLoss);
+// Catálogo de Insumos & Estoque (GET liberado para SUPERVISOR por causa do Cardápio PDV)
+router.get('/inventory', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryItems);
+router.post('/inventory', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveInventoryItem);
+router.delete('/inventory/:id', requireRole(['ADMIN', 'DEVELOPER']), deactivateInventoryItem);
 
-router.get('/purchases', getPurchaseOrders);
-router.post('/purchases', createPurchaseOrder);
+// Contagem física e perdas (Compras não ajusta saldo manualmente)
+router.post('/inventory/count', requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']), adjustStockCounts);
+router.post('/loss', requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']), registerStockLoss);
 
-router.get('/invoices', getStockReceipts);
-router.post('/invoices', createStockReceipt);
+// Trilha de movimentos
+router.get('/movements', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getStockMovements);
+
+// Pedidos de Compra
+router.get('/purchases', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getPurchaseOrders);
+router.post('/purchases', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), createPurchaseOrder);
+router.patch('/purchases/:id/approve', requireRole(['ADMIN', 'DEVELOPER']), approvePurchaseOrder);
+router.patch('/purchases/:id/payment', requireRole(['ADMIN', 'DEVELOPER']), recordPurchasePayment);
+router.patch('/purchases/:id/cancel', requireRole(['ADMIN', 'DEVELOPER']), cancelPurchaseOrder);
+
+// Recebimentos (NF-e) e Estorno Compensatório
+router.get('/invoices', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getStockReceipts);
+router.post('/invoices', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), createStockReceipt);
+router.post('/invoices/:id/reverse', requireRole(['ADMIN', 'DEVELOPER']), reverseStockReceipt);
 
 export default router;

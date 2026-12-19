@@ -22,14 +22,14 @@ const STAFF_ROLES = new Set([
   'DEVELOPER'
 ]);
 
-const VALID_SECTORS = ['Recepção', 'Bar', 'Limpeza', 'Segurança', 'Marketing', 'Gerência', 'DEV'];
+const VALID_SECTORS = ['Recepção', 'Bar', 'Limpeza', 'Segurança', 'Administrativo', 'Gerência', 'DEV'];
 
 const SECTOR_POSITIONS = {
   'Recepção': ['Recepcionista', 'Atendente', 'Supervisor'],
   'Bar': ['Atendente', 'Barman', 'Chefe de Bar', 'Supervisor'],
   'Limpeza': ['ASG', 'Líder de Equipe', 'Supervisor'],
   'Segurança': ['Segurança 1', 'Segurança 2', 'Supervisor'],
-  'Marketing': ['Analista de Marketing', 'Social Media', 'Designer', 'Coordenador', 'DJ'],
+  'Administrativo': ['Marketing', 'Compras', 'Prod. Musical'],
   'Gerência': [],
   'DEV': ['Desenvolvedor', 'Sistema']
 };
@@ -51,6 +51,12 @@ const LEGACY_SHIFT_MAP = {
   Integral: 'Integral'
 };
 
+function normalizeSector(rawSector) {
+  const clean = String(rawSector || '').trim();
+  if (clean === 'Marketing') return 'Administrativo';
+  return VALID_SECTORS.includes(clean) ? clean : 'Recepção';
+}
+
 function normalizeShift(rawShift, sector = '', position = '') {
   if (sector === 'DEV' && position === 'Sistema') {
     return resolveSystemTerminalProfile('DEVELOPER', 'Sistema', rawShift)?.label || DEFAULT_SYSTEM_RELEASE;
@@ -58,13 +64,30 @@ function normalizeShift(rawShift, sector = '', position = '') {
   const clean = String(rawShift || '').trim();
   if (VALID_SHIFTS.includes(clean)) return clean;
   if (LEGACY_SHIFT_MAP[clean]) return LEGACY_SHIFT_MAP[clean];
-  if (sector === 'Gerência' || sector === 'Marketing' || sector === 'DEV') return 'Integral';
+  if (sector === 'Gerência' || sector === 'Administrativo' || sector === 'DEV') return 'Integral';
   return DEFAULT_SHIFT;
 }
 
 function normalizePosition(sector, rawPosition) {
   const clean = String(rawPosition || '').trim();
-  const normalized = clean === 'Chef de Bar' ? 'Chefe de Bar' : clean;
+  let normalized = clean === 'Chef de Bar' ? 'Chefe de Bar' : clean;
+
+  if (sector === 'Administrativo') {
+    const lower = normalized.toLowerCase();
+    if (lower === 'dj' || (lower.includes('prod') && lower.includes('music'))) {
+      normalized = 'Prod. Musical';
+    } else if (lower.includes('compra') || lower.includes('suprimento') || lower.includes('estoque')) {
+      normalized = 'Compras';
+    } else if (
+      lower.includes('marketing') ||
+      lower.includes('social') ||
+      lower.includes('design') ||
+      lower.includes('coordenador')
+    ) {
+      normalized = 'Marketing';
+    }
+  }
+
   const allowedPositions = SECTOR_POSITIONS[sector] || [];
   if (allowedPositions.length === 0) return '';
   return allowedPositions.includes(normalized) ? normalized : allowedPositions[0];
@@ -78,7 +101,7 @@ function normalizeIncomingRole(rawRole) {
 function canActorManageRole(actor, targetRole, targetPosition = null) {
   const actorEffective = actor?.effectiveRole || resolveEffectiveRole(actor?.role, actor?.position);
   if (actorEffective === 'DEVELOPER') return true;
-  if (actorEffective === 'MARKETING' || actorEffective === 'DJ' || actorEffective === 'SYSTEM') return false;
+  if (['MARKETING', 'PROCUREMENT', 'DJ', 'SYSTEM'].includes(actorEffective)) return false;
 
   const targetEffective = resolveEffectiveRole(targetRole, targetPosition);
   if (targetRole === 'DEVELOPER' || targetEffective === 'DEVELOPER' || targetEffective === 'SYSTEM') {
@@ -146,12 +169,13 @@ function formatFixedMember(user) {
       : normalizedRole === 'ADMIN'
         ? 'Gerência'
         : normalizedRole === 'MARKETING'
-          ? 'Marketing'
+          ? 'Administrativo'
           : normalizedRole === 'CONSUMPTION'
             ? 'Bar'
             : 'Recepção';
 
-  const sector = profile?.sector || fallbackSector;
+  const rawSector = profile?.sector === 'Marketing' ? 'Administrativo' : (profile?.sector || fallbackSector);
+  const sector = VALID_SECTORS.includes(rawSector) ? rawSector : fallbackSector;
   const rawPosition =
     profile?.position ||
     (normalizedRole === 'DEVELOPER'
@@ -160,8 +184,12 @@ function formatFixedMember(user) {
         ? 'Atendente'
         : isLegacyBarman
           ? 'Barman'
-          : '');
-  const position = rawPosition === 'Chef de Bar' ? 'Chefe de Bar' : rawPosition;
+          : normalizedRole === 'MARKETING'
+            ? 'Marketing'
+            : '');
+  const position = sector === 'Administrativo'
+    ? normalizePosition('Administrativo', rawPosition)
+    : (rawPosition === 'Chef de Bar' ? 'Chefe de Bar' : rawPosition);
 
   return {
     id: user.id,
@@ -189,7 +217,7 @@ function formatFreelaMember(booking) {
     id: booking.id,
     name: booking.name,
     whatsapp: booking.whatsapp || '',
-    sector: booking.sector,
+    sector: booking.sector === 'Marketing' ? 'Administrativo' : booking.sector,
     date: formatBrDate(booking.workDate),
     shift: booking.schedule,
     dailyRate: parseFloat(booking.dailyRate),
@@ -237,7 +265,7 @@ export const saveFixedMember = async (req, res) => {
       return res.status(400).json({ error: 'O nome completo do colaborador é obrigatório.' });
     }
 
-    let sector = VALID_SECTORS.includes(data.sector) ? data.sector : 'Recepção';
+    let sector = normalizeSector(data.sector);
     let position = normalizePosition(sector, data.position);
     const forcedNoAccess = isNoSystemAccessPosition(sector, position);
     let requestedRole = forcedNoAccess ? 'NONE' : normalizeIncomingRole(data.role);
@@ -249,9 +277,9 @@ export const saveFixedMember = async (req, res) => {
     } else if (requestedRole === 'CONSUMPTION' && sector !== 'Bar') {
       sector = 'Bar';
       position = normalizePosition('Bar', data.position);
-    } else if (requestedRole === 'MARKETING' && sector !== 'Marketing') {
-      sector = 'Marketing';
-      position = normalizePosition('Marketing', data.position);
+    } else if (requestedRole === 'MARKETING' && sector !== 'Administrativo') {
+      sector = 'Administrativo';
+      position = normalizePosition('Administrativo', data.position);
     }
 
     const schedule = normalizeShift(data.shift, sector, position);
@@ -666,7 +694,8 @@ export const saveFreelaMember = async (req, res) => {
     const parsedRate = parseFloat(String(data.dailyRate || '').replace(',', '.'));
     const workDate = parseBrDate(data.date) || new Date();
     const schedule = String(data.shift || '').trim();
-    const sector = VALID_SECTORS.includes(data.sector) && data.sector !== 'DEV' ? data.sector : 'Recepção';
+    const normalizedSector = normalizeSector(data.sector);
+    const sector = normalizedSector !== 'DEV' ? normalizedSector : 'Recepção';
 
     if (!cleanName || Number.isNaN(parsedRate) || parsedRate <= 0) {
       return res.status(400).json({ error: 'Nome e valor da diária válido são obrigatórios.' });

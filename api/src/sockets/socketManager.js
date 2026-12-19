@@ -241,7 +241,7 @@ export function initializeSocketServer(rawIo) {
       socket.join('global:developers');
     }
 
-    if (effectiveRole === 'DJ' || effectiveRole === 'DEVELOPER') {
+    if (effectiveRole === 'DJ' || effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER') {
       socket.join(djRooms.controller);
     }
 

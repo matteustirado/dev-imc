@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Dashboard } from './pages/Dashboard';
 import { Operational } from './pages/Operational';
 import { Consumption } from './pages/Consumption';
+import { Procurement } from './pages/Procurement';
 import { Marketing } from './pages/Marketing';
 import { DjMode } from './pages/DjMode';
 import { Jukebox } from './pages/Jukebox';
@@ -344,7 +345,12 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['lockers'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['stock-movements'] });
+      queryClient.invalidateQueries({ queryKey: ['suppliers'] });
       queryClient.invalidateQueries({ queryKey: ['vouchers'] });
       queryClient.invalidateQueries({ queryKey: ['automaticPromotions'] });
       queryClient.invalidateQueries({ queryKey: ['team'] });
@@ -424,7 +430,12 @@ function AppContent() {
     };
 
     const invalidateStock = () => {
+      queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['stock-movements'] });
+      queryClient.invalidateQueries({ queryKey: ['suppliers'] });
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
     };
 
@@ -794,6 +805,7 @@ function AppContent() {
   const getModeLabel = () => {
     if (activeView === 'pdv') return 'PDV';
     if (activeView === 'dev') return 'Desenvolvedor';
+    if (activeView === 'compras') return 'Compras e Estoque';
     if (activeView === 'marketing') return 'Marketing';
     if (activeView === 'dj') return 'Modo DJ';
     if (activeView === 'operacional') return 'Operacional';
@@ -814,6 +826,7 @@ function AppContent() {
     { id: 'consumo', label: 'Consumo', group: 'main' },
     { id: 'operacional', label: 'Operacional', group: 'main' },
     { id: 'admin', label: 'Administração', group: 'main' },
+    { id: 'compras', label: 'Compras e Estoque', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dj', label: 'Modo DJ', group: 'main' },
     { id: 'dev', label: 'Desenvolvedor', group: 'main' }
@@ -1110,6 +1123,8 @@ function AppContent() {
                 <DjMode unitId={user.unitId} />
               ) : activeView === 'marketing' ? (
                 <Marketing unitId={user.unitId} />
+              ) : activeView === 'compras' ? (
+                <Procurement unitId={user.unitId} />
               ) : activeView === 'operacional' ? (
                 <Operational unitId={user.unitId} currentView={activeView} />
               ) : activeView === 'consumo' ? (
@@ -1140,7 +1155,7 @@ function AppContent() {
                 </button>
               </div>
 
-              {canReadOperational && activeView !== 'marketing' && activeView !== 'dj' && (
+              {canReadOperational && activeView !== 'marketing' && activeView !== 'dj' && activeView !== 'compras' && (
                 <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
                   <button
                     type="button"

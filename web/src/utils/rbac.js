@@ -7,6 +7,7 @@ export const ROLE_LEVELS = {
   RECEPTION: 3,
   SUPERVISOR: 4,
   MARKETING: 5,
+  PROCUREMENT: 5,
   DJ: 5,
   ADMIN: 6,
   DEVELOPER: 7,
@@ -22,7 +23,8 @@ export const ROLE_LABELS = {
   RECEPTION: 'Recepção',
   SUPERVISOR: 'Supervisão',
   MARKETING: 'Marketing',
-  DJ: 'DJ',
+  PROCUREMENT: 'Compras',
+  DJ: 'Prod. Musical',
   ADMIN: 'Gerência',
   DEVELOPER: 'DEV',
   SYSTEM: 'Sistema'
@@ -33,7 +35,7 @@ export const STAFF_ROLE_OPTIONS = [
   { value: 'CONSUMPTION', label: 'Nível 2 - Consumo', short: 'Nível 2 · Consumo' },
   { value: 'RECEPTION', label: 'Nível 3 - Recepção', short: 'Nível 3 · Recepção' },
   { value: 'SUPERVISOR', label: 'Nível 4 - Supervisão', short: 'Nível 4 · Supervisão' },
-  { value: 'MARKETING', label: 'Nível 5 - Marketing', short: 'Nível 5 · Marketing' },
+  { value: 'MARKETING', label: 'Nível 5 - Administração', short: 'Nível 5 · Administração' },
   { value: 'ADMIN', label: 'Nível 6 - Gerência', short: 'Nível 6 · Gerência' },
   { value: 'DEVELOPER', label: 'Nível 7 - DEV', short: 'Nível 7 · DEV' }
 ];
@@ -77,7 +79,15 @@ export function isSystemTerminalPosition(role, position) {
 }
 
 export function isDjPosition(role, position) {
-  return role === 'MARKETING' && normalizeText(position) === 'dj';
+  if (role !== 'MARKETING') return false;
+  const norm = normalizeText(position);
+  return norm === 'dj' || (norm.includes('prod') && norm.includes('music'));
+}
+
+export function isProcurementPosition(role, position) {
+  if (role !== 'MARKETING') return false;
+  const norm = normalizeText(position);
+  return norm.includes('compra') || norm.includes('suprimento') || norm.includes('estoque');
 }
 
 export function resolveSystemTerminalProfile(role, position, schedule) {
@@ -118,6 +128,17 @@ export function resolveConsumptionProfile(role, position) {
   return { station: 'SOFT', isBarChief: false, label: 'Atendente (Soft)' };
 }
 
+export function resolveAdministrativeProfile(role, position) {
+  if (role !== 'MARKETING') return null;
+  if (isProcurementPosition(role, position)) {
+    return { key: 'PROCUREMENT', view: 'compras', label: 'Compras e Estoque' };
+  }
+  if (isDjPosition(role, position)) {
+    return { key: 'DJ', view: 'dj', label: 'Modo DJ (Prod. Musical)' };
+  }
+  return { key: 'MARKETING', view: 'marketing', label: 'Marketing' };
+}
+
 export function resolveEffectiveRole(userOrRole, position = null) {
   if (!userOrRole) return 'NONE';
   if (typeof userOrRole === 'object') {
@@ -129,6 +150,9 @@ export function resolveEffectiveRole(userOrRole, position = null) {
   }
   if (isDjPosition(userOrRole, position)) {
     return 'DJ';
+  }
+  if (isProcurementPosition(userOrRole, position)) {
+    return 'PROCUREMENT';
   }
   if (userOrRole === 'CONSUMPTION') {
     const profile = resolveConsumptionProfile(userOrRole, position);
@@ -156,6 +180,7 @@ export function getDefaultViewForUser(user) {
   }
   if (effectiveRole === 'RECEPTION') return 'operacional';
   if (effectiveRole === 'MARKETING') return 'marketing';
+  if (effectiveRole === 'PROCUREMENT') return 'compras';
   if (effectiveRole === 'DJ') return 'dj';
   if (effectiveRole === 'DEVELOPER') return 'dev';
   return 'admin';
@@ -172,13 +197,29 @@ export function getAllowedViewsForUser(user) {
   if (user.role === 'BARMAN') return ['bar_prep'];
   if (effectiveRole === 'CONSUMPTION') {
     const station = user.consumptionStation || resolveConsumptionProfile(user.role, user.position).station;
-    return station === 'PREP' ? 'bar_prep' : 'bar_soft';
+    return [station === 'PREP' ? 'bar_prep' : 'bar_soft'];
   }
   if (effectiveRole === 'RECEPTION') return ['operacional', 'pdv'];
   if (effectiveRole === 'MARKETING') return ['marketing'];
+  if (effectiveRole === 'PROCUREMENT') return ['compras'];
   if (effectiveRole === 'DJ') return ['dj'];
-  if (effectiveRole === 'SUPERVISOR' || effectiveRole === 'ADMIN') {
+  if (effectiveRole === 'SUPERVISOR') {
     return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
+  }
+  if (effectiveRole === 'ADMIN') {
+    return [
+      'autoatendimento',
+      'jukebox',
+      'bar_soft',
+      'bar_prep',
+      'pdv',
+      'consumo',
+      'operacional',
+      'admin',
+      'compras',
+      'marketing',
+      'dj'
+    ];
   }
   if (effectiveRole === 'DEVELOPER') {
     return [
@@ -190,6 +231,7 @@ export function getAllowedViewsForUser(user) {
       'consumo',
       'operacional',
       'admin',
+      'compras',
       'marketing',
       'dj',
       'dev'
@@ -207,6 +249,7 @@ export function isLockedDirectTerminal(user) {
     user.role === 'BARMAN' ||
     effectiveRole === 'CONSUMPTION' ||
     effectiveRole === 'MARKETING' ||
+    effectiveRole === 'PROCUREMENT' ||
     effectiveRole === 'DJ'
   );
 }
@@ -216,8 +259,14 @@ export function getRoleShortBadge(role, position = null, schedule = null) {
     const terminal = resolveSystemTerminalProfile(role, position, schedule);
     return `Sistema · ${terminal?.shortLabel || 'Terminal'}`;
   }
+  if (isProcurementPosition(role, position)) {
+    return 'Nível 5 · Compras';
+  }
   if (isDjPosition(role, position)) {
-    return 'Nível 5 · DJ';
+    return 'Nível 5 · Prod. Musical';
+  }
+  if (role === 'MARKETING') {
+    return 'Nível 5 · Marketing';
   }
   if (role === 'CONSUMPTION' || role === 'ATTENDANT' || role === 'BARMAN') {
     const profile = resolveConsumptionProfile(role, position);

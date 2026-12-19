@@ -4,29 +4,68 @@ import { api } from '../../services/api';
 
 export const INITIAL_ITEM_FORM = {
   id: null,
+  sku: '',
   name: '',
   category: 'Bebidas',
+  family: '',
   supplier: '',
   unit: 'UN',
+  baseUnit: 'un',
   packName: 'Fardo',
   unitsPerPack: 1,
+  packContent: 1,
   currentStock: 0,
   minStock: 10,
   avgCost: 0,
   barcode: '',
+  catalogStatus: 'ACTIVE',
+  originTag: '',
+  notes: '',
   imageBase64: null
 };
 
-export const INITIAL_INVOICE_FORM = { id: null, nfNumber: '', supplier: '', purchaseOrderId: '', date: '', items: [] };
-export const INITIAL_PURCHASE_FORM = { id: null, supplier: '', expectedDate: '', items: [] };
+export const INITIAL_INVOICE_FORM = {
+  id: null,
+  nfNumber: '',
+  supplier: '',
+  purchaseOrderId: '',
+  date: '',
+  notes: '',
+  allowExcess: false,
+  items: []
+};
+
+export const INITIAL_PURCHASE_FORM = {
+  id: null,
+  supplier: '',
+  externalRef: '',
+  expectedDate: '',
+  freightCost: '',
+  discountAmount: '',
+  notes: '',
+  items: []
+};
+
 export const INITIAL_LOSS_FORM = { id: null, itemId: '', name: '', qty: '', reason: 'Quebra', obs: '' };
 
 export const STOCK_CATEGORIES = ['Bebidas', 'Comidas', 'Insumos', 'Descartáveis', 'Limpeza'];
 export const STOCK_UNITS = ['UN', 'KG', 'L', 'GRAMAS', 'ML'];
+export const BASE_UNITS = [
+  { value: 'un', label: 'un (unidade)' },
+  { value: 'ml', label: 'ml (volume)' },
+  { value: 'g', label: 'g (massa)' }
+];
+export const CATALOG_STATUSES = [
+  { value: 'ACTIVE', label: 'Ativo' },
+  { value: 'REVIEW', label: 'Em Revisão' },
+  { value: 'FUTURE', label: 'Futuro' },
+  { value: 'ALTERNATIVE', label: 'Alternativa' },
+  { value: 'INACTIVE', label: 'Inativo' }
+];
 export const PACK_NAMES = ['Fardo', 'Caixa', 'Engradado', 'Pacote', 'Saco', 'Garrafa', 'Galão', 'Lata', 'Pote', 'Unidade'];
 export const LOSS_REASONS = ['Quebra', 'Vencimento', 'Degustação', 'Erro de Preparo', 'Furtos/Perdas', 'Outros'];
 
-export function useStock() {
+export function useStock({ includeOverview = true, includeMovements = true } = {}) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('ITEMS');
   const [viewMode, setViewMode] = useState('list');
@@ -37,28 +76,62 @@ export function useStock() {
   const [lossData, setLossData] = useState(INITIAL_LOSS_FORM);
   const [error, setError] = useState('');
 
-  const { data: stockItems, isLoading: loadingItems } = useQuery({
+  const invalidateAllStock = () => {
+    queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+    queryClient.invalidateQueries({ queryKey: ['purchases'] });
+    queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    queryClient.invalidateQueries({ queryKey: ['stock-movements'] });
+    queryClient.invalidateQueries({ queryKey: ['suppliers'] });
+  };
+
+  const { data: overview, isLoading: loadingOverview } = useQuery({
+    queryKey: ['procurement-overview'],
+    queryFn: async () => {
+      const res = await api.get('/stock/overview');
+      return res.data;
+    },
+    enabled: includeOverview
+  });
+
+  const { data: suppliers = [], isLoading: loadingSuppliers } = useQuery({
+    queryKey: ['suppliers'],
+    queryFn: async () => {
+      const res = await api.get('/stock/suppliers');
+      return res.data;
+    }
+  });
+
+  const { data: stockItems = [], isLoading: loadingItems } = useQuery({
     queryKey: ['stockItems'],
     queryFn: async () => {
       const res = await api.get('/stock/inventory');
       return res.data.map((item) => ({
         id: item.id,
+        sku: item.sku || '',
         name: item.name,
         category: item.category,
+        family: item.family || '',
         supplier: item.supplier?.name || '',
+        supplierId: item.supplierId || null,
         unit: item.measureUnit,
+        baseUnit: item.baseUnit || 'un',
         packName: item.packName || 'Unidade',
         unitsPerPack: parseFloat(item.unitsPerPack) || 1,
+        packContent: parseFloat(item.packContent) || parseFloat(item.unitsPerPack) || 1,
         currentStock: parseFloat(item.currentStock) || 0,
         minStock: parseFloat(item.minStock) || 0,
         avgCost: parseFloat(item.averageCost) || 0,
         barcode: item.barcode || '',
+        catalogStatus: item.catalogStatus || 'ACTIVE',
+        originTag: item.originTag || '',
+        notes: item.notes || '',
         imageBase64: item.imageBase64
       }));
     }
   });
 
-  const { data: purchases, isLoading: loadingPurchases } = useQuery({
+  const { data: purchases = [], isLoading: loadingPurchases } = useQuery({
     queryKey: ['purchases'],
     queryFn: async () => {
       const res = await api.get('/stock/purchases');
@@ -66,12 +139,33 @@ export function useStock() {
     }
   });
 
-  const { data: invoices, isLoading: loadingInvoices } = useQuery({
+  const { data: invoices = [], isLoading: loadingInvoices } = useQuery({
     queryKey: ['invoices'],
     queryFn: async () => {
       const res = await api.get('/stock/invoices');
       return res.data;
     }
+  });
+
+  const { data: movements = [], isLoading: loadingMovements } = useQuery({
+    queryKey: ['stock-movements'],
+    queryFn: async () => {
+      const res = await api.get('/stock/movements?limit=100');
+      return res.data;
+    },
+    enabled: includeMovements
+  });
+
+  const saveSupplierMutation = useMutation({
+    mutationFn: async (payload) => {
+      const res = await api.post('/stock/suppliers', payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      invalidateAllStock();
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao salvar fornecedor.')
   });
 
   const saveItemMutation = useMutation({
@@ -81,7 +175,7 @@ export function useStock() {
     },
     onSuccess: () => {
       setError('');
-      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      invalidateAllStock();
       setViewMode('list');
     },
     onError: (err) => setError(err.response?.data?.error || 'Erro ao salvar produto.')
@@ -91,14 +185,15 @@ export function useStock() {
     mutationFn: async (id) => {
       await api.delete(`/stock/inventory/${id}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stockItems'] })
+    onSuccess: () => invalidateAllStock()
   });
 
   const saveCountMutation = useMutation({
     mutationFn: async (counts) => {
       await api.post('/stock/inventory/count', { counts });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['stockItems'] })
+    onSuccess: () => invalidateAllStock(),
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao salvar contagem física.')
   });
 
   const registerLossMutation = useMutation({
@@ -109,7 +204,7 @@ export function useStock() {
     onSuccess: () => {
       setError('');
       setLossData(INITIAL_LOSS_FORM);
-      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      invalidateAllStock();
       setViewMode('list');
     },
     onError: (err) => setError(err.response?.data?.error || 'Erro ao registrar baixa por avaria.')
@@ -123,10 +218,46 @@ export function useStock() {
     onSuccess: () => {
       setError('');
       setPurchaseData(INITIAL_PURCHASE_FORM);
-      queryClient.invalidateQueries({ queryKey: ['purchases'] });
+      invalidateAllStock();
       setViewMode('list');
     },
     onError: (err) => setError(err.response?.data?.error || 'Erro ao salvar pedido de compras.')
+  });
+
+  const approvePurchaseMutation = useMutation({
+    mutationFn: async (id) => {
+      const res = await api.patch(`/stock/purchases/${id}/approve`);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      invalidateAllStock();
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao aprovar pedido.')
+  });
+
+  const recordPaymentMutation = useMutation({
+    mutationFn: async ({ id, paidAmount, paymentStatus }) => {
+      const res = await api.patch(`/stock/purchases/${id}/payment`, { paidAmount, paymentStatus });
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      invalidateAllStock();
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao registrar pagamento do pedido.')
+  });
+
+  const cancelPurchaseMutation = useMutation({
+    mutationFn: async (id) => {
+      const res = await api.patch(`/stock/purchases/${id}/cancel`);
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      invalidateAllStock();
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao cancelar pedido.')
   });
 
   const reconcileInvoiceMutation = useMutation({
@@ -137,12 +268,22 @@ export function useStock() {
     onSuccess: () => {
       setError('');
       setInvoiceData(INITIAL_INVOICE_FORM);
-      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
-      queryClient.invalidateQueries({ queryKey: ['purchases'] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      invalidateAllStock();
       setViewMode('list');
     },
     onError: (err) => setError(err.response?.data?.error || 'Erro ao processar entrada de NF-e.')
+  });
+
+  const reverseReceiptMutation = useMutation({
+    mutationFn: async ({ id, reason }) => {
+      const res = await api.post(`/stock/invoices/${id}/reverse`, { reason });
+      return res.data;
+    },
+    onSuccess: () => {
+      setError('');
+      invalidateAllStock();
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao estornar recebimento.')
   });
 
   return {
@@ -154,10 +295,15 @@ export function useStock() {
       purchaseData,
       lossData,
       error,
+      overview,
+      suppliers,
       stockItems,
       purchases,
       invoices,
-      isLoading: loadingItems || loadingPurchases || loadingInvoices
+      movements,
+      isLoading: loadingItems || loadingPurchases || loadingInvoices || (includeOverview && loadingOverview),
+      loadingSuppliers,
+      loadingMovements
     },
     actions: {
       setActiveTab,
@@ -169,10 +315,15 @@ export function useStock() {
       setError
     },
     mutations: {
+      saveSupplierMutation,
       saveItemMutation,
       deleteItemMutation,
       reconcileInvoiceMutation,
+      reverseReceiptMutation,
       savePurchaseMutation,
+      approvePurchaseMutation,
+      recordPaymentMutation,
+      cancelPurchaseMutation,
       registerLossMutation,
       saveCountMutation
     }

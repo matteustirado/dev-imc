@@ -1,8 +1,16 @@
 import prisma from '../config/db.js';
 import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
+const MANAGER_ROLES = ['ADMIN', 'DEVELOPER'];
+const ALLOWED_BASE_UNITS = new Set(['ml', 'g', 'un']);
+const ALLOWED_CATALOG_STATUSES = new Set(['ACTIVE', 'REVIEW', 'INACTIVE', 'FUTURE', 'ALTERNATIVE']);
+
 function roundQty(val) {
   return Math.round((Number(val) + Number.EPSILON) * 10000) / 10000;
+}
+
+function roundMoney(val) {
+  return Number((Number(val) || 0).toFixed(2));
 }
 
 function parsePositiveDecimal(raw) {
@@ -23,6 +31,13 @@ function parseNonNegativeDecimal(raw) {
   return roundQty(num);
 }
 
+function parseOptionalPositiveInt(raw) {
+  if (raw === '' || raw === null || raw === undefined) return null;
+  const parsed = parseInt(String(raw).trim(), 10);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 365) return null;
+  return parsed;
+}
+
 function parseDateOnlyUtc(rawDate) {
   if (!rawDate) return null;
   const str = String(rawDate).trim();
@@ -41,6 +56,22 @@ function toSafeDisplayIso(dateVal) {
   return `${y}-${m}-${day}T12:00:00.000Z`;
 }
 
+function inferBaseUnit(rawBaseUnit, rawMeasureUnit) {
+  const cleanBase = String(rawBaseUnit || '').trim().toLowerCase();
+  if (ALLOWED_BASE_UNITS.has(cleanBase)) return cleanBase;
+  if (cleanBase === 'und' || cleanBase === 'unid') return 'un';
+
+  const cleanMeasure = String(rawMeasureUnit || '').trim().toLowerCase();
+  if (cleanMeasure === 'ml' || cleanMeasure === 'l' || cleanMeasure === 'litro' || cleanMeasure === 'litros') return 'ml';
+  if (cleanMeasure === 'g' || cleanMeasure === 'kg' || cleanMeasure === 'gramas') return 'g';
+  return 'un';
+}
+
+function normalizeCatalogStatus(raw) {
+  const upper = String(raw || 'ACTIVE').trim().toUpperCase();
+  return ALLOWED_CATALOG_STATUSES.has(upper) ? upper : 'ACTIVE';
+}
+
 async function resolveOrCreateSupplier(tx, unitId, rawName) {
   const cleanName = String(rawName || '').trim().slice(0, 120) || 'Fornecedor Geral';
   let supplier = await tx.supplier.findFirst({
@@ -54,11 +85,299 @@ async function resolveOrCreateSupplier(tx, unitId, rawName) {
   return supplier;
 }
 
+function formatPurchaseOrderRecord(po) {
+  const confirmedReceipts = (po.stockReceiptRecords || []).filter((r) => r.status !== 'REVERSED');
+  const receivedByLineId = new Map();
+  const rejectedByLineId = new Map();
+  const receivedByInvId = new Map();
+
+  for (const receipt of confirmedReceipts) {
+    for (const rItem of receipt.stockReceiptItemRecords || []) {
+      const qty = roundQty(parseFloat(rItem.quantity || 0));
+      const rej = roundQty(parseFloat(rItem.rejectedQuantity || 0));
+      if (rItem.purchaseOrderItemId) {
+        receivedByLineId.set(
+          rItem.purchaseOrderItemId,
+          roundQty((receivedByLineId.get(rItem.purchaseOrderItemId) || 0) + qty)
+        );
+        rejectedByLineId.set(
+          rItem.purchaseOrderItemId,
+          roundQty((rejectedByLineId.get(rItem.purchaseOrderItemId) || 0) + rej)
+        );
+      } else {
+        receivedByInvId.set(
+          rItem.inventoryItemId,
+          roundQty((receivedByInvId.get(rItem.inventoryItemId) || 0) + qty)
+        );
+      }
+    }
+  }
+
+  const items = (po.purchaseOrderItemRecords || []).map((item) => {
+    const orderedQty = roundQty(parseFloat(item.quantity || 0));
+    const unitCost = roundQty(parseFloat(item.unitCost ?? item.inventoryItem?.averageCost ?? 0));
+    const contractedTotal = roundMoney(orderedQty * unitCost);
+
+    let receivedQty = receivedByLineId.get(item.id) || 0;
+    if (receivedQty === 0 && receivedByInvId.has(item.inventoryItemId)) {
+      const legacyPool = receivedByInvId.get(item.inventoryItemId) || 0;
+      const allocated = Math.min(orderedQty, legacyPool);
+      receivedQty = roundQty(allocated);
+      receivedByInvId.set(item.inventoryItemId, roundQty(legacyPool - allocated));
+    }
+
+    const rejectedQty = rejectedByLineId.get(item.id) || 0;
+    const pendingQty = roundQty(Math.max(0, orderedQty - receivedQty));
+
+    return {
+      id: item.id,
+      inventoryItemId: item.inventoryItemId,
+      sku: item.inventoryItem?.sku || null,
+      name: item.inventoryItem?.name || 'Item',
+      qty: orderedQty,
+      orderedQty,
+      receivedQty,
+      rejectedQty,
+      pendingQty,
+      unit: item.inventoryItem?.measureUnit || 'UN',
+      baseUnit: item.inventoryItem?.baseUnit || 'un',
+      packName: item.packName || item.inventoryItem?.packName || null,
+      packContent: item.packContent ? parseFloat(item.packContent) : parseFloat(item.inventoryItem?.packContent || 1),
+      orderedPacks: item.orderedPacks ? parseFloat(item.orderedPacks) : null,
+      packPrice: item.packPrice ? parseFloat(item.packPrice) : null,
+      unitCost,
+      cost: contractedTotal.toFixed(2),
+      contractedTotal,
+      notes: item.notes || ''
+    };
+  });
+
+  const itemsTotal = roundMoney(items.reduce((sum, i) => sum + i.contractedTotal, 0));
+  const freightCost = roundMoney(parseFloat(po.freightCost || 0));
+  const discountAmount = roundMoney(parseFloat(po.discountAmount || 0));
+  const total = roundMoney(Math.max(0, itemsTotal + freightCost - discountAmount));
+  const paidAmount = roundMoney(parseFloat(po.paidAmount || 0));
+
+  const receivedValue = roundMoney(
+    confirmedReceipts.reduce(
+      (sum, rec) =>
+        sum +
+        (rec.stockReceiptItemRecords || []).reduce(
+          (lineSum, ri) => lineSum + parseFloat(ri.quantity || 0) * parseFloat(ri.unitCost || 0),
+          0
+        ),
+      0
+    )
+  );
+
+  const now = new Date();
+  const isOpen = ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(po.status);
+  const isOverdue = Boolean(isOpen && po.expectedDate && new Date(po.expectedDate) < now);
+
+  return {
+    id: po.id,
+    shortCode: po.externalRef || `PO-${po.id.slice(0, 6).toUpperCase()}`,
+    externalRef: po.externalRef || null,
+    supplierId: po.supplierId,
+    supplier: po.supplier?.name || 'Fornecedor Geral',
+    supplierBranch: po.supplier?.branchName || null,
+    date: po.expectedDate ? toSafeDisplayIso(po.expectedDate) : po.createdAt.toISOString(),
+    expectedDate: po.expectedDate ? po.expectedDate.toISOString().split('T')[0] : '',
+    createdAt: po.createdAt.toISOString(),
+    status: po.status === 'RECEIVED' ? 'DELIVERED' : po.status,
+    rawStatus: po.status,
+    isOverdue,
+    approvedByName: po.approvedBy?.name || null,
+    approvedAt: po.approvedAt ? po.approvedAt.toISOString() : null,
+    paymentStatus: po.paymentStatus || 'PENDING',
+    paidAmount,
+    paidAt: po.paidAt ? po.paidAt.toISOString() : null,
+    freightCost,
+    discountAmount,
+    itemsTotal,
+    total,
+    receivedValue,
+    pendingItemsCount: items.filter((i) => i.pendingQty > 0).length,
+    receiptsCount: confirmedReceipts.length,
+    notes: po.notes || '',
+    itemsCount: items.length,
+    items
+  };
+}
+
+async function computePurchaseOrderStatusTx(tx, purchaseOrderId) {
+  const po = await tx.purchaseOrder.findUnique({
+    where: { id: purchaseOrderId },
+    include: {
+      purchaseOrderItemRecords: true,
+      stockReceiptRecords: {
+        where: { status: 'CONFIRMED' },
+        include: { stockReceiptItemRecords: true }
+      }
+    }
+  });
+
+  if (!po) return null;
+  if (po.status === 'CANCELLED') return 'CANCELLED';
+
+  const formatted = formatPurchaseOrderRecord(po);
+  if (formatted.items.length === 0) return po.status;
+
+  const allFulfilled = formatted.items.every((line) => line.pendingQty <= 0.0001);
+  const anyReceived = formatted.items.some((line) => line.receivedQty > 0.0001);
+
+  if (allFulfilled) return 'RECEIVED';
+  if (anyReceived) return 'PARTIALLY_RECEIVED';
+  return po.status === 'DRAFT' ? 'DRAFT' : 'ORDERED';
+}
+
+export const getProcurementOverview = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+
+    const [inventory, orders, receipts] = await Promise.all([
+      prisma.inventoryItem.findMany({
+        where: { unitId, isActive: true },
+        include: { supplier: true },
+        orderBy: { name: 'asc' }
+      }),
+      prisma.purchaseOrder.findMany({
+        where: { unitId },
+        include: {
+          supplier: true,
+          approvedBy: { select: { name: true } },
+          purchaseOrderItemRecords: { include: { inventoryItem: true } },
+          stockReceiptRecords: {
+            include: { stockReceiptItemRecords: true }
+          }
+        },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.stockReceipt.findMany({
+        where: { unitId, status: 'CONFIRMED' },
+        include: { stockReceiptItemRecords: true }
+      })
+    ]);
+
+    const formattedOrders = orders.map(formatPurchaseOrderRecord);
+    const openOrders = formattedOrders.filter((o) => ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(o.rawStatus));
+    const partialOrders = openOrders.filter((o) => o.rawStatus === 'PARTIALLY_RECEIVED');
+    const overdueOrders = openOrders.filter((o) => o.isOverdue);
+    const pendingApprovalOrders = openOrders.filter((o) => !o.approvedAt && o.rawStatus !== 'CANCELLED');
+    const unpaidOrders = formattedOrders.filter(
+      (o) => o.rawStatus !== 'CANCELLED' && o.paymentStatus !== 'PAID' && o.total > 0
+    );
+
+    const inTransitByItemId = new Map();
+    for (const po of openOrders) {
+      for (const line of po.items) {
+        if (line.pendingQty > 0) {
+          inTransitByItemId.set(
+            line.inventoryItemId,
+            roundQty((inTransitByItemId.get(line.inventoryItemId) || 0) + line.pendingQty)
+          );
+        }
+      }
+    }
+
+    const belowMinItems = [];
+    const reviewItems = [];
+    let stockValue = 0;
+
+    for (const item of inventory) {
+      const current = roundQty(parseFloat(item.currentStock || 0));
+      const min = roundQty(parseFloat(item.minStock || 0));
+      const avg = parseFloat(item.averageCost || 0);
+      const inTransit = inTransitByItemId.get(item.id) || 0;
+      stockValue += current * avg;
+
+      if (item.catalogStatus === 'REVIEW') {
+        reviewItems.push({
+          id: item.id,
+          sku: item.sku || null,
+          name: item.name,
+          category: item.category || 'Geral',
+          supplier: item.supplier?.name || null,
+          unit: item.measureUnit,
+          baseUnit: item.baseUnit
+        });
+      }
+
+      if (item.catalogStatus === 'ACTIVE' && min > 0 && current <= min) {
+        const netGap = roundQty(Math.max(0, min - current - inTransit));
+        belowMinItems.push({
+          id: item.id,
+          sku: item.sku || null,
+          name: item.name,
+          category: item.category || 'Geral',
+          supplier: item.supplier?.name || 'Sem fornecedor',
+          unit: item.measureUnit,
+          currentStock: current,
+          minStock: min,
+          inTransitQty: inTransit,
+          netGap,
+          avgCost: roundMoney(avg),
+          coveredByOpenOrder: netGap <= 0
+        });
+      }
+    }
+
+    belowMinItems.sort((a, b) => Number(b.netGap > 0) - Number(a.netGap > 0) || b.netGap - a.netGap);
+
+    const committedTotal = roundMoney(openOrders.reduce((sum, o) => sum + o.total, 0));
+    const receivedTotal = roundMoney(
+      receipts.reduce(
+        (sum, rec) =>
+          sum +
+          rec.stockReceiptItemRecords.reduce(
+            (s, ri) => s + parseFloat(ri.quantity || 0) * parseFloat(ri.unitCost || 0),
+            0
+          ),
+        0
+      )
+    );
+    const paidTotal = roundMoney(
+      formattedOrders
+        .filter((o) => o.rawStatus !== 'CANCELLED')
+        .reduce((sum, o) => sum + o.paidAmount, 0)
+    );
+
+    return res.json({
+      summary: {
+        activeItemsCount: inventory.filter((i) => i.catalogStatus === 'ACTIVE').length,
+        belowMinCount: belowMinItems.length,
+        uncoveredCount: belowMinItems.filter((i) => !i.coveredByOpenOrder).length,
+        reviewCount: reviewItems.length,
+        openOrdersCount: openOrders.length,
+        partialOrdersCount: partialOrders.length,
+        overdueOrdersCount: overdueOrders.length,
+        pendingApprovalCount: pendingApprovalOrders.length,
+        unpaidOrdersCount: unpaidOrders.length,
+        stockValue: roundMoney(stockValue),
+        committedTotal,
+        receivedTotal,
+        paidTotal
+      },
+      queues: {
+        belowMinItems: belowMinItems.slice(0, 30),
+        reviewItems: reviewItems.slice(0, 20),
+        openOrders: openOrders.slice(0, 20),
+        partialOrders: partialOrders.slice(0, 15),
+        overdueOrders: overdueOrders.slice(0, 15),
+        unpaidOrders: unpaidOrders.slice(0, 15)
+      }
+    });
+  } catch (error) {
+    console.error('Erro ao montar central de compras:', error);
+    return res.status(500).json({ error: 'Erro interno ao carregar a central de compras.' });
+  }
+};
+
 export const getSuppliers = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const suppliers = await prisma.supplier.findMany({
-      where: { unitId },
+      where: { unitId, isActive: true },
       orderBy: { name: 'asc' }
     });
     return res.json(suppliers);
@@ -68,25 +387,53 @@ export const getSuppliers = async (req, res) => {
   }
 };
 
-export const createSupplier = async (req, res) => {
+export const saveSupplier = async (req, res) => {
   try {
     const unitId = req.user.unitId;
-    const { name, taxId } = req.body;
+    const data = req.body || {};
 
-    const cleanName = String(name || '').trim();
+    const cleanName = String(data.name || '').trim().slice(0, 120);
     if (!cleanName) return res.status(400).json({ error: 'O nome do fornecedor é obrigatório.' });
 
-    const supplier = await prisma.supplier.create({
-      data: {
-        unitId,
-        name: cleanName,
-        taxId: taxId ? String(taxId).trim() : null
+    const minOrderValue =
+      data.minOrderValue === '' || data.minOrderValue === null || data.minOrderValue === undefined
+        ? null
+        : parseNonNegativeDecimal(data.minOrderValue);
+
+    const payload = {
+      unitId,
+      name: cleanName,
+      branchName: data.branchName ? String(data.branchName).trim().slice(0, 120) : null,
+      taxId: data.taxId ? String(data.taxId).trim().slice(0, 40) : null,
+      contactName: data.contactName ? String(data.contactName).trim().slice(0, 120) : null,
+      whatsapp: data.whatsapp ? String(data.whatsapp).trim().slice(0, 32) : null,
+      email: data.email ? String(data.email).trim().slice(0, 180) : null,
+      paymentTerms: data.paymentTerms ? String(data.paymentTerms).trim().slice(0, 120) : null,
+      minOrderValue,
+      leadTimeDays: parseOptionalPositiveInt(data.leadTimeDays),
+      pickupAddress: data.pickupAddress ? String(data.pickupAddress).trim().slice(0, 255) : null,
+      notes: data.notes ? String(data.notes).trim().slice(0, 1000) : null
+    };
+
+    if (data.id) {
+      const existing = await prisma.supplier.findFirst({
+        where: { id: String(data.id), unitId }
+      });
+      if (!existing) {
+        return res.status(404).json({ error: 'Fornecedor não encontrado nesta unidade.' });
       }
-    });
+      const updated = await prisma.supplier.update({
+        where: { id: existing.id },
+        data: payload
+      });
+      return res.json(updated);
+    }
+
+    const supplier = await prisma.supplier.create({ data: payload });
     return res.status(201).json(supplier);
   } catch (error) {
-    console.error('Erro ao criar fornecedor:', error);
-    return res.status(500).json({ error: 'Erro interno ao criar fornecedor.' });
+    console.error('Erro ao salvar fornecedor:', error);
+    return res.status(500).json({ error: 'Erro interno ao salvar fornecedor.' });
   }
 };
 
@@ -111,6 +458,8 @@ export const saveInventoryItem = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
+    const effectiveRole = req.user.effectiveRole || req.user.role;
+    const canAdjustBalance = MANAGER_ROLES.includes(effectiveRole);
     const data = req.body || {};
 
     const cleanName = String(data.name || '').trim().slice(0, 120);
@@ -122,14 +471,18 @@ export const saveInventoryItem = async (req, res) => {
       data.unitsPerPack === '' || data.unitsPerPack === null || data.unitsPerPack === undefined
         ? 1
         : parsePositiveDecimal(data.unitsPerPack);
-    const currentStock = parseNonNegativeDecimal(data.currentStock);
+    const packContent =
+      data.packContent === '' || data.packContent === null || data.packContent === undefined
+        ? unitsPerPack
+        : parsePositiveDecimal(data.packContent);
+    const requestedStock = parseNonNegativeDecimal(data.currentStock);
     const minStock = parseNonNegativeDecimal(data.minStock);
     const averageCost = parseNonNegativeDecimal(data.avgCost);
 
-    if (unitsPerPack === null) {
-      return res.status(400).json({ error: 'Informe uma quantidade por embalagem maior que zero.' });
+    if (unitsPerPack === null || packContent === null) {
+      return res.status(400).json({ error: 'Informe uma quantidade/conteúdo por embalagem maior que zero.' });
     }
-    if (currentStock === null || minStock === null || averageCost === null) {
+    if (requestedStock === null || minStock === null || averageCost === null) {
       return res.status(400).json({ error: 'Saldo, estoque mínimo e custo médio não podem ser negativos.' });
     }
 
@@ -141,6 +494,7 @@ export const saveInventoryItem = async (req, res) => {
           id: true,
           name: true,
           measureUnit: true,
+          baseUnit: true,
           currentStock: true,
           averageCost: true,
           imageBase64: true
@@ -149,6 +503,15 @@ export const saveInventoryItem = async (req, res) => {
       if (!existingItem) {
         return res.status(404).json({ error: 'Item de estoque não encontrado nesta unidade.' });
       }
+    }
+
+    const previousStock = existingItem ? roundQty(parseFloat(existingItem.currentStock || 0)) : 0;
+    const currentStock = existingItem && !canAdjustBalance ? previousStock : (existingItem ? requestedStock : (canAdjustBalance ? requestedStock : 0));
+
+    if (existingItem && !canAdjustBalance && roundQty(requestedStock - previousStock) !== 0) {
+      return res.status(403).json({
+        error: 'Apenas Gerência ou DEV podem ajustar saldo manualmente. Use recebimento de NF-e ou solicite contagem física.'
+      });
     }
 
     imageSync = await syncImageField({
@@ -166,24 +529,31 @@ export const saveInventoryItem = async (req, res) => {
       }
 
       const measureUnit = String(data.unit || existingItem?.measureUnit || 'UN').trim().slice(0, 20) || 'UN';
+      const baseUnit = inferBaseUnit(data.baseUnit || existingItem?.baseUnit, measureUnit);
 
       const payload = {
         unitId,
+        sku: data.sku ? String(data.sku).trim().toUpperCase().slice(0, 40) : null,
         name: cleanName,
         category: data.category ? String(data.category).trim().slice(0, 60) : null,
+        family: data.family ? String(data.family).trim().slice(0, 80) : null,
         measureUnit,
+        baseUnit,
         packName: data.packName ? String(data.packName).trim().slice(0, 40) : null,
         unitsPerPack,
+        packContent,
         currentStock,
         minStock,
         averageCost,
         barcode: data.barcode ? String(data.barcode).trim().slice(0, 64) : null,
+        catalogStatus: normalizeCatalogStatus(data.catalogStatus),
+        originTag: data.originTag ? String(data.originTag).trim().slice(0, 60) : null,
+        notes: data.notes ? String(data.notes).trim().slice(0, 1000) : null,
         imageBase64: imageSync.value,
         supplierId
       };
 
       if (existingItem) {
-        const previousStock = roundQty(parseFloat(existingItem.currentStock || 0));
         const stockDiff = roundQty(currentStock - previousStock);
 
         const updated = await tx.inventoryItem.update({
@@ -253,6 +623,7 @@ export const saveInventoryItem = async (req, res) => {
             itemName: cleanName,
             initialStock: currentStock,
             unit: measureUnit,
+            baseUnit,
             averageCost
           }
         }
@@ -297,7 +668,7 @@ export const deactivateInventoryItem = async (req, res) => {
     await prisma.$transaction(async (tx) => {
       await tx.inventoryItem.updateMany({
         where: { id, unitId },
-        data: { isActive: false }
+        data: { isActive: false, catalogStatus: 'INACTIVE' }
       });
 
       await tx.auditEvent.create({
@@ -359,10 +730,10 @@ export const adjustStockCounts = async (req, res) => {
             data: {
               inventoryItemId: item.id,
               actorId,
-              kind: difference > 0 ? 'RECEIPT' : 'LOSS',
+              kind: 'ADJUSTMENT',
               quantity: Math.abs(difference),
               unitCost: parseFloat(item.averageCost || 0),
-              reason: 'Ajuste de Balanço / Contagem Física',
+              reason: difference > 0 ? 'Ajuste de Balanço / Contagem (+)' : 'Ajuste de Balanço / Contagem (-)',
               notes: `Contagem física: ${previousStock} -> ${totalCounted} ${item.measureUnit}`
             }
           });
@@ -496,6 +867,47 @@ export const registerStockLoss = async (req, res) => {
   }
 };
 
+export const getStockMovements = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const itemId = String(req.query.itemId || '').trim();
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit, 10) || 80));
+
+    const movements = await prisma.stockMovement.findMany({
+      where: {
+        inventoryItem: { unitId },
+        ...(itemId ? { inventoryItemId: itemId } : {})
+      },
+      include: {
+        inventoryItem: { select: { id: true, sku: true, name: true, measureUnit: true } },
+        actor: { select: { name: true } }
+      },
+      orderBy: { occurredAt: 'desc' },
+      take: limit
+    });
+
+    return res.json(
+      movements.map((m) => ({
+        id: m.id,
+        inventoryItemId: m.inventoryItemId,
+        sku: m.inventoryItem?.sku || null,
+        itemName: m.inventoryItem?.name || 'Item',
+        unit: m.inventoryItem?.measureUnit || 'UN',
+        actorName: m.actor?.name || 'Sistema',
+        kind: m.kind,
+        quantity: roundQty(parseFloat(m.quantity || 0)),
+        unitCost: m.unitCost !== null ? roundQty(parseFloat(m.unitCost)) : null,
+        reason: m.reason || '',
+        notes: m.notes || '',
+        occurredAt: m.occurredAt.toISOString()
+      }))
+    );
+  } catch (error) {
+    console.error('Erro ao listar movimentações de estoque:', error);
+    return res.status(500).json({ error: 'Erro interno ao listar trilha de movimentos.' });
+  }
+};
+
 export const getPurchaseOrders = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -504,50 +916,18 @@ export const getPurchaseOrders = async (req, res) => {
       where: { unitId },
       include: {
         supplier: true,
+        approvedBy: { select: { name: true } },
         purchaseOrderItemRecords: {
-          include: {
-            inventoryItem: true
-          }
+          include: { inventoryItem: true }
+        },
+        stockReceiptRecords: {
+          include: { stockReceiptItemRecords: true }
         }
       },
       orderBy: { createdAt: 'desc' }
     });
 
-    const formatted = orders.map((po) => {
-      const items = po.purchaseOrderItemRecords.map((item) => {
-        const qty = parseFloat(item.quantity || 0);
-        const unitCost = parseFloat(item.unitCost ?? item.inventoryItem?.averageCost ?? 0);
-        const lineTotal = Number((qty * unitCost).toFixed(2));
-
-        return {
-          id: item.id,
-          inventoryItemId: item.inventoryItemId,
-          name: item.inventoryItem?.name || 'Item',
-          qty,
-          unit: item.inventoryItem?.measureUnit || 'UN',
-          unitCost,
-          cost: lineTotal.toFixed(2)
-        };
-      });
-
-      const total = Number(items.reduce((sum, i) => sum + parseFloat(i.cost || 0), 0).toFixed(2));
-
-      return {
-        id: po.id,
-        shortCode: `PO-${po.id.slice(0, 6).toUpperCase()}`,
-        supplier: po.supplier?.name || 'Fornecedor Geral',
-        date: po.expectedDate ? toSafeDisplayIso(po.expectedDate) : po.createdAt.toISOString(),
-        expectedDate: po.expectedDate ? po.expectedDate.toISOString().split('T')[0] : '',
-        createdAt: po.createdAt.toISOString(),
-        status: po.status === 'RECEIVED' ? 'DELIVERED' : po.status,
-        rawStatus: po.status,
-        itemsCount: items.length,
-        total,
-        items
-      };
-    });
-
-    return res.json(formatted);
+    return res.json(orders.map(formatPurchaseOrderRecord));
   } catch (error) {
     console.error('Erro ao listar pedidos de compra:', error);
     return res.status(500).json({ error: 'Erro interno ao listar pedidos de compra.' });
@@ -558,13 +938,33 @@ export const createPurchaseOrder = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
-    const { supplier, expectedDate, items = [] } = req.body || {};
+    const effectiveRole = req.user.effectiveRole || req.user.role;
+    const isManager = MANAGER_ROLES.includes(effectiveRole);
+
+    const {
+      supplier,
+      expectedDate,
+      externalRef,
+      freightCost = 0,
+      discountAmount = 0,
+      notes,
+      conditionsSnapshot,
+      status: requestedStatus,
+      items = []
+    } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Adicione pelo menos um produto ao pedido de compra.' });
     }
 
+    const parsedFreight = parseNonNegativeDecimal(freightCost);
+    const parsedDiscount = parseNonNegativeDecimal(discountAmount);
+    if (parsedFreight === null || parsedDiscount === null) {
+      return res.status(400).json({ error: 'Frete e desconto do pedido não podem ser negativos.' });
+    }
+
     const expectedDateParsed = parseDateOnlyUtc(expectedDate);
+    const initialStatus = requestedStatus === 'DRAFT' ? 'DRAFT' : 'ORDERED';
 
     const created = await prisma.$transaction(async (tx) => {
       const unitInventory = await tx.inventoryItem.findMany({
@@ -597,10 +997,49 @@ export const createPurchaseOrder = async (req, res) => {
           inferredSupplierName = String(rawItem?.supplier || inv.supplier?.name || '').trim();
         }
 
+        // Grava o preço contratado informado na linha (não sobrescreve silenciosamente com averageCost)
+        const explicitUnitCost =
+          rawItem?.unitCost !== undefined && rawItem?.unitCost !== '' && rawItem?.unitCost !== null
+            ? parseNonNegativeDecimal(rawItem.unitCost)
+            : null;
+        const explicitLineTotal =
+          rawItem?.cost !== undefined && rawItem?.cost !== '' && rawItem?.cost !== null
+            ? parseNonNegativeDecimal(rawItem.cost)
+            : null;
+        const explicitPackPrice =
+          rawItem?.packPrice !== undefined && rawItem?.packPrice !== '' && rawItem?.packPrice !== null
+            ? parseNonNegativeDecimal(rawItem.packPrice)
+            : null;
+        const explicitPackContent =
+          rawItem?.packContent !== undefined && rawItem?.packContent !== '' && rawItem?.packContent !== null
+            ? parsePositiveDecimal(rawItem.packContent)
+            : parseFloat(inv.packContent || inv.unitsPerPack || 1);
+        const explicitOrderedPacks =
+          rawItem?.orderedPacks !== undefined && rawItem?.orderedPacks !== '' && rawItem?.orderedPacks !== null
+            ? parsePositiveDecimal(rawItem.orderedPacks)
+            : null;
+
+        let contractedUnitCost;
+        if (explicitUnitCost !== null) {
+          contractedUnitCost = explicitUnitCost;
+        } else if (explicitLineTotal !== null && explicitLineTotal > 0) {
+          contractedUnitCost = roundQty(explicitLineTotal / qty);
+        } else if (explicitPackPrice !== null && explicitPackContent > 0) {
+          contractedUnitCost = roundQty(explicitPackPrice / explicitPackContent);
+        } else {
+          contractedUnitCost = roundQty(parseFloat(inv.averageCost || 0));
+        }
+
         resolvedLines.push({
           inventoryItemId: inv.id,
+          quoteOfferId: rawItem?.quoteOfferId ? String(rawItem.quoteOfferId).trim() : null,
           quantity: qty,
-          unitCost: parseFloat(inv.averageCost || 0)
+          unitCost: contractedUnitCost,
+          orderedPacks: explicitOrderedPacks,
+          packName: rawItem?.packName ? String(rawItem.packName).trim().slice(0, 40) : inv.packName,
+          packContent: explicitPackContent,
+          packPrice: explicitPackPrice,
+          notes: rawItem?.notes ? String(rawItem.notes).trim().slice(0, 255) : null
         });
       }
 
@@ -614,17 +1053,24 @@ export const createPurchaseOrder = async (req, res) => {
         data: {
           unitId,
           supplierId: supplierRecord.id,
+          externalRef: externalRef ? String(externalRef).trim().slice(0, 60) : null,
           expectedDate: expectedDateParsed,
-          status: 'ORDERED',
+          status: initialStatus,
+          approvedById: isManager && initialStatus === 'ORDERED' ? actorId : null,
+          approvedAt: isManager && initialStatus === 'ORDERED' ? new Date() : null,
+          freightCost: parsedFreight,
+          discountAmount: parsedDiscount,
+          conditionsSnapshot: conditionsSnapshot && typeof conditionsSnapshot === 'object' ? conditionsSnapshot : null,
+          notes: notes ? String(notes).trim().slice(0, 1000) : null,
           purchaseOrderItemRecords: {
             create: resolvedLines
           }
         },
         include: {
           supplier: true,
-          purchaseOrderItemRecords: {
-            include: { inventoryItem: true }
-          }
+          approvedBy: { select: { name: true } },
+          purchaseOrderItemRecords: { include: { inventoryItem: true } },
+          stockReceiptRecords: { include: { stockReceiptItemRecords: true } }
         }
       });
 
@@ -637,12 +1083,15 @@ export const createPurchaseOrder = async (req, res) => {
           entityId: po.id,
           details: {
             supplier: supplierRecord.name,
-            itemsCount: resolvedLines.length
+            externalRef: po.externalRef,
+            itemsCount: resolvedLines.length,
+            freightCost: parsedFreight,
+            discountAmount: parsedDiscount
           }
         }
       });
 
-      return po;
+      return formatPurchaseOrderRecord(po);
     });
 
     const io = req.app.get('io');
@@ -658,6 +1107,193 @@ export const createPurchaseOrder = async (req, res) => {
   }
 };
 
+export const approvePurchaseOrder = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { id } = req.params;
+
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id, unitId }
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Pedido de compra não encontrado nesta unidade.' });
+    }
+    if (existing.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Pedido cancelado não pode ser aprovado.' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: {
+          status: existing.status === 'DRAFT' ? 'ORDERED' : existing.status,
+          approvedById: actorId,
+          approvedAt: new Date()
+        },
+        include: {
+          supplier: true,
+          approvedBy: { select: { name: true } },
+          purchaseOrderItemRecords: { include: { inventoryItem: true } },
+          stockReceiptRecords: { include: { stockReceiptItemRecords: true } }
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_PURCHASE_APPROVED',
+          entityType: 'PurchaseOrder',
+          entityId: po.id,
+          details: { status: po.status }
+        }
+      });
+
+      return formatPurchaseOrderRecord(po);
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.json({ success: true, purchaseOrder: updated });
+  } catch (error) {
+    console.error('Erro ao aprovar pedido de compra:', error);
+    return res.status(500).json({ error: 'Erro interno ao aprovar pedido de compra.' });
+  }
+};
+
+export const recordPurchasePayment = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { id } = req.params;
+    const { paidAmount, paymentStatus } = req.body || {};
+
+    const parsedPaid = parseNonNegativeDecimal(paidAmount);
+    if (parsedPaid === null) {
+      return res.status(400).json({ error: 'Valor pago inválido.' });
+    }
+
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id, unitId },
+      include: {
+        supplier: true,
+        approvedBy: { select: { name: true } },
+        purchaseOrderItemRecords: { include: { inventoryItem: true } },
+        stockReceiptRecords: { include: { stockReceiptItemRecords: true } }
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Pedido de compra não encontrado nesta unidade.' });
+    }
+    if (existing.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Não é possível registrar pagamento em pedido cancelado.' });
+    }
+
+    const formattedBefore = formatPurchaseOrderRecord(existing);
+    let nextPaymentStatus = ['PENDING', 'PARTIAL', 'PAID'].includes(String(paymentStatus || '').toUpperCase())
+      ? String(paymentStatus).toUpperCase()
+      : parsedPaid <= 0
+        ? 'PENDING'
+        : parsedPaid + 0.01 >= formattedBefore.total
+          ? 'PAID'
+          : 'PARTIAL';
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: {
+          paidAmount: roundMoney(parsedPaid),
+          paymentStatus: nextPaymentStatus,
+          paidAt: nextPaymentStatus === 'PENDING' ? null : new Date()
+        },
+        include: {
+          supplier: true,
+          approvedBy: { select: { name: true } },
+          purchaseOrderItemRecords: { include: { inventoryItem: true } },
+          stockReceiptRecords: { include: { stockReceiptItemRecords: true } }
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_PURCHASE_PAYMENT_UPDATED',
+          entityType: 'PurchaseOrder',
+          entityId: po.id,
+          details: {
+            paidAmount: roundMoney(parsedPaid),
+            paymentStatus: nextPaymentStatus,
+            contractedTotal: formattedBefore.total
+          }
+        }
+      });
+
+      return formatPurchaseOrderRecord(po);
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.json({ success: true, purchaseOrder: updated });
+  } catch (error) {
+    console.error('Erro ao registrar pagamento do pedido:', error);
+    return res.status(500).json({ error: 'Erro interno ao atualizar pagamento do pedido.' });
+  }
+};
+
+export const cancelPurchaseOrder = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { id } = req.params;
+
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id, unitId },
+      include: {
+        stockReceiptRecords: { where: { status: 'CONFIRMED' }, select: { id: true } }
+      }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Pedido de compra não encontrado nesta unidade.' });
+    }
+    if (existing.stockReceiptRecords.length > 0) {
+      return res.status(409).json({
+        error: 'Este pedido já possui recebimentos confirmados. Estorne os recebimentos antes de cancelar.'
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: { status: 'CANCELLED' }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_PURCHASE_CANCELLED',
+          entityType: 'PurchaseOrder',
+          entityId: existing.id
+        }
+      });
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao cancelar pedido de compra:', error);
+    return res.status(500).json({ error: 'Erro interno ao cancelar pedido de compra.' });
+  }
+};
+
 export const getStockReceipts = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -666,10 +1302,11 @@ export const getStockReceipts = async (req, res) => {
       where: { unitId },
       include: {
         supplier: true,
-        purchaseOrder: { select: { id: true } },
+        purchaseOrder: { select: { id: true, externalRef: true } },
+        reversedBy: { select: { name: true } },
         stockReceiptItemRecords: {
           include: {
-            inventoryItem: { select: { name: true, measureUnit: true } }
+            inventoryItem: { select: { name: true, measureUnit: true, sku: true } }
           }
         }
       },
@@ -687,11 +1324,30 @@ export const getStockReceipts = async (req, res) => {
         nfNumber: rec.fiscalNumber,
         supplier: rec.supplier?.name || 'Fornecedor Geral',
         purchaseOrderId: rec.purchaseOrderId || null,
-        purchaseId: rec.purchaseOrder ? `PO-${rec.purchaseOrder.id.slice(0, 6).toUpperCase()}` : null,
+        purchaseId: rec.purchaseOrder
+          ? rec.purchaseOrder.externalRef || `PO-${rec.purchaseOrder.id.slice(0, 6).toUpperCase()}`
+          : null,
+        status: rec.status || 'CONFIRMED',
+        reversedAt: rec.reversedAt ? rec.reversedAt.toISOString() : null,
+        reversedByName: rec.reversedBy?.name || null,
+        reversalReason: rec.reversalReason || '',
         date: toSafeDisplayIso(rec.issuedOn || rec.receivedAt),
         receivedAt: rec.receivedAt.toISOString(),
         itemsCount: rec.stockReceiptItemRecords.length,
-        total: Number(total.toFixed(2))
+        total: roundMoney(total),
+        items: rec.stockReceiptItemRecords.map((ri) => ({
+          id: ri.id,
+          purchaseOrderItemId: ri.purchaseOrderItemId || null,
+          inventoryItemId: ri.inventoryItemId,
+          name: ri.inventoryItem?.name || 'Item',
+          unit: ri.inventoryItem?.measureUnit || 'UN',
+          quantity: roundQty(parseFloat(ri.quantity || 0)),
+          rejectedQuantity: roundQty(parseFloat(ri.rejectedQuantity || 0)),
+          unitCost: roundQty(parseFloat(ri.unitCost || 0)),
+          divergenceReason: ri.divergenceReason || '',
+          lotCode: ri.lotCode || '',
+          expiresOn: ri.expiresOn ? ri.expiresOn.toISOString().split('T')[0] : ''
+        }))
       };
     });
 
@@ -706,11 +1362,16 @@ export const createStockReceipt = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
+    const effectiveRole = req.user.effectiveRole || req.user.role;
+    const canApproveExcess = MANAGER_ROLES.includes(effectiveRole);
+
     const {
       nfNumber,
       supplier,
       purchaseOrderId,
       date,
+      notes,
+      allowExcess = false,
       items = []
     } = req.body || {};
 
@@ -727,11 +1388,20 @@ export const createStockReceipt = async (req, res) => {
 
     const receipt = await prisma.$transaction(async (tx) => {
       let linkedPo = null;
+      let formattedPoBefore = null;
       const cleanPoId = String(purchaseOrderId || '').trim();
+
       if (cleanPoId) {
         linkedPo = await tx.purchaseOrder.findFirst({
           where: { id: cleanPoId, unitId },
-          include: { supplier: true }
+          include: {
+            supplier: true,
+            approvedBy: { select: { name: true } },
+            purchaseOrderItemRecords: { include: { inventoryItem: true } },
+            stockReceiptRecords: {
+              include: { stockReceiptItemRecords: true }
+            }
+          }
         });
         if (!linkedPo) {
           throw { status: 404, message: 'Pedido de compra vinculado não encontrado nesta unidade.' };
@@ -742,16 +1412,19 @@ export const createStockReceipt = async (req, res) => {
         if (linkedPo.status === 'CANCELLED') {
           throw { status: 409, message: 'Este pedido de compra está cancelado e não aceita recebimento.' };
         }
+        formattedPoBefore = formatPurchaseOrderRecord(linkedPo);
       }
 
       const supplierName = String(supplier || linkedPo?.supplier?.name || '').trim();
       const supplierRecord = await resolveOrCreateSupplier(tx, unitId, supplierName);
 
+      // Idempotência: impede duplicar NF confirmada do mesmo fornecedor
       const duplicateReceipt = await tx.stockReceipt.findFirst({
         where: {
           unitId,
           supplierId: supplierRecord.id,
-          fiscalNumber: cleanNfNumber
+          fiscalNumber: cleanNfNumber,
+          status: 'CONFIRMED'
         },
         select: { id: true }
       });
@@ -769,22 +1442,19 @@ export const createStockReceipt = async (req, res) => {
       const byId = new Map(unitInventory.map((i) => [i.id, i]));
       const byName = new Map(unitInventory.map((i) => [i.name.trim().toLowerCase(), i]));
 
+      const poLineById = new Map((formattedPoBefore?.items || []).map((l) => [l.id, l]));
+      const poLineByInvId = new Map((formattedPoBefore?.items || []).map((l) => [l.inventoryItemId, l]));
+      const incomingByPoLineId = new Map();
+
       const linesToProcess = [];
-      let hasMissingOrPartial = false;
 
       for (const rawItem of items) {
-        if (rawItem?.status === 'missing') {
-          hasMissingOrPartial = true;
-          continue;
-        }
+        if (rawItem?.status === 'missing') continue;
 
         const receivedQty = parsePositiveDecimal(rawItem?.receivedQty ?? rawItem?.quantity ?? rawItem?.qty);
         if (receivedQty === null) continue;
 
-        const expectedQty = parseNonNegativeDecimal(rawItem?.expectedQty) ?? 0;
-        if (rawItem?.status === 'different' || (expectedQty > 0 && receivedQty < expectedQty)) {
-          hasMissingOrPartial = true;
-        }
+        const rejectedQty = parseNonNegativeDecimal(rawItem?.rejectedQty ?? rawItem?.rejectedQuantity ?? 0) ?? 0;
 
         const invId = String(rawItem?.inventoryItemId || '').trim();
         const rawName = String(rawItem?.name || '').trim().toLowerCase();
@@ -797,41 +1467,75 @@ export const createStockReceipt = async (req, res) => {
           };
         }
 
-        const totalLineCost = parseNonNegativeDecimal(rawItem?.cost);
-        if (totalLineCost === null) {
-          throw { status: 400, message: `Custo inválido informado para "${inv.name}".` };
+        let matchedPoLine = null;
+        if (linkedPo) {
+          const explicitLineId = String(rawItem?.purchaseOrderItemId || rawItem?.poItemId || '').trim();
+          matchedPoLine = (explicitLineId && poLineById.get(explicitLineId)) || poLineByInvId.get(inv.id) || null;
+
+          if (matchedPoLine) {
+            const alreadyIncoming = incomingByPoLineId.get(matchedPoLine.id) || 0;
+            const nextIncoming = roundQty(alreadyIncoming + receivedQty);
+            incomingByPoLineId.set(matchedPoLine.id, nextIncoming);
+
+            const projectedTotal = roundQty(matchedPoLine.receivedQty + nextIncoming);
+            if (projectedTotal > matchedPoLine.orderedQty + 0.0001) {
+              if (!allowExcess || !canApproveExcess) {
+                throw {
+                  status: 400,
+                  message: `Recebimento excede o saldo pendente de "${inv.name}" (pendente: ${matchedPoLine.pendingQty} ${inv.measureUnit}, informado: ${nextIncoming} ${inv.measureUnit}). Excesso requer aprovação explícita da Gerência.`
+                };
+              }
+            }
+          }
         }
 
-        const unitCost = totalLineCost > 0
-          ? roundQty(totalLineCost / receivedQty)
-          : 0;
+        const totalLineCost =
+          rawItem?.cost !== undefined && rawItem?.cost !== '' && rawItem?.cost !== null
+            ? parseNonNegativeDecimal(rawItem.cost)
+            : null;
+        const explicitUnitCost =
+          rawItem?.unitCost !== undefined && rawItem?.unitCost !== '' && rawItem?.unitCost !== null
+            ? parseNonNegativeDecimal(rawItem.unitCost)
+            : null;
+
+        if (totalLineCost === null && explicitUnitCost === null) {
+          const fallbackUnitCost = matchedPoLine?.unitCost ?? parseFloat(inv.averageCost || 0);
+          linesToProcess.push({
+            inv,
+            purchaseOrderItemId: matchedPoLine?.id || null,
+            receivedQty,
+            rejectedQty,
+            unitCost: roundQty(fallbackUnitCost),
+            totalLineCost: roundMoney(fallbackUnitCost * receivedQty),
+            divergenceReason: rawItem?.divergenceReason ? String(rawItem.divergenceReason).trim().slice(0, 255) : null,
+            lotCode: rawItem?.lotCode ? String(rawItem.lotCode).trim().slice(0, 60) : null,
+            expiresOn: parseDateOnlyUtc(rawItem?.expiresOn)
+          });
+          continue;
+        }
+
+        const unitCost =
+          explicitUnitCost !== null
+            ? explicitUnitCost
+            : totalLineCost > 0
+              ? roundQty(totalLineCost / receivedQty)
+              : 0;
 
         linesToProcess.push({
           inv,
+          purchaseOrderItemId: matchedPoLine?.id || null,
           receivedQty,
+          rejectedQty,
           unitCost,
-          totalLineCost
+          totalLineCost: totalLineCost !== null ? roundMoney(totalLineCost) : roundMoney(unitCost * receivedQty),
+          divergenceReason: rawItem?.divergenceReason ? String(rawItem.divergenceReason).trim().slice(0, 255) : null,
+          lotCode: rawItem?.lotCode ? String(rawItem.lotCode).trim().slice(0, 60) : null,
+          expiresOn: parseDateOnlyUtc(rawItem?.expiresOn)
         });
       }
 
       if (linesToProcess.length === 0) {
         throw { status: 400, message: 'Nenhum item com quantidade recebida maior que zero para injetar no estoque.' };
-      }
-
-      if (linkedPo) {
-        const nextPoStatus = hasMissingOrPartial ? 'PARTIALLY_RECEIVED' : 'RECEIVED';
-        const poUpdate = await tx.purchaseOrder.updateMany({
-          where: {
-            id: linkedPo.id,
-            unitId,
-            status: { in: ['DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED'] }
-          },
-          data: { status: nextPoStatus }
-        });
-
-        if (poUpdate.count !== 1) {
-          throw { status: 409, message: 'Este pedido de compra já foi atualizado em outra operação simultânea.' };
-        }
       }
 
       const createdReceipt = await tx.stockReceipt.create({
@@ -840,7 +1544,9 @@ export const createStockReceipt = async (req, res) => {
           supplierId: supplierRecord.id,
           purchaseOrderId: linkedPo?.id || null,
           fiscalNumber: cleanNfNumber,
-          issuedOn
+          issuedOn,
+          status: 'CONFIRMED',
+          notes: notes ? String(notes).trim().slice(0, 1000) : null
         }
       });
 
@@ -878,9 +1584,14 @@ export const createStockReceipt = async (req, res) => {
         const receiptItem = await tx.stockReceiptItem.create({
           data: {
             receiptId: createdReceipt.id,
+            purchaseOrderItemId: line.purchaseOrderItemId,
             inventoryItemId: line.inv.id,
             quantity: line.receivedQty,
-            unitCost: line.unitCost
+            rejectedQuantity: line.rejectedQty,
+            unitCost: line.unitCost,
+            divergenceReason: line.divergenceReason,
+            lotCode: line.lotCode,
+            expiresOn: line.expiresOn
           }
         });
 
@@ -899,9 +1610,22 @@ export const createStockReceipt = async (req, res) => {
             receiptItemId: receiptItem.id,
             kind: 'RECEIPT',
             quantity: line.receivedQty,
-            unitCost: line.unitCost > 0 ? line.unitCost : prevAvg,
-            reason: `Entrada NF-e ${cleanNfNumber}`
+            unitCost: line.unitCost,
+            reason: `Entrada NF-e ${cleanNfNumber}`,
+            notes: linkedPo
+              ? `Fornecedor: ${supplierRecord.name} · Pedido ${linkedPo.externalRef || linkedPo.id.slice(0, 6).toUpperCase()}`
+              : `Fornecedor: ${supplierRecord.name}`
           }
+        });
+      }
+
+      // Status do pedido recalculado no servidor pelo saldo acumulado real por linha
+      let nextPoStatus = null;
+      if (linkedPo) {
+        nextPoStatus = await computePurchaseOrderStatusTx(tx, linkedPo.id);
+        await tx.purchaseOrder.update({
+          where: { id: linkedPo.id },
+          data: { status: nextPoStatus }
         });
       }
 
@@ -909,31 +1633,148 @@ export const createStockReceipt = async (req, res) => {
         data: {
           unitId,
           actorId,
-          action: 'STOCK_INVOICE_RECEIVED',
+          action: 'STOCK_RECEIPT_CONFIRMED',
           entityType: 'StockReceipt',
           entityId: createdReceipt.id,
           details: {
             fiscalNumber: cleanNfNumber,
             supplier: supplierRecord.name,
             purchaseOrderId: linkedPo?.id || null,
+            nextPoStatus,
             itemsCount: linesToProcess.length,
-            totalValue: Number(totalReceiptValue.toFixed(2))
+            totalValue: roundMoney(totalReceiptValue)
           }
         }
       });
 
-      return createdReceipt;
+      return { createdReceipt, nextPoStatus };
     });
 
     const io = req.app.get('io');
     if (io) io.emit('stock_updated', { unitId });
 
-    return res.status(201).json({ success: true, receipt });
+    return res.status(201).json({
+      success: true,
+      receipt: receipt.createdReceipt,
+      nextPoStatus: receipt.nextPoStatus
+    });
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ error: error.message });
     }
-    console.error('Erro ao registrar entrada de NF-e:', error);
-    return res.status(500).json({ error: 'Erro interno ao processar entrada de Nota Fiscal.' });
+    console.error('Erro ao registrar recebimento de NF-e:', error);
+    return res.status(500).json({ error: 'Erro interno ao processar entrada da Nota Fiscal.' });
+  }
+};
+
+export const reverseStockReceipt = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { id } = req.params;
+    const reason = String(req.body?.reason || 'Estorno de recebimento').trim().slice(0, 255);
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const receipt = await tx.stockReceipt.findFirst({
+        where: { id, unitId },
+        include: {
+          supplier: true,
+          stockReceiptItemRecords: {
+            include: { inventoryItem: true }
+          }
+        }
+      });
+
+      if (!receipt) {
+        throw { status: 404, message: 'Recebimento não encontrado nesta unidade.' };
+      }
+      if (receipt.status === 'REVERSED') {
+        throw { status: 409, message: 'Este recebimento já foi estornado.' };
+      }
+
+      for (const line of receipt.stockReceiptItemRecords) {
+        const qty = roundQty(parseFloat(line.quantity || 0));
+        if (qty <= 0) continue;
+
+        const currentStock = roundQty(parseFloat(line.inventoryItem?.currentStock || 0));
+        if (currentStock + 0.0001 < qty) {
+          throw {
+            status: 409,
+            message: `Não é possível estornar "${line.inventoryItem?.name || 'item'}": saldo atual (${currentStock}) menor que a quantidade recebida (${qty}).`
+          };
+        }
+
+        const nextStock = roundQty(Math.max(0, currentStock - qty));
+
+        await tx.inventoryItem.update({
+          where: { id: line.inventoryItemId },
+          data: { currentStock: nextStock }
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            inventoryItemId: line.inventoryItemId,
+            actorId,
+            receiptItemId: line.id,
+            kind: 'REVERSAL',
+            quantity: qty,
+            unitCost: parseFloat(line.unitCost || 0),
+            reason: `Estorno NF-e ${receipt.fiscalNumber}`,
+            notes: reason
+          }
+        });
+      }
+
+      await tx.stockReceipt.update({
+        where: { id: receipt.id },
+        data: {
+          status: 'REVERSED',
+          reversedAt: new Date(),
+          reversedById: actorId,
+          reversalReason: reason
+        }
+      });
+
+      let nextPoStatus = null;
+      if (receipt.purchaseOrderId) {
+        nextPoStatus = await computePurchaseOrderStatusTx(tx, receipt.purchaseOrderId);
+        if (nextPoStatus) {
+          await tx.purchaseOrder.update({
+            where: { id: receipt.purchaseOrderId },
+            data: { status: nextPoStatus }
+          });
+        }
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'STOCK_RECEIPT_REVERSED',
+          entityType: 'StockReceipt',
+          entityId: receipt.id,
+          details: {
+            fiscalNumber: receipt.fiscalNumber,
+            supplier: receipt.supplier?.name || null,
+            purchaseOrderId: receipt.purchaseOrderId,
+            nextPoStatus,
+            reason
+          }
+        }
+      });
+
+      return { nextPoStatus };
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.json({ success: true, nextPoStatus: outcome.nextPoStatus });
+  } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Erro ao estornar recebimento:', error);
+    return res.status(500).json({ error: 'Erro interno ao estornar recebimento.' });
   }
 };

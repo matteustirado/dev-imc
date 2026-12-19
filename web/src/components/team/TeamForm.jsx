@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, Info, Monitor, X } from 'lucide-react';
 import { useNfcReader } from '../../hooks/useNfcReader';
-import { resolveConsumptionProfile } from '../../utils/rbac';
+import { resolveConsumptionProfile, resolveAdministrativeProfile } from '../../utils/rbac';
 import {
   DEFAULT_SHIFT,
   DEFAULT_SYSTEM_RELEASE,
@@ -140,6 +140,10 @@ export function TeamForm({
     formData.role === 'CONSUMPTION'
       ? resolveConsumptionProfile('CONSUMPTION', formData.position)
       : null;
+  const administrativeProfile =
+    formData.role === 'MARKETING'
+      ? resolveAdministrativeProfile('MARKETING', formData.position)
+      : null;
 
   const isReleaseValue = (val) => releaseOptions.some((opt) => (opt.value || opt) === val);
 
@@ -147,7 +151,7 @@ export function TeamForm({
     const newPositions = sectorPositions[newSector] || [];
     const nextPosition = newPositions.length > 0 ? newPositions[0] : '';
     const nextRole = getDefaultRoleForPosition(newSector, nextPosition, actorRole);
-    const shouldBeIntegral = newSector === 'Gerência' || newSector === 'Marketing' || newSector === 'DEV';
+    const shouldBeIntegral = newSector === 'Gerência' || newSector === 'Administrativo' || newSector === 'DEV';
     setFormData((prev) => ({
       ...prev,
       sector: newSector,
@@ -201,13 +205,13 @@ export function TeamForm({
           shift: isReleaseValue(prev.shift) ? DEFAULT_SHIFT : prev.shift
         };
       }
-      if (newRole === 'MARKETING' && prev.sector !== 'Marketing') {
-        const mktPositions = sectorPositions['Marketing'] || [];
+      if (newRole === 'MARKETING' && prev.sector !== 'Administrativo') {
+        const adminPositions = sectorPositions['Administrativo'] || [];
         return {
           ...prev,
           role: newRole,
-          sector: 'Marketing',
-          position: mktPositions[0] || '',
+          sector: 'Administrativo',
+          position: adminPositions[0] || 'Marketing',
           shift: 'Integral'
         };
       }
@@ -458,6 +462,17 @@ export function TeamForm({
                   <span>
                     Roteamento automático pelo cargo <strong>{formData.position || 'Atendente'}</strong>:{' '}
                     <strong>{consumptionProfile.label}</strong>.
+                  </span>
+                </div>
+              )}
+
+              {administrativeProfile && (
+                <div className="p-3.5 rounded-2xl bg-accent-soft/40 border border-accent/25 flex items-center gap-3 text-xs font-semibold text-ink">
+                  <Info size={16} className="text-accent shrink-0" />
+                  <span>
+                    Perfil Administrativo (Nível 5) liberado exclusivamente para o modo{' '}
+                    <strong>{administrativeProfile.label}</strong> pelo cargo{' '}
+                    <strong>{formData.position || 'Marketing'}</strong>.
                   </span>
                 </div>
               )}

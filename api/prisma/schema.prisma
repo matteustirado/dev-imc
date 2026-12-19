@@ -7,47 +7,49 @@ datasource db {
 }
 
 model Unit {
-  id                        String                  @id @default(uuid())
-  name                      String
-  timezone                  String                  @default("America/Sao_Paulo")
-  isActive                  Boolean                 @default(true)
-  createdAt                 DateTime                @default(now())
+  id                         String                  @id @default(uuid())
+  name                       String
+  timezone                   String                  @default("America/Sao_Paulo")
+  isActive                   Boolean                 @default(true)
+  createdAt                  DateTime                @default(now())
 
-  wristbandRecords          Wristband[]
-  categoryRecords           Category[]
-  productRecords            Product[]
-  couponRecords             Coupon[]
-  unitSettings              UnitSettings?
-  admissionPriceRuleRecords AdmissionPriceRule[]
-  lockerTierRecords         LockerTier[]
-  lockerLayoutRecords       LockerLayout[]
-  freelanceBookingRecords   FreelanceBooking[]
-  supplierRecords           Supplier[]
-  inventoryItemRecords      InventoryItem[]
-  purchaseOrderRecords      PurchaseOrder[]
-  stockReceiptRecords       StockReceipt[]
-  lostFoundItemRecords      LostFoundItem[]
-  supportTicketRecords      SupportTicket[]
-  auditEventRecords         AuditEvent[]
-  chatConversations         ChatConversation[]
-  notifications             Notification[]
-  users                     User[]
-  shifts                    Shift[]
-  lockers                   Locker[]
-  clientAccounts            ClientAccount[]
-  archivedClientAccounts    ArchivedClientAccount[]
-  siteConfig                SiteConfig?
-  sitePosts                 SitePost[]
-  siteContactMessages       SiteContactMessage[]
-  careerApplications        CareerApplication[]
-  clientVoucherClaims       ClientVoucherClaim[]
-  djSettings                DjSettings?
-  djTracks                  DjTrack[]
-  djPlaylists               DjPlaylist[]
-  djScheduleRules           DjScheduleRule[]
-  djQueueItems              DjQueueItem[]
-  djPlaybackState           DjPlaybackState?
-  djSuggestions             DjSuggestion[]
+  wristbandRecords           Wristband[]
+  categoryRecords            Category[]
+  productRecords             Product[]
+  couponRecords              Coupon[]
+  unitSettings               UnitSettings?
+  admissionPriceRuleRecords  AdmissionPriceRule[]
+  lockerTierRecords          LockerTier[]
+  lockerLayoutRecords        LockerLayout[]
+  freelanceBookingRecords    FreelanceBooking[]
+  supplierRecords            Supplier[]
+  inventoryItemRecords       InventoryItem[]
+  purchaseRequisitionRecords PurchaseRequisition[]
+  quoteRoundRecords          QuoteRound[]
+  purchaseOrderRecords       PurchaseOrder[]
+  stockReceiptRecords        StockReceipt[]
+  lostFoundItemRecords       LostFoundItem[]
+  supportTicketRecords       SupportTicket[]
+  auditEventRecords          AuditEvent[]
+  chatConversations          ChatConversation[]
+  notifications              Notification[]
+  users                      User[]
+  shifts                     Shift[]
+  lockers                    Locker[]
+  clientAccounts             ClientAccount[]
+  archivedClientAccounts     ArchivedClientAccount[]
+  siteConfig                 SiteConfig?
+  sitePosts                  SitePost[]
+  siteContactMessages        SiteContactMessage[]
+  careerApplications         CareerApplication[]
+  clientVoucherClaims        ClientVoucherClaim[]
+  djSettings                 DjSettings?
+  djTracks                   DjTrack[]
+  djPlaylists                DjPlaylist[]
+  djScheduleRules            DjScheduleRule[]
+  djQueueItems               DjQueueItem[]
+  djPlaybackState            DjPlaybackState?
+  djSuggestions              DjSuggestion[]
 }
 
 model User {
@@ -74,6 +76,10 @@ model User {
   staffProfile           StaffProfile?
   preference             UserPreference?
   stockMovementRecords   StockMovement[]
+  approvedPurchaseOrders PurchaseOrder[]         @relation("ApprovedPurchaseOrders")
+  reversedStockReceipts  StockReceipt[]          @relation("ReversedStockReceipts")
+  createdRequisitions    PurchaseRequisition[]   @relation("RequisitionCreator")
+  decidedQuoteOffers     QuoteOffer[]            @relation("QuoteOfferDecider")
   lostFoundItemRecords   LostFoundItem[]
   supportTicketRecords   SupportTicket[]
   supportMessageRecords  SupportMessage[]
@@ -690,45 +696,116 @@ model FreelanceBooking {
   @@index([unitId])
 }
 
+enum InventoryCatalogStatus {
+  ACTIVE
+  REVIEW
+  INACTIVE
+  FUTURE
+  ALTERNATIVE
+}
+
+enum PurchasePaymentStatus {
+  PENDING
+  PARTIAL
+  PAID
+}
+
+enum StockReceiptStatus {
+  CONFIRMED
+  REVERSED
+}
+
+enum RequisitionStatus {
+  OPEN
+  QUOTING
+  APPROVED
+  ORDERED
+  FULFILLED
+  CANCELLED
+}
+
+enum QuoteRoundStatus {
+  OPEN
+  CLOSED
+  ORDERED
+  CANCELLED
+}
+
+enum QuoteOfferAvailability {
+  UNKNOWN
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum QuoteOfferStatus {
+  ACTIVE
+  HISTORICAL
+  DISCARDED
+}
+
 model Supplier {
   id                   String          @id @default(uuid())
   unitId               String
   name                 String
+  branchName           String?         @db.VarChar(120)
   taxId                String?
+  contactName          String?         @db.VarChar(120)
+  whatsapp             String?         @db.VarChar(32)
+  email                String?         @db.VarChar(180)
+  paymentTerms         String?         @db.VarChar(120)
+  minOrderValue        Decimal?        @db.Decimal(12, 2)
+  leadTimeDays         Int?
+  pickupAddress        String?         @db.VarChar(255)
+  notes                String?         @db.Text
+  isActive             Boolean         @default(true)
 
   unit                 Unit            @relation(fields: [unitId], references: [id])
   inventoryItemRecords InventoryItem[]
+  quoteOfferRecords    QuoteOffer[]
   purchaseOrderRecords PurchaseOrder[]
   stockReceiptRecords  StockReceipt[]
 
   @@index([unitId])
+  @@index([unitId, isActive])
 }
 
 model InventoryItem {
-  id                           String                  @id @default(uuid())
+  id                           String                    @id @default(uuid())
   unitId                       String
   supplierId                   String?
+  sku                          String?                   @db.VarChar(40)
   name                         String
   category                     String?
+  family                       String?                   @db.VarChar(80)
   measureUnit                  String
+  baseUnit                     String                    @default("un") @db.VarChar(10)
   packName                     String?
-  unitsPerPack                 Decimal                 @db.Decimal(14, 4)
-  currentStock                 Decimal                 @db.Decimal(14, 4)
-  minStock                     Decimal                 @db.Decimal(14, 4)
-  averageCost                  Decimal                 @db.Decimal(14, 4)
+  unitsPerPack                 Decimal                   @db.Decimal(14, 4)
+  packContent                  Decimal                   @default(1) @db.Decimal(14, 4)
+  currentStock                 Decimal                   @db.Decimal(14, 4)
+  minStock                     Decimal                   @db.Decimal(14, 4)
+  averageCost                  Decimal                   @db.Decimal(14, 4)
   barcode                      String?
-  imageBase64                  String?                 @db.LongText
-  isActive                     Boolean                 @default(true)
+  imageBase64                  String?                   @db.LongText
+  catalogStatus                InventoryCatalogStatus    @default(ACTIVE)
+  originTag                    String?                   @db.VarChar(60)
+  aliases                      Json?
+  notes                        String?                   @db.Text
+  isActive                     Boolean                   @default(true)
 
-  unit                         Unit                    @relation(fields: [unitId], references: [id])
-  supplier                     Supplier?               @relation(fields: [supplierId], references: [id])
+  unit                         Unit                      @relation(fields: [unitId], references: [id])
+  supplier                     Supplier?                 @relation(fields: [supplierId], references: [id])
   productStockComponentRecords ProductStockComponent[]
+  requisitionItemRecords       PurchaseRequisitionItem[]
+  quoteOfferRecords            QuoteOffer[]
   purchaseOrderItemRecords     PurchaseOrderItem[]
   stockReceiptItemRecords      StockReceiptItem[]
   stockMovementRecords         StockMovement[]
 
   @@index([unitId])
   @@index([supplierId])
+  @@index([unitId, catalogStatus])
+  @@index([unitId, sku])
 }
 
 model ProductStockComponent {
@@ -745,35 +822,162 @@ model ProductStockComponent {
   @@index([inventoryItemId])
 }
 
+model PurchaseRequisition {
+  id            String                    @id @default(uuid())
+  unitId        String
+  createdById   String?
+  sector        String                    @db.VarChar(80)
+  eventLabel    String?                   @db.VarChar(120)
+  neededOn      DateTime?                 @db.Date
+  source        String?                   @db.VarChar(60)
+  priority      String                    @default("NORMAL") @db.VarChar(20)
+  status        RequisitionStatus         @default(OPEN)
+  notes         String?                   @db.Text
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  unit          Unit                      @relation(fields: [unitId], references: [id])
+  createdBy     User?                     @relation("RequisitionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items         PurchaseRequisitionItem[]
+  quoteRounds   QuoteRound[]
+
+  @@index([unitId, status, createdAt])
+  @@index([createdById])
+}
+
+model PurchaseRequisitionItem {
+  id                String              @id @default(uuid())
+  requisitionId     String
+  inventoryItemId   String
+  requestedBaseQty  Decimal             @db.Decimal(14, 4)
+  requestedPacks    Decimal?            @db.Decimal(14, 4)
+  purchasedBaseQty  Decimal             @default(0) @db.Decimal(14, 4)
+  priority          String              @default("NORMAL") @db.VarChar(20)
+  originTag         String?             @db.VarChar(60)
+  notes             String?             @db.VarChar(255)
+
+  requisition       PurchaseRequisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  inventoryItem     InventoryItem       @relation(fields: [inventoryItemId], references: [id])
+  quoteOffers       QuoteOffer[]
+
+  @@index([requisitionId])
+  @@index([inventoryItemId])
+}
+
+model QuoteRound {
+  id             String               @id @default(uuid())
+  unitId         String
+  requisitionId  String?
+  title          String               @db.VarChar(160)
+  referenceDate  DateTime?            @db.Date
+  status         QuoteRoundStatus     @default(OPEN)
+  notes          String?              @db.Text
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  unit           Unit                 @relation(fields: [unitId], references: [id])
+  requisition    PurchaseRequisition? @relation(fields: [requisitionId], references: [id], onDelete: SetNull)
+  offers         QuoteOffer[]
+  purchaseOrders PurchaseOrder[]
+
+  @@index([unitId, status, createdAt])
+  @@index([requisitionId])
+}
+
+model QuoteOffer {
+  id                  String                   @id @default(uuid())
+  quoteRoundId        String
+  requisitionItemId   String?
+  inventoryItemId     String
+  supplierId          String
+  offeredPackName     String?                  @db.VarChar(60)
+  offeredPackContent  Decimal                  @db.Decimal(14, 4)
+  baseUnit            String                   @default("un") @db.VarChar(10)
+  packPrice           Decimal                  @db.Decimal(14, 4)
+  freightCost         Decimal                  @default(0) @db.Decimal(12, 2)
+  discountAmount      Decimal                  @default(0) @db.Decimal(12, 2)
+  minOrderValue       Decimal?                 @db.Decimal(12, 2)
+  leadTimeDays        Int?
+  availability        QuoteOfferAvailability   @default(UNKNOWN)
+  validUntil          DateTime?                @db.Date
+  status              QuoteOfferStatus         @default(ACTIVE)
+  isCompatible        Boolean                  @default(true)
+  isSelected          Boolean                  @default(false)
+  selectionReason     String?                  @db.VarChar(255)
+  decidedById         String?
+  decidedAt           DateTime?
+  sourceTag           String?                  @db.VarChar(60)
+  notes               String?                  @db.VarChar(255)
+  createdAt           DateTime                 @default(now())
+
+  quoteRound          QuoteRound               @relation(fields: [quoteRoundId], references: [id], onDelete: Cascade)
+  requisitionItem     PurchaseRequisitionItem? @relation(fields: [requisitionItemId], references: [id], onDelete: SetNull)
+  inventoryItem       InventoryItem            @relation(fields: [inventoryItemId], references: [id])
+  supplier            Supplier                 @relation(fields: [supplierId], references: [id])
+  decidedBy           User?                    @relation("QuoteOfferDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  purchaseOrderItems  PurchaseOrderItem[]
+
+  @@index([quoteRoundId, inventoryItemId])
+  @@index([requisitionItemId])
+  @@index([inventoryItemId])
+  @@index([supplierId])
+  @@index([decidedById])
+}
+
 model PurchaseOrder {
-  id                       String              @id @default(uuid())
+  id                       String                @id @default(uuid())
   unitId                   String
   supplierId               String
-  expectedDate             DateTime?           @db.Date
+  quoteRoundId             String?
+  externalRef              String?               @db.VarChar(60)
+  expectedDate             DateTime?             @db.Date
   status                   PurchaseOrderStatus
-  createdAt                DateTime            @default(now())
+  approvedById             String?
+  approvedAt               DateTime?
+  paymentStatus            PurchasePaymentStatus @default(PENDING)
+  paidAmount               Decimal               @default(0) @db.Decimal(12, 2)
+  paidAt                   DateTime?
+  freightCost              Decimal               @default(0) @db.Decimal(12, 2)
+  discountAmount           Decimal               @default(0) @db.Decimal(12, 2)
+  conditionsSnapshot       Json?
+  notes                    String?               @db.Text
+  createdAt                DateTime              @default(now())
 
-  unit                     Unit                @relation(fields: [unitId], references: [id])
-  supplier                 Supplier            @relation(fields: [supplierId], references: [id])
+  unit                     Unit                  @relation(fields: [unitId], references: [id])
+  supplier                 Supplier              @relation(fields: [supplierId], references: [id])
+  quoteRound               QuoteRound?           @relation(fields: [quoteRoundId], references: [id], onDelete: SetNull)
+  approvedBy               User?                 @relation("ApprovedPurchaseOrders", fields: [approvedById], references: [id], onDelete: SetNull)
   purchaseOrderItemRecords PurchaseOrderItem[]
   stockReceiptRecords      StockReceipt[]
 
   @@index([unitId])
   @@index([supplierId])
+  @@index([quoteRoundId])
+  @@index([approvedById])
+  @@index([unitId, status])
 }
 
 model PurchaseOrderItem {
-  id              String        @id @default(uuid())
-  purchaseOrderId String
-  inventoryItemId String
-  quantity        Decimal       @db.Decimal(14, 4)
-  unitCost        Decimal?      @db.Decimal(14, 4)
+  id                      String             @id @default(uuid())
+  purchaseOrderId         String
+  inventoryItemId         String
+  quoteOfferId            String?
+  quantity                Decimal            @db.Decimal(14, 4)
+  unitCost                Decimal?           @db.Decimal(14, 4)
+  orderedPacks            Decimal?           @db.Decimal(14, 4)
+  packName                String?            @db.VarChar(40)
+  packContent             Decimal?           @db.Decimal(14, 4)
+  packPrice               Decimal?           @db.Decimal(14, 4)
+  notes                   String?            @db.VarChar(255)
 
-  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
-  inventoryItem   InventoryItem @relation(fields: [inventoryItemId], references: [id])
+  purchaseOrder           PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  inventoryItem           InventoryItem      @relation(fields: [inventoryItemId], references: [id])
+  quoteOffer              QuoteOffer?        @relation(fields: [quoteOfferId], references: [id], onDelete: SetNull)
+  stockReceiptItemRecords StockReceiptItem[]
 
   @@index([purchaseOrderId])
   @@index([inventoryItemId])
+  @@index([quoteOfferId])
 }
 
 model StockReceipt {
@@ -784,29 +988,44 @@ model StockReceipt {
   fiscalNumber            String
   issuedOn                DateTime           @db.Date
   receivedAt              DateTime           @default(now())
+  status                  StockReceiptStatus @default(CONFIRMED)
+  notes                   String?            @db.Text
+  reversedAt              DateTime?
+  reversedById            String?
+  reversalReason          String?            @db.VarChar(255)
 
   unit                    Unit               @relation(fields: [unitId], references: [id])
   supplier                Supplier           @relation(fields: [supplierId], references: [id])
   purchaseOrder           PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id])
+  reversedBy              User?              @relation("ReversedStockReceipts", fields: [reversedById], references: [id], onDelete: SetNull)
   stockReceiptItemRecords StockReceiptItem[]
 
   @@index([unitId])
   @@index([supplierId])
   @@index([purchaseOrderId])
+  @@index([reversedById])
+  @@index([unitId, status])
 }
 
 model StockReceiptItem {
-  id                   String          @id @default(uuid())
+  id                   String             @id @default(uuid())
   receiptId            String
+  purchaseOrderItemId  String?
   inventoryItemId      String
-  quantity             Decimal         @db.Decimal(14, 4)
-  unitCost             Decimal         @db.Decimal(14, 4)
+  quantity             Decimal            @db.Decimal(14, 4)
+  rejectedQuantity     Decimal            @default(0) @db.Decimal(14, 4)
+  unitCost             Decimal            @db.Decimal(14, 4)
+  divergenceReason     String?            @db.VarChar(255)
+  lotCode              String?            @db.VarChar(60)
+  expiresOn            DateTime?          @db.Date
 
-  receipt              StockReceipt    @relation(fields: [receiptId], references: [id])
-  inventoryItem        InventoryItem   @relation(fields: [inventoryItemId], references: [id])
+  receipt              StockReceipt       @relation(fields: [receiptId], references: [id])
+  purchaseOrderItem    PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id], onDelete: SetNull)
+  inventoryItem        InventoryItem      @relation(fields: [inventoryItemId], references: [id])
   stockMovementRecords StockMovement[]
 
   @@index([receiptId])
+  @@index([purchaseOrderItemId])
   @@index([inventoryItemId])
 }
 

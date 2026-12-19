@@ -17,7 +17,6 @@ import { ClientsModal } from '../components/clientes/ClientsModal';
 import { MenuModal } from '../components/cardapio/MenuModal';
 import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
 import { SwapLockerModal } from '../components/armarios/SwapLockerModal';
-import { StockModal } from '../components/estoque/StockModal';
 import { ReportsModal } from '../components/relatorios/ReportsModal';
 import { VoucherModal } from '../components/vouchers/VoucherModal';
 import { LostFoundModal } from '../components/ap/LostFoundModal';
@@ -83,7 +82,6 @@ export function Dashboard({ unitId, currentView }) {
     { id: 'cardapio', title: 'Cardápio', desc: 'Produtos e preços', active: true },
     { id: 'cupons', title: 'Vouchers', desc: 'Descontos e regras', active: true },
     { id: 'ap', title: 'A&P', desc: 'Achados e perdidos', active: true },
-    { id: 'estoque', title: 'Estoque', desc: 'Inventário e compras', active: true },
     { id: 'team', title: 'Equipe', desc: 'Escala & Recrutamento', active: true },
     ...(canAccessClients ? [{ id: 'clientes', title: 'Clientes', desc: 'Contas do portal & suporte', active: true }] : []),
     ...(canAccessReports ? [{ id: 'relatorios', title: 'Relatórios', desc: 'DRE e exportações', active: true }] : []),
@@ -94,7 +92,7 @@ export function Dashboard({ unitId, currentView }) {
   const getActiveGroup = () => {
     if (!activeModalConfig) return null;
     if (['checkin', 'checkout', 'retorno', 'fechamento', 'swap_locker', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
-    if (['team', 'clientes', 'armarios', 'cardapio', 'estoque', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
+    if (['team', 'clientes', 'armarios', 'cardapio', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
     return null;
   };
 
@@ -275,7 +273,6 @@ export function Dashboard({ unitId, currentView }) {
         {activeModalConfig?.id === 'clientes' && canAccessClients && <ClientsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'estoque' && <StockModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'cupons' && <VoucherModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'ap' && <LostFoundModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
