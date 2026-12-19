@@ -18,6 +18,17 @@ import {
   createStockReceipt,
   reverseStockReceipt
 } from '../controllers/stock.controller.js';
+import {
+  getRequisitions,
+  createRequisition,
+  getQuoteRounds,
+  createQuoteRound,
+  getQuoteRoundDetail,
+  saveQuoteOffer,
+  deleteQuoteOffer,
+  selectQuoteOffer,
+  generateOrdersFromQuoteRound
+} from '../controllers/procurement.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -30,6 +41,19 @@ router.get('/overview', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getP
 // Fornecedores
 router.get('/suppliers', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getSuppliers);
 router.post('/suppliers', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveSupplier);
+
+// Requisições (Necessidades por setor/evento)
+router.get('/requisitions', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getRequisitions);
+router.post('/requisitions', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), createRequisition);
+
+// Rodadas de Cotação & Motor V06
+router.get('/quotes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getQuoteRounds);
+router.post('/quotes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), createQuoteRound);
+router.get('/quotes/:id', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getQuoteRoundDetail);
+router.post('/quotes/:id/offers', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveQuoteOffer);
+router.delete('/quotes/offers/:offerId', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), deleteQuoteOffer);
+router.patch('/quotes/offers/:offerId/select', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), selectQuoteOffer);
+router.post('/quotes/:id/generate-orders', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), generateOrdersFromQuoteRound);
 
 // Catálogo de Insumos & Estoque (GET liberado para SUPERVISOR por causa do Cardápio PDV)
 router.get('/inventory', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryItems);

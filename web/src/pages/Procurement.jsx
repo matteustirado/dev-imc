@@ -11,7 +11,8 @@ import {
   ShoppingCart,
   AlertTriangle,
   ArrowLeft,
-  History
+  History,
+  Truck
 } from 'lucide-react';
 import { StageReveal } from '../components/common/StageReveal';
 import { useAuth } from '../contexts/AuthContext';
@@ -32,6 +33,8 @@ import { StockPurchaseList, StockPurchaseForm } from '../components/estoque/Stoc
 import { StockInvoiceList, StockInvoiceForm } from '../components/estoque/StockInvoiceFlow';
 import { ProcurementCentralTab } from '../components/compras/ProcurementCentralTab';
 import { ProcurementMovementsTab } from '../components/compras/ProcurementMovementsTab';
+import { ProcurementQuotesTab } from '../components/compras/ProcurementQuotesTab';
+import { ProcurementSuppliersTab } from '../components/compras/ProcurementSuppliersTab';
 
 const NAV_TABS = [
   { id: 'CENTRAL', label: 'Central de Compras', icon: LayoutDashboard },
@@ -49,6 +52,7 @@ export function Procurement() {
   const canAdjustStock = effectiveRole === 'SUPERVISOR' || isManager;
 
   const [section, setSection] = useState('CENTRAL');
+  const [quotesSubTab, setQuotesSubTab] = useState('ROUNDS');
   const [ordersSubTab, setOrdersSubTab] = useState('PURCHASES');
   const [stockSubTab, setStockSubTab] = useState('ITEMS');
 
@@ -71,6 +75,7 @@ export function Procurement() {
     invoices,
     movements,
     isLoading,
+    loadingSuppliers,
     loadingMovements
   } = state;
 
@@ -228,7 +233,7 @@ export function Procurement() {
                   : 'Compras e Estoque'}
               </h1>
               <p className="text-xs text-ink-muted truncate">
-                Central de compras, pedidos com preço contratado, recebimento parcial e saldo físico
+                Central de compras, cotações V06, pedidos com preço contratado, recebimento parcial e saldo físico
               </p>
             </div>
           </div>
@@ -309,6 +314,7 @@ export function Procurement() {
                   error={error}
                   categories={STOCK_CATEGORIES}
                   units={STOCK_UNITS}
+                  canAdjustBalance={isManager}
                 />
               )}
 
@@ -351,6 +357,53 @@ export function Procurement() {
                 setStockSubTab('ITEMS');
               }}
             />
+          ) : section === 'QUOTES' ? (
+            <div className="flex-1 flex flex-col min-h-0">
+              <div className="flex items-center gap-2 mb-4 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setQuotesSubTab('ROUNDS')}
+                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                    quotesSubTab === 'ROUNDS'
+                      ? 'bg-accent text-white border-accent shadow-sm'
+                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Scale size={13} /> Rodadas & Comparador
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuotesSubTab('SUPPLIERS')}
+                  className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                    quotesSubTab === 'SUPPLIERS'
+                      ? 'bg-accent text-white border-accent shadow-sm'
+                      : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  <Truck size={13} /> Fornecedores ({suppliers.length})
+                </button>
+              </div>
+
+              {quotesSubTab === 'ROUNDS' ? (
+                <ProcurementQuotesTab
+                  stockItems={stockItems}
+                  suppliers={suppliers}
+                  isManager={isManager}
+                  onOrdersGenerated={() => {
+                    setSection('ORDERS');
+                    setOrdersSubTab('PURCHASES');
+                  }}
+                />
+              ) : (
+                <ProcurementSuppliersTab
+                  suppliers={suppliers}
+                  isLoading={loadingSuppliers}
+                  onSave={(payload, opts) => mutations.saveSupplierMutation.mutate(payload, opts)}
+                  isSaving={mutations.saveSupplierMutation.isPending}
+                  error={error}
+                />
+              )}
+            </div>
           ) : section === 'ORDERS' ? (
             <div className="flex-1 flex flex-col min-h-0">
               <div className="flex items-center gap-2 mb-4 shrink-0">
@@ -444,17 +497,6 @@ export function Procurement() {
               ) : (
                 <ProcurementMovementsTab movements={movements} isLoading={loadingMovements} />
               )}
-            </div>
-          ) : section === 'QUOTES' ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 surface-solid rounded-3xl border border-dashed border-solid-border-strong">
-              <Scale size={36} className="text-accent opacity-80" />
-              <h2 className="text-lg font-black text-ink">Rodadas de Cotação & Ranking V06 — Fase 4.2</h2>
-              <p className="text-xs text-ink-muted max-w-lg leading-relaxed">
-                As tabelas de <strong>Requisições</strong>, <strong>Rodadas de Cotação</strong> e <strong>Ofertas</strong> já estão criadas no banco. Na próxima entrega ativamos o comparador V06 (preço por ml/g/un, 1ª vs 2ª oferta, economia %, custo efetivo) e o importador em prévia da planilha V06.
-              </p>
-              <span className="text-xs font-bold text-accent bg-accent-soft px-3.5 py-1.5 rounded-full">
-                {suppliers.length} fornecedor(es) ativo(s) na base
-              </span>
             </div>
           ) : section === 'RECIPES' ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-3 p-8 surface-solid rounded-3xl border border-dashed border-solid-border-strong">

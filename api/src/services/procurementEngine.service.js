@@ -1,0 +1,490 @@
+const ALLOWED_BASE_UNITS = new Set(['ml', 'g', 'un']);
+const BLOCKED_CATALOG_STATUSES = new Set(['REVIEW', 'INACTIVE', 'FUTURE', 'ALTERNATIVE']);
+
+export function roundQty(val) {
+  return Math.round((Number(val || 0) + Number.EPSILON) * 10000) / 10000;
+}
+
+export function roundMoney(val) {
+  return Number((Number(val || 0) + Number.EPSILON).toFixed(2));
+}
+
+export function normalizeBaseUnit(raw) {
+  const clean = String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+  if (!clean || clean === 'a definir' || clean === 'indefinido') return null;
+  if (clean === 'un' || clean === 'und' || clean === 'unid' || clean === 'unidade' || clean === 'unidades') {
+    return 'un';
+  }
+  if (clean === 'ml') return 'ml';
+  if (clean === 'g' || clean === 'gr' || clean === 'grama' || clean === 'gramas') return 'g';
+  return ALLOWED_BASE_UNITS.has(clean) ? clean : null;
+}
+
+export function stockQtyToBaseQty(stockQty, item) {
+  const qty = Number(stockQty || 0);
+  if (qty <= 0) return 0;
+
+  const measure = String(item?.measureUnit || 'UN').trim().toLowerCase();
+  const baseUnit = normalizeBaseUnit(item?.baseUnit) || 'un';
+  const packContent = Number(item?.packContent || item?.unitsPerPack || 1);
+
+  if (baseUnit === 'ml') {
+    if (measure === 'ml') return roundQty(qty);
+    if (measure === 'l' || measure === 'litro' || measure === 'litros') return roundQty(qty * 1000);
+    return roundQty(qty * (packContent > 0 ? packContent : 1));
+  }
+
+  if (baseUnit === 'g') {
+    if (measure === 'g' || measure === 'gramas') return roundQty(qty);
+    if (measure === 'kg') return roundQty(qty * 1000);
+    return roundQty(qty * (packContent > 0 ? packContent : 1));
+  }
+
+  return roundQty(qty);
+}
+
+export function baseQtyToStockQty(baseQty, item) {
+  const qty = Number(baseQty || 0);
+  if (qty <= 0) return 0;
+
+  const measure = String(item?.measureUnit || 'UN').trim().toLowerCase();
+  const baseUnit = normalizeBaseUnit(item?.baseUnit) || 'un';
+  const packContent = Number(item?.packContent || item?.unitsPerPack || 1);
+
+  if (baseUnit === 'ml') {
+    if (measure === 'ml') return roundQty(qty);
+    if (measure === 'l' || measure === 'litro' || measure === 'litros') return roundQty(qty / 1000);
+    return roundQty(packContent > 0 ? qty / packContent : qty);
+  }
+
+  if (baseUnit === 'g') {
+    if (measure === 'g' || measure === 'gramas') return roundQty(qty);
+    if (measure === 'kg') return roundQty(qty / 1000);
+    return roundQty(packContent > 0 ? qty / packContent : qty);
+  }
+
+  return roundQty(qty);
+}
+
+function toUtcDayStart(dateValue) {
+  if (!dateValue) return null;
+  const d = new Date(dateValue);
+  if (Number.isNaN(d.getTime())) return null;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+export function evaluateOfferEligibility(offer, item, referenceDate = new Date()) {
+  const reasons = [];
+  const itemBaseUnit = normalizeBaseUnit(item?.baseUnit);
+  const offerBaseUnit = normalizeBaseUnit(offer?.baseUnit);
+  const content = Number(offer?.offeredPackContent || 0);
+  const price = Number(offer?.packPrice || 0);
+
+  if (!offer?.isCompatible) reasons.push('Oferta marcada como incompatível');
+  if (offer?.status !== 'ACTIVE') reasons.push(`Status da oferta: ${offer?.status || 'INATIVA'}`);
+  if (!itemBaseUnit || !offerBaseUnit || itemBaseUnit !== offerBaseUnit) {
+    reasons.push(`Unidade-base divergente (${offerBaseUnit || '?'} ≠ ${itemBaseUnit || '?'})`);
+  }
+  if (!(content > 0)) reasons.push('Conteúdo da embalagem não informado ou zero');
+  if (!(price > 0)) reasons.push('Preço da embalagem não informado ou zero');
+  if (offer?.availability === 'UNAVAILABLE') reasons.push('Marcada como indisponível');
+
+  const refDay = toUtcDayStart(referenceDate);
+  const validDay = toUtcDayStart(offer?.validUntil);
+  if (validDay !== null && refDay !== null && validDay < refDay) {
+    reasons.push('Cotação vencida na data de referência');
+  }
+
+  const isProvisional = offer?.availability === 'UNKNOWN' || validDay === null;
+
+  return {
+    eligible: reasons.length === 0,
+    isProvisional,
+    reasons
+  };
+}
+
+function computeOfferMetrics(offer, item, demandBaseQty, referenceDate) {
+  const eligibility = evaluateOfferEligibility(offer, item, referenceDate);
+  const content = Number(offer.offeredPackContent || 0);
+  const packPrice = Number(offer.packPrice || 0);
+  const freightCost = Number(offer.freightCost || 0);
+  const discountAmount = Number(offer.discountAmount || 0);
+  const standardPackContent = Number(item?.packContent || item?.unitsPerPack || 1);
+
+  const unitBasePrice = content > 0 && pricePositive(packPrice) ? roundQty(packPrice / content) : null;
+  const standardPackEquivalent =
+    unitBasePrice !== null && standardPackContent > 0
+      ? roundMoney(unitBasePrice * standardPackContent)
+      : null;
+
+  const packsToOrder =
+    eligibility.eligible && demandBaseQty > 0 && content > 0
+      ? Math.ceil(demandBaseQty / content)
+      : 0;
+
+  const merchandiseTotal = packsToOrder > 0 ? roundMoney(packsToOrder * packPrice) : 0;
+  const effectiveTotal =
+    packsToOrder > 0 ? roundMoney(Math.max(0, merchandiseTotal + freightCost - discountAmount)) : 0;
+
+  const supplierMinOrder =
+    offer.minOrderValue !== null && offer.minOrderValue !== undefined
+      ? Number(offer.minOrderValue)
+      : offer.supplier?.minOrderValue !== null && offer.supplier?.minOrderValue !== undefined
+        ? Number(offer.supplier.minOrderValue)
+        : null;
+
+  const deliveredBaseQty = packsToOrder > 0 ? roundQty(packsToOrder * content) : 0;
+  const surplusBaseQty = packsToOrder > 0 ? roundQty(Math.max(0, deliveredBaseQty - demandBaseQty)) : 0;
+
+  return {
+    id: offer.id,
+    supplierId: offer.supplierId,
+    supplierName: offer.supplier?.name || 'Fornecedor',
+    supplierBranch: offer.supplier?.branchName || null,
+    offeredPackName: offer.offeredPackName || item?.packName || 'Embalagem',
+    offeredPackContent: roundQty(content),
+    baseUnit: offer.baseUnit,
+    packPrice: roundMoney(packPrice),
+    freightCost: roundMoney(freightCost),
+    discountAmount: roundMoney(discountAmount),
+    minOrderValue: supplierMinOrder !== null ? roundMoney(supplierMinOrder) : null,
+    leadTimeDays: offer.leadTimeDays ?? offer.supplier?.leadTimeDays ?? null,
+    availability: offer.availability,
+    validUntil: offer.validUntil ? new Date(offer.validUntil).toISOString().split('T')[0] : null,
+    status: offer.status,
+    isCompatible: Boolean(offer.isCompatible),
+    isSelected: Boolean(offer.isSelected),
+    selectionReason: offer.selectionReason || '',
+    decidedByName: offer.decidedBy?.name || null,
+    decidedAt: offer.decidedAt ? new Date(offer.decidedAt).toISOString() : null,
+    sourceTag: offer.sourceTag || '',
+    notes: offer.notes || '',
+    createdAt: offer.createdAt ? new Date(offer.createdAt).toISOString() : null,
+    eligible: eligibility.eligible,
+    isProvisional: eligibility.isProvisional,
+    ineligibleReasons: eligibility.reasons,
+    unitBasePrice,
+    standardPackEquivalent,
+    packsToOrder,
+    deliveredBaseQty,
+    surplusBaseQty,
+    merchandiseTotal,
+    effectiveTotal,
+    belowMinOrder: supplierMinOrder !== null && merchandiseTotal > 0 && merchandiseTotal < supplierMinOrder
+  };
+}
+
+function pricePositive(val) {
+  return Number.isFinite(val) && val > 0;
+}
+
+function sortByV06Rule(a, b) {
+  if (a.unitBasePrice !== b.unitBasePrice) return a.unitBasePrice - b.unitBasePrice;
+  const tA = a.createdAt ? Date.parse(a.createdAt) : 0;
+  const tB = b.createdAt ? Date.parse(b.createdAt) : 0;
+  if (tA !== tB) return tA - tB;
+  return String(a.id).localeCompare(String(b.id));
+}
+
+function sortByEffectiveCost(a, b) {
+  if (a.effectiveTotal !== b.effectiveTotal) return a.effectiveTotal - b.effectiveTotal;
+  return sortByV06Rule(a, b);
+}
+
+/**
+ * Avalia uma rodada de cotação completa aplicando:
+ * - Elegibilidade V06 + flag provisória
+ * - Melhor oferta por fornecedor + ranking V06 (preço por unidade-base)
+ * - Ranking alternativo por custo total efetivo (embalagens inteiras + frete - desconto)
+ * - Cenário Excel V06 e cenário Operacional (descontando saldo físico e pedidos abertos uma única vez)
+ * - Consolidação consistente por Item, Fornecedor e Setor
+ */
+export function evaluateQuoteRound({
+  round,
+  requisitionItems = [],
+  offers = [],
+  openOrderBaseByItemId = new Map(),
+  planningMode = 'EXCEL_V06',
+  rankingMode = 'V06_UNIT_BASE'
+}) {
+  const referenceDate = round?.referenceDate ? new Date(round.referenceDate) : new Date();
+  const sectorFallback = round?.requisition?.sector || 'Geral';
+
+  const offersByReqItemId = new Map();
+  const offersByInvItemId = new Map();
+
+  for (const offer of offers) {
+    if (offer.requisitionItemId) {
+      if (!offersByReqItemId.has(offer.requisitionItemId)) {
+        offersByReqItemId.set(offer.requisitionItemId, []);
+      }
+      offersByReqItemId.get(offer.requisitionItemId).push(offer);
+    }
+    if (!offersByInvItemId.has(offer.inventoryItemId)) {
+      offersByInvItemId.set(offer.inventoryItemId, []);
+    }
+    offersByInvItemId.get(offer.inventoryItemId).push(offer);
+  }
+
+  // Se a rodada não veio de uma requisição formal, cria linhas sintéticas a partir dos itens distintos ofertados
+  let sourceLines = requisitionItems;
+  if (sourceLines.length === 0 && offers.length > 0) {
+    const seenInv = new Map();
+    for (const offer of offers) {
+      if (!seenInv.has(offer.inventoryItemId) && offer.inventoryItem) {
+        seenInv.set(offer.inventoryItemId, {
+          id: `synth-${offer.inventoryItemId}`,
+          isSynthetic: true,
+          inventoryItemId: offer.inventoryItemId,
+          inventoryItem: offer.inventoryItem,
+          requestedBaseQty: Number(offer.inventoryItem.packContent || offer.inventoryItem.unitsPerPack || 1),
+          requestedPacks: 1,
+          purchasedBaseQty: 0,
+          priority: 'NORMAL',
+          originTag: offer.sourceTag || null,
+          notes: ''
+        });
+      }
+    }
+    sourceLines = Array.from(seenInv.values());
+  }
+
+  const remainingStockCreditByItem = new Map();
+  const remainingOpenPoCreditByItem = new Map();
+
+  const evaluatedLines = sourceLines.map((line) => {
+    const item = line.inventoryItem;
+    const requestedBaseQty = roundQty(parseFloat(line.requestedBaseQty || 0));
+    const purchasedBaseQty = roundQty(parseFloat(line.purchasedBaseQty || 0));
+    const excelBalanceBase = roundQty(Math.max(0, requestedBaseQty - purchasedBaseQty));
+
+    if (!remainingStockCreditByItem.has(line.inventoryItemId)) {
+      remainingStockCreditByItem.set(
+        line.inventoryItemId,
+        stockQtyToBaseQty(parseFloat(item?.currentStock || 0), item)
+      );
+    }
+    if (!remainingOpenPoCreditByItem.has(line.inventoryItemId)) {
+      remainingOpenPoCreditByItem.set(
+        line.inventoryItemId,
+        roundQty(openOrderBaseByItemId.get(line.inventoryItemId) || 0)
+      );
+    }
+
+    const availableStockCredit = remainingStockCreditByItem.get(line.inventoryItemId) || 0;
+    const availableOpenPoCredit = remainingOpenPoCreditByItem.get(line.inventoryItemId) || 0;
+
+    const deductedStockBase = Math.min(excelBalanceBase, availableStockCredit);
+    const afterStock = roundQty(excelBalanceBase - deductedStockBase);
+    const deductedOpenPoBase = Math.min(afterStock, availableOpenPoCredit);
+    const operationalBalanceBase = roundQty(Math.max(0, afterStock - deductedOpenPoBase));
+
+    remainingStockCreditByItem.set(line.inventoryItemId, roundQty(availableStockCredit - deductedStockBase));
+    remainingOpenPoCreditByItem.set(line.inventoryItemId, roundQty(availableOpenPoCredit - deductedOpenPoBase));
+
+    const activeDemandBase = planningMode === 'OPERATIONAL' ? operationalBalanceBase : excelBalanceBase;
+
+    const lineOffersRaw = !line.isSynthetic && offersByReqItemId.has(line.id)
+      ? offersByReqItemId.get(line.id)
+      : (offersByInvItemId.get(line.inventoryItemId) || []);
+
+    const evaluatedOffers = lineOffersRaw.map((o) =>
+      computeOfferMetrics(o, item, activeDemandBase, referenceDate)
+    );
+
+    const eligibleOffers = evaluatedOffers.filter((o) => o.eligible);
+
+    // Melhor oferta por fornecedor (Regra V06)
+    const bestPerSupplierMap = new Map();
+    for (const offer of eligibleOffers) {
+      const currentBest = bestPerSupplierMap.get(offer.supplierId);
+      if (!currentBest || sortByV06Rule(offer, currentBest) < 0) {
+        bestPerSupplierMap.set(offer.supplierId, offer);
+      }
+    }
+
+    const rankedV06 = Array.from(bestPerSupplierMap.values()).sort(sortByV06Rule);
+    const rankedEffective = Array.from(bestPerSupplierMap.values()).sort(sortByEffectiveCost);
+
+    const v06Winner = rankedV06[0] || null;
+    const v06RunnerUp = rankedV06[1] || null;
+    const effectiveWinner = rankedEffective[0] || null;
+
+    const manualSelected = evaluatedOffers.find((o) => o.isSelected) || null;
+    const automaticChoice = rankingMode === 'EFFECTIVE_COST' ? effectiveWinner : v06Winner;
+    const chosenOffer = manualSelected || automaticChoice || null;
+
+    const savingsVsRunnerUpPct =
+      v06Winner && v06RunnerUp && v06RunnerUp.unitBasePrice > 0
+        ? roundMoney(((v06RunnerUp.unitBasePrice - v06Winner.unitBasePrice) / v06RunnerUp.unitBasePrice) * 100)
+        : null;
+
+    const savingsVsRunnerUpStandardPack =
+      v06Winner && v06RunnerUp && v06RunnerUp.standardPackEquivalent !== null && v06Winner.standardPackEquivalent !== null
+        ? roundMoney(v06RunnerUp.standardPackEquivalent - v06Winner.standardPackEquivalent)
+        : null;
+
+    const catalogStatus = item?.catalogStatus || 'ACTIVE';
+    const blockedByCatalog = BLOCKED_CATALOG_STATUSES.has(catalogStatus);
+    const blockedByProvisional = Boolean(chosenOffer?.isProvisional);
+    const canAutoOrder = Boolean(
+      chosenOffer &&
+      chosenOffer.eligible &&
+      activeDemandBase > 0 &&
+      !blockedByCatalog &&
+      !blockedByProvisional
+    );
+
+    const lineTotal = chosenOffer
+      ? (rankingMode === 'EFFECTIVE_COST' ? chosenOffer.effectiveTotal : chosenOffer.merchandiseTotal)
+      : 0;
+
+    return {
+      id: line.id,
+      isSynthetic: Boolean(line.isSynthetic),
+      sector: line.sector || sectorFallback,
+      priority: line.priority || round?.requisition?.priority || 'NORMAL',
+      originTag: line.originTag || item?.originTag || null,
+      notes: line.notes || '',
+      inventoryItemId: line.inventoryItemId,
+      sku: item?.sku || null,
+      itemName: item?.name || 'Item',
+      category: item?.category || 'Geral',
+      family: item?.family || null,
+      catalogStatus,
+      measureUnit: item?.measureUnit || 'UN',
+      baseUnit: item?.baseUnit || 'un',
+      packName: item?.packName || 'Unidade',
+      standardPackContent: roundQty(parseFloat(item?.packContent || item?.unitsPerPack || 1)),
+      currentStock: roundQty(parseFloat(item?.currentStock || 0)),
+      currentStockBase: stockQtyToBaseQty(parseFloat(item?.currentStock || 0), item),
+      averageCost: roundMoney(parseFloat(item?.averageCost || 0)),
+      requestedBaseQty,
+      purchasedBaseQty,
+      excelBalanceBase,
+      deductedStockBase,
+      deductedOpenPoBase,
+      operationalBalanceBase,
+      activeDemandBase,
+      offersCount: evaluatedOffers.length,
+      eligibleOffersCount: eligibleOffers.length,
+      distinctSuppliersCount: rankedV06.length,
+      offers: evaluatedOffers.sort((a, b) => {
+        if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+        if (a.eligible && b.eligible) {
+          return rankingMode === 'EFFECTIVE_COST' ? sortByEffectiveCost(a, b) : sortByV06Rule(a, b);
+        }
+        return 0;
+      }),
+      v06Winner,
+      v06RunnerUp,
+      effectiveWinner,
+      chosenOffer,
+      isManualDecision: Boolean(manualSelected),
+      savingsVsRunnerUpPct,
+      savingsVsRunnerUpStandardPack,
+      lineTotal: roundMoney(lineTotal),
+      hasCoverage: Boolean(chosenOffer && chosenOffer.eligible),
+      blockedByCatalog,
+      blockedByProvisional,
+      canAutoOrder
+    };
+  });
+
+  // Agrupamento por Fornecedor (derivado do mesmo conjunto evaluatedLines)
+  const supplierGroupMap = new Map();
+  for (const line of evaluatedLines) {
+    const key = line.chosenOffer ? line.chosenOffer.supplierId : '__UNCOVERED__';
+    if (!supplierGroupMap.has(key)) {
+      supplierGroupMap.set(key, {
+        supplierId: line.chosenOffer ? line.chosenOffer.supplierId : null,
+        supplierName: line.chosenOffer ? line.chosenOffer.supplierName : 'Sem Cotação Elegível',
+        supplierBranch: line.chosenOffer?.supplierBranch || null,
+        minOrderValue: line.chosenOffer?.minOrderValue ?? null,
+        linesCount: 0,
+        provisionalLinesCount: 0,
+        blockedCatalogCount: 0,
+        merchandiseTotal: 0,
+        effectiveTotal: 0,
+        lines: []
+      });
+    }
+    const group = supplierGroupMap.get(key);
+    group.linesCount += 1;
+    if (line.blockedByProvisional) group.provisionalLinesCount += 1;
+    if (line.blockedByCatalog) group.blockedCatalogCount += 1;
+    group.merchandiseTotal = roundMoney(group.merchandiseTotal + (line.chosenOffer?.merchandiseTotal || 0));
+    group.effectiveTotal = roundMoney(group.effectiveTotal + line.lineTotal);
+    group.lines.push(line);
+  }
+
+  const bySupplier = Array.from(supplierGroupMap.values())
+    .map((g) => ({
+      ...g,
+      belowMinOrder: g.minOrderValue !== null && g.merchandiseTotal > 0 && g.merchandiseTotal < g.minOrderValue
+    }))
+    .sort((a, b) => {
+      if (!a.supplierId) return 1;
+      if (!b.supplierId) return -1;
+      return b.effectiveTotal - a.effectiveTotal;
+    });
+
+  // Agrupamento por Setor (mesmo conjunto)
+  const sectorGroupMap = new Map();
+  for (const line of evaluatedLines) {
+    const secKey = line.sector || 'Geral';
+    if (!sectorGroupMap.has(secKey)) {
+      sectorGroupMap.set(secKey, {
+        sector: secKey,
+        linesCount: 0,
+        coveredCount: 0,
+        uncoveredCount: 0,
+        provisionalCount: 0,
+        total: 0,
+        lines: []
+      });
+    }
+    const group = sectorGroupMap.get(secKey);
+    group.linesCount += 1;
+    if (line.hasCoverage) group.coveredCount += 1;
+    else group.uncoveredCount += 1;
+    if (line.blockedByProvisional) group.provisionalCount += 1;
+    group.total = roundMoney(group.total + line.lineTotal);
+    group.lines.push(line);
+  }
+
+  const bySector = Array.from(sectorGroupMap.values()).sort((a, b) => b.total - a.total);
+
+  const summary = {
+    totalLines: evaluatedLines.length,
+    coveredLines: evaluatedLines.filter((l) => l.hasCoverage && l.activeDemandBase > 0).length,
+    uncoveredLines: evaluatedLines.filter((l) => !l.hasCoverage && l.activeDemandBase > 0).length,
+    provisionalLines: evaluatedLines.filter((l) => l.blockedByProvisional && l.activeDemandBase > 0).length,
+    blockedCatalogLines: evaluatedLines.filter((l) => l.blockedByCatalog).length,
+    readyToOrderLines: evaluatedLines.filter((l) => l.canAutoOrder).length,
+    estimatedTotal: roundMoney(evaluatedLines.reduce((sum, l) => sum + l.lineTotal, 0)),
+    estimatedV06Savings: roundMoney(
+      evaluatedLines.reduce((sum, l) => {
+        if (!l.v06Winner || !l.v06RunnerUp || l.activeDemandBase <= 0) return sum;
+        const diffPerBase = Math.max(0, l.v06RunnerUp.unitBasePrice - l.v06Winner.unitBasePrice);
+        return sum + diffPerBase * l.activeDemandBase;
+      }, 0)
+    )
+  };
+
+  return {
+    planningMode,
+    rankingMode,
+    referenceDate: referenceDate.toISOString().split('T')[0],
+    summary,
+    lines: evaluatedLines,
+    bySupplier,
+    bySector
+  };
+}

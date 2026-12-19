@@ -1,6 +1,19 @@
 import { useRef, useState, useEffect } from 'react';
-import { PackageSearch, DollarSign, Loader2, ChevronDown, Scale, Target, Camera, Barcode, Box, X } from 'lucide-react';
-import { PACK_NAMES } from './useStock';
+import {
+  PackageSearch,
+  DollarSign,
+  Loader2,
+  ChevronDown,
+  Scale,
+  Target,
+  Camera,
+  Barcode,
+  Box,
+  X,
+  Tag,
+  ShieldCheck
+} from 'lucide-react';
+import { PACK_NAMES, BASE_UNITS, CATALOG_STATUSES } from './useStock';
 
 const sanitizeDecimal = (value) => {
   const normalized = String(value).replace(',', '.').replace(/[^0-9.]/g, '');
@@ -83,25 +96,44 @@ function CustomSelect({ label, value, options, onChange, icon }) {
     onChange(val); setIsOpen(false);
   };
 
+  const selectedLabel =
+    options.find((opt) => (typeof opt === 'object' ? opt.value === value : opt === value))?.label ??
+    value;
+
   return (
     <div className="flex flex-col gap-1.5 relative" ref={ref}>
       <label className="text-xs font-semibold text-ink-muted flex items-center gap-1.5 pointer-events-none">{icon} {label}</label>
       <button type="button" onClick={() => setIsOpen(!isOpen)} className={`w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer ${isOpen ? 'border-accent bg-solid-panel' : ''}`}>
-        <span className="truncate pr-2">{value}</span>
+        <span className="truncate pr-2">{selectedLabel}</span>
         <ChevronDown size={16} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
       </button>
       {isOpen && (
         <div ref={listRef} onPointerDown={handlePointerDown} onPointerLeave={handlePointerLeave} onPointerUp={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
-          {options.map(opt => (
-            <button key={opt} type="button" onClick={(e) => handleOptionClick(opt, e)} className={`dropdown-item ${value === opt ? 'active' : ''}`}>{opt}</button>
-          ))}
+          {options.map((opt) => {
+            const optVal = typeof opt === 'object' ? opt.value : opt;
+            const optLabel = typeof opt === 'object' ? opt.label : opt;
+            return (
+              <button key={optVal} type="button" onClick={(e) => handleOptionClick(optVal, e)} className={`dropdown-item ${value === optVal ? 'active' : ''}`}>
+                {optLabel}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
   );
 }
 
-export function StockItemForm({ formData, setFormData, onSave, isPending, error, categories, units }) {
+export function StockItemForm({
+  formData,
+  setFormData,
+  onSave,
+  isPending,
+  error,
+  categories,
+  units,
+  canAdjustBalance = true
+}) {
   const fileInputRef = useRef(null);
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
@@ -112,7 +144,7 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
     if (!file) return;
     try {
       const optimized = await compressImageToDataUrl(file);
-      setFormData(prev => ({ ...prev, imageBase64: optimized }));
+      setFormData((prev) => ({ ...prev, imageBase64: optimized }));
     } catch {
       return;
     }
@@ -120,11 +152,11 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
 
   const handleRemovePhoto = (e) => {
     e.stopPropagation();
-    setFormData(prev => ({ ...prev, imageBase64: null }));
+    setFormData((prev) => ({ ...prev, imageBase64: null }));
   };
 
   const handleDecimalInput = (field, value) => {
-    setFormData(prev => ({ ...prev, [field]: sanitizeDecimal(value) }));
+    setFormData((prev) => ({ ...prev, [field]: sanitizeDecimal(value) }));
   };
 
   const handlePointerDown = (e) => {
@@ -145,6 +177,7 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
   const currentStockNum = parseFloat(formData.currentStock) || 0;
   const equivalentPacks = unitsPerPackNum > 1 ? Math.floor(currentStockNum / unitsPerPackNum) : 0;
   const equivalentRemainder = unitsPerPackNum > 1 ? Math.round((currentStockNum - (equivalentPacks * unitsPerPackNum)) * 10000) / 10000 : 0;
+  const lockStockInput = !canAdjustBalance;
 
   return (
     <div className="flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
@@ -158,7 +191,7 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
       >
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm mt-2">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
-            <PackageSearch size={16} className="text-accent" /> Informações Básicas do Produto
+            <PackageSearch size={16} className="text-accent" /> Identificação & Governança do Item
           </h3>
 
           <div className="flex flex-col xl:flex-row items-start gap-6">
@@ -184,15 +217,41 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
             </div>
 
             <div className="flex-1 w-full flex flex-col gap-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-[140px_1fr] gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-ink-muted flex items-center gap-1 pointer-events-none">
+                    <Tag size={12} /> SKU / Cód.
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.sku || ''}
+                    onChange={(e) => setFormData({ ...formData, sku: e.target.value.toUpperCase() })}
+                    placeholder="Ex: B-002"
+                    className="pos-input font-mono font-bold uppercase"
+                  />
+                </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-ink-muted pointer-events-none">Nome do Produto</label>
-                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Rum Bacardi Carta Blanca" className="pos-input font-semibold" />
+                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Ex: Gin Tanqueray London Dry 750ml" className="pos-input font-semibold" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Família / Grupo</label>
+                  <input type="text" value={formData.family || ''} onChange={(e) => setFormData({ ...formData, family: e.target.value })} placeholder="Ex: Gin / Destilados" className="pos-input font-semibold" />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Fornecedor Padrão (Opcional)</label>
-                  <input type="text" value={formData.supplier || ''} onChange={(e) => setFormData({ ...formData, supplier: e.target.value })} placeholder="Ex: Ambev Distribuidora" className="pos-input font-semibold" />
+                  <label className="text-xs font-semibold text-ink-muted pointer-events-none">Fornecedor Padrão</label>
+                  <input type="text" value={formData.supplier || ''} onChange={(e) => setFormData({ ...formData, supplier: e.target.value })} placeholder="Ex: GRF Distribuidora" className="pos-input font-semibold" />
                 </div>
+                <CustomSelect
+                  label="Situação Cadastral"
+                  icon={<ShieldCheck size={13} className="text-accent" />}
+                  value={formData.catalogStatus || 'ACTIVE'}
+                  options={CATALOG_STATUSES}
+                  onChange={(val) => setFormData({ ...formData, catalogStatus: val })}
+                />
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -203,7 +262,7 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
                   <input type="text" value={formData.barcode || ''} onChange={(e) => setFormData({ ...formData, barcode: e.target.value.replace(/\D/g, '') })} placeholder="7890000000000" className="pos-input font-semibold tabular-nums" />
                 </div>
                 <CustomSelect label="Categoria" value={formData.category} options={categories} onChange={(val) => setFormData({ ...formData, category: val })} />
-                <CustomSelect label="Und. de Baixa / Medida" icon={<Scale size={14} className="text-accent" />} value={formData.unit} options={units} onChange={(val) => setFormData({ ...formData, unit: val })} />
+                <CustomSelect label="Und. de Baixa / Estoque" icon={<Scale size={14} className="text-accent" />} value={formData.unit} options={units} onChange={(val) => setFormData({ ...formData, unit: val })} />
               </div>
             </div>
           </div>
@@ -211,21 +270,54 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
 
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
-            <Box size={16} className="text-accent" /> Agrupamento / Recipiente
+            <Box size={16} className="text-accent" /> Normalização de Cotação & Embalagem Padrão
           </h3>
           <p className="text-[12px] text-ink-muted leading-relaxed -mt-2">
-            Defina o recipiente ou pacote para facilitar a contagem física e o fracionamento nas receitas. Ex: 1 <strong>Garrafa</strong> = <strong>750</strong> ML, 1 <strong>Fardo</strong> = <strong>6</strong> UN ou 1 <strong>Saco</strong> = <strong>1000</strong> GRAMAS.
+            Mantenha a <strong>unidade-base</strong> (<code>ml</code>, <code>g</code> ou <code>un</code>) e o <strong>conteúdo da embalagem padrão</strong> separados para o comparador V06 calcular o custo real e o arredondamento de embalagens.
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <CustomSelect label="Tipo de Agrupamento / Recipiente" value={formData.packName} options={PACK_NAMES} onChange={(val) => setFormData({ ...formData, packName: val })} />
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <CustomSelect
+              label="Unidade-Base (Cotação)"
+              value={formData.baseUnit || 'un'}
+              options={BASE_UNITS}
+              onChange={(val) => setFormData({ ...formData, baseUnit: val })}
+            />
+            <CustomSelect
+              label="Embalagem Padrão"
+              value={formData.packName}
+              options={PACK_NAMES}
+              onChange={(val) => setFormData({ ...formData, packName: val })}
+            />
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Volume ou Qtd ({formData.unit}) em 1 {formData.packName}</label>
-              <div className="relative">
-                <input type="text" inputMode="decimal" required value={formData.unitsPerPack ?? ''} onChange={(e) => handleDecimalInput('unitsPerPack', e.target.value)} placeholder="1" className="pos-input pr-16! tabular-nums font-semibold" />
-                <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ink-muted uppercase pointer-events-none">{formData.unit}</span>
-              </div>
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                Conteúdo Padrão ({formData.baseUnit || 'un'})
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={formData.packContent ?? formData.unitsPerPack ?? ''}
+                onChange={(e) => handleDecimalInput('packContent', e.target.value)}
+                placeholder="Ex: 750"
+                className="pos-input tabular-nums font-semibold"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                Qtd ({formData.unit}) p/ Contagem
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                value={formData.unitsPerPack ?? ''}
+                onChange={(e) => handleDecimalInput('unitsPerPack', e.target.value)}
+                placeholder="1"
+                className="pos-input tabular-nums font-semibold"
+              />
             </div>
           </div>
+
           {unitsPerPackNum > 1 && currentStockNum > 0 && (
             <div className="px-4 py-2.5 rounded-xl bg-accent-soft/40 border border-accent/20 text-xs font-semibold text-ink flex items-center justify-between">
               <span>Equivalência do estoque atual ({currentStockNum.toLocaleString('pt-BR')} {formData.unit}):</span>
@@ -244,8 +336,19 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Estoque Físico Total ({formData.unit})</label>
-              <input type="text" inputMode="decimal" required value={formData.currentStock ?? ''} onChange={(e) => handleDecimalInput('currentStock', e.target.value)} placeholder="0" className="pos-input tabular-nums font-semibold" />
+              <label className="text-xs font-semibold text-ink-muted pointer-events-none">
+                Estoque Físico ({formData.unit}){lockStockInput ? ' · Bloqueado' : ''}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                required
+                disabled={lockStockInput}
+                value={formData.currentStock ?? ''}
+                onChange={(e) => handleDecimalInput('currentStock', e.target.value)}
+                placeholder="0"
+                className={`pos-input tabular-nums font-semibold ${lockStockInput ? 'opacity-50 cursor-not-allowed' : ''}`}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-warning pointer-events-none">Alerta de Estoque Mínimo ({formData.unit})</label>
@@ -258,13 +361,18 @@ export function StockItemForm({ formData, setFormData, onSave, isPending, error,
               <input type="text" inputMode="decimal" required value={formData.avgCost ?? ''} onChange={(e) => handleDecimalInput('avgCost', e.target.value)} placeholder="0.00" className="pos-input tabular-nums font-semibold" />
             </div>
           </div>
+          {lockStockInput && (
+            <span className="text-[11px] font-semibold text-ink-muted -mt-2">
+              O perfil de Compras não altera saldo físico diretamente — entradas são feitas via Recebimento (NF-e) e ajustes via Contagem/Gerência.
+            </span>
+          )}
         </div>
 
-        {error && <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-sm font-semibold flex items-center gap-2 mt-2">⚠️ {error}</div>}
+        {error && <div className="bg-danger-soft border border-danger/30 text-danger p-4 rounded-2xl text-sm font-semibold flex items-center gap-2 mt-2">{error}</div>}
       </form>
 
       <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
-        <button type="button" onClick={onSave} disabled={isPending} className="btn-primary flex-1 shadow-lg disabled:opacity-50 h-12! text-[15px]">
+        <button type="button" onClick={onSave} disabled={isPending} className="btn-primary flex-1 shadow-lg disabled:opacity-50 h-12! text-[15px] cursor-pointer">
           {isPending ? <Loader2 size={18} className="animate-spin" /> : formData.id ? 'Salvar Edição' : 'Cadastrar Produto'}
         </button>
       </div>
