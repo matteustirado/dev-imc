@@ -79,6 +79,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    volumes:
+      - /opt/vortice/updates/telao:/var/www/updates/telao:ro
     networks:
       - vortice_net
     healthcheck:

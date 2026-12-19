@@ -6,7 +6,7 @@ import cookieParser from 'cookie-parser';
 import { Server } from 'socket.io';
 
 import { initializeSocketServer } from './sockets/socketManager.js';
-import { bindDjSocketServer } from './services/dj/djNotifier.service.js';
+import { bindDjSocketServer, getDjSocketServer } from './services/dj/djNotifier.service.js';
 import { noStoreCache } from './middlewares/authMiddleware.js';
 import mediaRoutes from './routes/media.routes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -114,6 +114,32 @@ app.use('/api/support', mediaJson, supportRoutes);
 app.use('/api/profile', mediaJson, profileRoutes);
 
 app.use('/api/health', defaultJson, healthRoutes);
+
+app.post('/internal/dj/force-update', (req, res) => {
+  const remote = req.socket?.remoteAddress || '';
+  const isLoopback = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+  if (!isLoopback || req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const djIo = getDjSocketServer();
+  const sockets = djIo?.raw?.sockets?.sockets;
+  let notified = 0;
+
+  if (sockets) {
+    for (const sock of sockets.values()) {
+      if (sock.isDjDisplay) {
+        sock.emit('dj_display_force_update', {
+          requestedAt: new Date().toISOString()
+        });
+        notified += 1;
+      }
+    }
+  }
+
+  return res.json({ ok: true, notified });
+});
+
 app.use('/api/auth', defaultJson, authRoutes);
 app.use('/api/clients', defaultJson, clientsRoutes);
 app.use('/api/checkin', defaultJson, checkinRoutes);
