@@ -25,23 +25,14 @@ import { StockItemForm } from '../estoque/StockItemForm';
 import { StockLossForm } from '../estoque/StockLossForm';
 import { StockPurchaseList, StockPurchaseForm } from '../estoque/StockPurchaseList';
 import { StockInvoiceList, StockInvoiceForm } from '../estoque/StockInvoiceFlow';
-import { ProcurementCentralTab } from './ProcurementCentralTab';
 import { ProcurementMovementsTab } from './ProcurementMovementsTab';
 import { ProcurementQuotesTab } from './ProcurementQuotesTab';
 import { ProcurementSuppliersTab } from './ProcurementSuppliersTab';
 import { ProcurementRecipesTab } from './ProcurementRecipesTab';
 import { ValidityControlTab } from './ValidityControlTab';
-import { ProcurementCmvTab } from './ProcurementCmvTab';
+import { ProcurementReportsTab } from './ProcurementReportsTab';
 
 const SECTION_META = {
-  central: {
-    title: 'Central de Compras',
-    subtitle: 'Necessidades sem cobertura, pedidos abertos e pendências que exigem ação'
-  },
-  quotes: {
-    title: 'Cotações & Fornecedores',
-    subtitle: 'Rodadas V06, comparativo por unidade-base / custo efetivo e base de fornecedores'
-  },
   orders: {
     title: 'Pedidos & Recebimentos',
     subtitle: 'Preços contratados, conferência parcial de NF-e, conciliação financeira e estornos'
@@ -50,13 +41,17 @@ const SECTION_META = {
     title: 'Estoque & Validade',
     subtitle: 'Saldos físicos, controle de lotes e etiquetas 8×5cm, contagem e trilha de movimentos'
   },
+  quotes: {
+    title: 'Cotações & Fornecedores',
+    subtitle: 'Rodadas V06, comparativo por unidade-base / custo efetivo e base de fornecedores'
+  },
   recipes: {
     title: 'Fichas Técnicas & Produção',
     subtitle: 'Receitas versionadas, diluição/ABV, produção de lotes (pré-batch) e plano por meta'
   },
-  cmv: {
-    title: 'CMV & Engenharia de Preços',
-    subtitle: '4 custos lado a lado, simulador de preço/margem e fechamento por período'
+  reports: {
+    title: 'Relatórios & CMV',
+    subtitle: 'CMV & Engenharia de Preços, compras/pagamentos, validades/perdas e picos de venda'
   }
 };
 
@@ -127,7 +122,7 @@ export function ProcurementSectionModal({
 
   const expiredLotsCount = overview?.summary?.expiredLotsCount || 0;
   const isFormActive = viewMode === 'form';
-  const meta = SECTION_META[section] || SECTION_META.central;
+  const meta = SECTION_META[section] || SECTION_META.orders;
 
   const openNewItem = () => {
     actions.setError('');
@@ -302,7 +297,7 @@ export function ProcurementSectionModal({
 
             {!isFormActive && (
               <div className="flex items-center gap-2 flex-wrap">
-                {(section === 'central' || section === 'orders') && (
+                {section === 'orders' && (
                   <>
                     <button
                       type="button"
@@ -385,68 +380,6 @@ export function ProcurementSectionModal({
                   />
                 )}
               </>
-            ) : section === 'central' ? (
-              <ProcurementCentralTab
-                overview={overview}
-                isLoading={isLoading}
-                onCreatePurchaseFromShortages={handleGenerateSmartPurchase}
-                onReceiveOrder={openNewReceipt}
-                onGoToOrders={() => {
-                  setOrdersSubTab('PURCHASES');
-                  onSwitchSection('orders');
-                }}
-                onGoToInventory={() => {
-                  setStockSubTab('ITEMS');
-                  onSwitchSection('stock');
-                }}
-              />
-            ) : section === 'quotes' ? (
-              <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center gap-2 mb-4 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setQuotesSubTab('ROUNDS')}
-                    className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                      quotesSubTab === 'ROUNDS'
-                        ? 'bg-accent text-white border-accent shadow-sm'
-                        : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    <Scale size={13} /> Rodadas & Comparador
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuotesSubTab('SUPPLIERS')}
-                    className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-                      quotesSubTab === 'SUPPLIERS'
-                        ? 'bg-accent text-white border-accent shadow-sm'
-                        : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    <Truck size={13} /> Fornecedores ({suppliers.length})
-                  </button>
-                </div>
-
-                {quotesSubTab === 'ROUNDS' ? (
-                  <ProcurementQuotesTab
-                    stockItems={stockItems}
-                    suppliers={suppliers}
-                    isManager={isManager}
-                    onOrdersGenerated={() => {
-                      setOrdersSubTab('PURCHASES');
-                      onSwitchSection('orders');
-                    }}
-                  />
-                ) : (
-                  <ProcurementSuppliersTab
-                    suppliers={suppliers}
-                    isLoading={loadingSuppliers}
-                    onSave={(payload, opts) => mutations.saveSupplierMutation.mutate(payload, opts)}
-                    isSaving={mutations.saveSupplierMutation.isPending}
-                    error={error}
-                  />
-                )}
-              </div>
             ) : section === 'orders' ? (
               <div className="flex-1 flex flex-col min-h-0">
                 <div className="flex items-center gap-2 mb-4 shrink-0">
@@ -559,6 +492,53 @@ export function ProcurementSectionModal({
                   <ProcurementMovementsTab movements={movements} isLoading={loadingMovements} />
                 )}
               </div>
+            ) : section === 'quotes' ? (
+              <div className="flex-1 flex flex-col min-h-0">
+                <div className="flex items-center gap-2 mb-4 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setQuotesSubTab('ROUNDS')}
+                    className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                      quotesSubTab === 'ROUNDS'
+                        ? 'bg-accent text-white border-accent shadow-sm'
+                        : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <Scale size={13} /> Rodadas & Comparador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuotesSubTab('SUPPLIERS')}
+                    className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
+                      quotesSubTab === 'SUPPLIERS'
+                        ? 'bg-accent text-white border-accent shadow-sm'
+                        : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    <Truck size={13} /> Fornecedores ({suppliers.length})
+                  </button>
+                </div>
+
+                {quotesSubTab === 'ROUNDS' ? (
+                  <ProcurementQuotesTab
+                    stockItems={stockItems}
+                    suppliers={suppliers}
+                    isManager={isManager}
+                    onOrdersGenerated={() => {
+                      setOrdersSubTab('PURCHASES');
+                      onSwitchSection('orders');
+                    }}
+                  />
+                ) : (
+                  <ProcurementSuppliersTab
+                    suppliers={suppliers}
+                    isLoading={loadingSuppliers}
+                    onSave={(payload, opts) => mutations.saveSupplierMutation.mutate(payload, opts)}
+                    isSaving={mutations.saveSupplierMutation.isPending}
+                    error={error}
+                  />
+                )}
+              </div>
             ) : section === 'recipes' ? (
               <ProcurementRecipesTab
                 stockItems={stockItems}
@@ -569,7 +549,19 @@ export function ProcurementSectionModal({
                 }}
               />
             ) : (
-              <ProcurementCmvTab isManager={isManager} />
+              <ProcurementReportsTab
+                initialTab={initialSubTab || 'CMV'}
+                isManager={isManager}
+                overview={overview}
+                purchases={purchases}
+                invoices={invoices}
+                movements={movements}
+                onOpenOrderReceipt={openNewReceipt}
+                onOpenValidity={() => {
+                  setStockSubTab('VALIDITY');
+                  onSwitchSection('stock', { subTab: 'VALIDITY' });
+                }}
+              />
             )}
 
             {viewMode === 'loss' && canAdjustStock && (
