@@ -17,7 +17,7 @@ test('o cupom de dupla desconta a entrada inicial e emite um código de acompanh
   const parent = { id: 'campanha', name: 'Dupla QA', code: 'DUPLAQA', appliesTo: 'ENTRY', benefitType: 'companion_entry',
     rules: { primaryDiscountPercent: 25, companionDiscountPercent: 50, childValidityMinutes: 15 } };
   const effect = calculateVoucherEffect(parent, { entryPrice:120, lockerPrice:20, consumptionSubtotal:60 });
-  assert.equal(effect.requiresCompanionName, true);
+  assert.equal(effect.admissionGroupSize, 2);
   assert.equal(effect.discountAmount, 30);
 
   const before = Date.now();
@@ -40,6 +40,16 @@ test('o cupom de dupla desconta a entrada inicial e emite um código de acompanh
   assert.equal((await checkVoucherEligibility(partner, new Date(partner.validUntil.getTime()+1), tx)).valid, false);
   tx.checkIn.findUnique = async () => ({ status: 'CANCELLED' });
   assert.equal((await checkVoucherEligibility(partner, new Date(before), tx)).valid, false);
+});
+
+test('um cupom de grupo só é elegível na entrada e a etapa interna não aceita resgate manual', async () => {
+  const first = { benefitType: 'companion_entry', isActive: true, rules: { groupSize: 3 }, appliesTo: 'ENTRY' };
+  const db = {};
+  const now = new Date('2026-12-20T21:28:00Z');
+  assert.equal((await checkVoucherEligibility(first, now, db)).valid, false);
+  assert.equal((await checkVoucherEligibility(first, now, db, { allowGroup: true })).valid, true);
+  const second = { benefitType: 'percent', isActive: true, rules: { admissionGroup: { version: 1 } } };
+  assert.equal((await checkVoucherEligibility(second, now, db, { allowGroup: true })).valid, false);
 });
 
 test('a campanha vale até o último minuto da data local, sem encurtar três horas', async () => {

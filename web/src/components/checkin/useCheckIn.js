@@ -129,10 +129,25 @@ export function useCheckIn(unitId, shiftId) {
   const [showAdditionalSearch, setShowAdditionalSearch] = useState(false);
   const [additionalQuantities, setAdditionalQuantities] = useState({});
 
-  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [manualVoucher, setAppliedVoucher] = useState(null);
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [groupCampaign, setGroupCampaign] = useState(null);
+  const [endingGroup, setEndingGroup] = useState(false);
+  const groupStep = groupCampaign ? {
+    stage: groupMembers.length + 1,
+    total: groupCampaign.effect.admissionGroupSize,
+    name: groupCampaign.name
+  } : null;
+  const appliedVoucher = useMemo(() => groupCampaign ? {
+    ...groupCampaign,
+    id: null,
+    code: null,
+    voucher: { appliesTo: 'ENTRY', benefitType: 'percent', value: groupCampaign.voucher.rules.companionDiscountPercent ?? 100 },
+    effect: { badgeLabel: `Pessoa ${groupMembers.length + 1} de ${groupCampaign.effect.admissionGroupSize}` }
+  } : manualVoucher, [groupCampaign, groupMembers.length, manualVoucher]);
+
   const [voucherError, setVoucherError] = useState('');
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
-  const [companionName, setCompanionName] = useState('');
   const pendingVoucherRef = useRef(null);
 
   const [confirmationData, setConfirmationData] = useState(null);
@@ -191,7 +206,6 @@ export function useCheckIn(unitId, shiftId) {
       setPreparedSession(null);
       setAppliedVoucher(null);
       setVoucherError('');
-      setCompanionName('');
       return;
     }
 
@@ -233,7 +247,7 @@ export function useCheckIn(unitId, shiftId) {
     return () => clearTimeout(timer);
   }, [confirmationData, isCardHovered, remainingMs]);
 
-  const { hold, pending: holdPending, reserve, release } = useLockerHold(shiftId, () => {
+  const { hold, pending: holdPending, reserve, release, park, releaseParked, restoreParked, refreshParked } = useLockerHold(shiftId, () => {
     setSelectedLocker(null);
     setSelectedTierId(null);
     setApiError('A reserva do armário expirou. Selecione novamente.');
@@ -268,7 +282,7 @@ export function useCheckIn(unitId, shiftId) {
   }, [lockerTiers, selectedTierId, selectedLocker]);
 
   const selectSpecificLocker = async (locker) => {
-    if (!locker) return false;
+    if (!locker || groupMembers.some(({ payload }) => payload.lockerId === locker.id)) return false;
     try {
       if (!(await reserve(locker))) return false;
       setSelectedLocker(locker);
@@ -282,7 +296,8 @@ export function useCheckIn(unitId, shiftId) {
   };
 
   const selectLockerTier = (tierId) => {
-    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId, selectedLocker?.id);
+    const freeLockers = (lockerState.lockers || []).filter((locker) => !groupMembers.some(({ payload }) => payload.lockerId === locker.id));
+    const picked = pickRandomAvailableLocker(freeLockers, tierId, selectedLocker?.id);
     if (picked) return selectSpecificLocker(picked);
     return false;
   };
@@ -390,6 +405,7 @@ export function useCheckIn(unitId, shiftId) {
         code: cleanCode || undefined,
         voucherId: cleanVoucherId || undefined,
         clientAccountId: resolvedClientId || undefined,
+        operation: 'checkin',
         entryPrice: preparedSession?.entryPrice ?? 0,
         lockerPrice,
         consumptionSubtotal: additionalsSubtotal,
@@ -452,7 +468,7 @@ export function useCheckIn(unitId, shiftId) {
 
       setGuestName(client.fullName);
 
-      if (autoVoucher) {
+      if (autoVoucher && !groupStep) {
         const target = {
           voucherId: autoVoucher.id,
           code: autoVoucher.code,
@@ -475,7 +491,7 @@ export function useCheckIn(unitId, shiftId) {
     } finally {
       setIsLookingUpClient(false);
     }
-  }, [preparedSession, applyVoucher]);
+  }, [preparedSession, applyVoucher, groupStep]);
 
   const clearLinkedClient = useCallback(() => {
     setLinkedClient(null);
@@ -507,10 +523,13 @@ export function useCheckIn(unitId, shiftId) {
     }
   }, [preparedSession, applyVoucher]);
 
-  const removeVoucher = () => {
+  const removeVoucher = async () => {
+    if (groupStep) {
+      await restoreFirstPerson();
+      return;
+    }
     setAppliedVoucher(null);
     setVoucherError('');
-    setCompanionName('');
   };
 
   const discountAmt = useMemo(() => {
@@ -532,8 +551,6 @@ export function useCheckIn(unitId, shiftId) {
     }
     return 0;
   }, [appliedVoucher, entryPrice, lockerPrice, additionalsSubtotal]);
-
-  const requiresCompanionName = Boolean(appliedVoucher?.effect?.requiresCompanionName);
 
   const grandTotal = useMemo(() => {
     return Number(
@@ -559,43 +576,88 @@ export function useCheckIn(unitId, shiftId) {
     setAdditionalQuantities({});
     setAppliedVoucher(null);
     setVoucherError('');
-    setCompanionName('');
     setApiError(null);
   }, []);
 
-  const startCompanionCheckIn = (childVoucher) => {
-    setConfirmationData(null);
-    setRemainingMs(0);
-    setIsCardHovered(false);
-    resetForm();
-    pendingVoucherRef.current = { code: childVoucher.code };
-    setGuestName(childVoucher.reservedForName || '');
+  const makePayload = () => ({
+    guestName: guestName.trim(),
+    locale: clientLocale,
+    clientAccountId: linkedClient?.id || null,
+    nfcHash: nfcEnabled ? nfcData : null,
+    lockerId: selectedLocker?.id || null,
+    lockerDraftId: hold?.draftId,
+    lockerTierId: selectedTier?.id || null,
+    items: processedAdditionals.map((item) => ({ productId: item.productId, quantity: item.qty }))
+  });
+
+  const restoreFirstPerson = async () => {
+    if (!groupStep || holdPending || endingGroup || launchMutation.isPending) return;
+    setEndingGroup(true);
+    const first = groupMembers[0];
+    try {
+      await release();
+      await releaseParked(first.hold?.draftId);
+      const reserved = await restoreParked(first.hold);
+      pendingVoucherRef.current = null;
+      resetForm();
+      setGroupMembers([]);
+      setGroupCampaign(null);
+      setGuestName(first.payload.guestName);
+      setClientLocaleState(first.payload.locale);
+      setAccessMode(first.accessMode);
+      setLinkedClient(first.linkedClient);
+      setUsernameQuery(first.usernameQuery);
+      setPreparedSession(first.preparedSession);
+      setNfcData(first.payload.nfcHash);
+      setNfcLinked(Boolean(first.payload.nfcHash));
+      setAdditionalQuantities(first.additionalQuantities);
+      if (reserved) {
+        setSelectedLocker(first.selectedLocker);
+        setSelectedTierId(first.selectedTierId);
+      } else {
+        setApiError('O armário anterior não está mais reservado. Selecione um armário para a primeira pessoa.');
+      }
+    } finally {
+      setEndingGroup(false);
+    }
+  };
+
+  const endGroup = async () => {
+    if (!groupStep) return true;
+    if (endingGroup || holdPending || launchMutation.isPending) return false;
+    if (!window.confirm('Fechar e descartar o rascunho inteiro do grupo? Nenhuma entrada foi registrada.')) return false;
+    setEndingGroup(true);
+    try {
+      await release();
+      await releaseParked();
+      setGroupMembers([]);
+      setGroupCampaign(null);
+      resetForm();
+      return true;
+    } finally {
+      setEndingGroup(false);
+    }
   };
 
   const launchMutation = useMutation({
     mutationFn: async () => {
       if (!shiftId) throw new Error('Turno não identificado.');
 
-      const additionalItems = processedAdditionals.map((i) => ({
-        productId: i.productId,
-        quantity: i.qty
-      }));
-
-      const payload = {
-        guestName: guestName.trim(),
-        locale: clientLocale,
-        clientAccountId: linkedClient?.id || null,
-        comandaCode: preparedSession?.comandaCode,
-        nfcHash: nfcEnabled ? nfcData : null,
-        lockerId: selectedLocker?.id || null,
-        lockerDraftId: hold?.draftId,
-        lockerTierId: selectedTier?.id || null,
-        shiftId,
-        voucherCode: appliedVoucher?.code || null,
-        voucherId: appliedVoucher?.id || null,
-        companionName: requiresCompanionName ? companionName.trim() : null,
-        items: additionalItems
-      };
+      const person = makePayload();
+      let payload;
+      if (groupStep) {
+        try {
+          await refreshParked();
+        } catch {
+          throw new Error('Uma reserva anterior não pôde ser renovada. Nenhuma entrada foi registrada. Remova o cupom para voltar à primeira pessoa.');
+        }
+        payload = {
+          shiftId, voucherCode: groupCampaign.code, voucherId: groupCampaign.id,
+          members: [...groupMembers.map(({ payload }) => payload), person]
+        };
+      } else {
+        payload = { ...person, shiftId, voucherCode: appliedVoucher?.code || null, voucherId: appliedVoucher?.id || null };
+      }
 
       const res = await api.post('/checkin', payload);
 
@@ -608,11 +670,12 @@ export function useCheckIn(unitId, shiftId) {
         lockerLabel: res.data.summary.lockerLabel,
         totalAmount: res.data.summary.totalAmount,
         nfcLinked: res.data.summary.nfcLinked,
-        childVoucher: res.data.childVoucher || null
+        group: res.data.group || null
       };
     },
     onSuccess: (snapshot) => {
       void release();
+      void releaseParked();
       queryClient.invalidateQueries({ queryKey: ['active-checkins', unitId] });
       queryClient.invalidateQueries({ queryKey: ['current-shift'] });
       queryClient.invalidateQueries({ queryKey: ['lockers'] });
@@ -621,7 +684,10 @@ export function useCheckIn(unitId, shiftId) {
       queryClient.invalidateQueries({ queryKey: ['voucherChildren'] });
       queryClient.invalidateQueries({ queryKey: ['clients'] });
 
+      pendingVoucherRef.current = null;
       resetForm();
+      setGroupCampaign(null);
+      setGroupMembers([]);
       setIsCardHovered(false);
       setRemainingMs(CONFIRMATION_DURATION_MS);
       setConfirmationData(snapshot);
@@ -633,7 +699,6 @@ export function useCheckIn(unitId, shiftId) {
 
   const hasLockerSelected = Boolean(hold && selectedLocker?.id === hold.lockerId);
   const hasValidNfc = !nfcEnabled || nfcLinked;
-  const hasValidCompanion = !requiresCompanionName || companionName.trim().length > 0;
   const isClientBlocked = Boolean(linkedClient?.isBlocked);
 
   const canLaunch =
@@ -642,13 +707,34 @@ export function useCheckIn(unitId, shiftId) {
     Boolean(preparedSession?.comandaCode) &&
     hasLockerSelected &&
     hasValidNfc &&
-    hasValidCompanion &&
+    !endingGroup &&
     !holdPending &&
     !launchMutation.isPending;
 
   const handleLaunch = () => {
     if (!canLaunch) return;
     setApiError(null);
+    const person = makePayload();
+    const sameParticipant = groupMembers.some(({ payload }) =>
+      (person.nfcHash && payload.nfcHash === person.nfcHash) ||
+      (person.clientAccountId && payload.clientAccountId === person.clientAccountId)
+    );
+    if (sameParticipant) {
+      setApiError('Cada pessoa do grupo precisa de um cadastro e uma pulseira diferentes, quando usados.');
+      return;
+    }
+    const total = groupStep?.total || appliedVoucher?.effect?.admissionGroupSize || 1;
+    if (groupMembers.length + 1 < total) {
+      if (!park()) return;
+      setGroupCampaign(groupCampaign || manualVoucher);
+      setGroupMembers([...groupMembers, {
+        payload: person, hold, accessMode, usernameQuery, linkedClient, preparedSession,
+        selectedLocker, selectedTierId, additionalQuantities
+      }]);
+      pendingVoucherRef.current = null;
+      resetForm();
+      return;
+    }
     launchMutation.mutate();
   };
 
@@ -753,8 +839,9 @@ export function useCheckIn(unitId, shiftId) {
       voucherError,
       isValidatingVoucher,
       voucherFreeItems,
-      requiresCompanionName,
-      companionName,
+      groupStep,
+      groupPrepared: groupMembers.length,
+      endingGroup,
       discountAmt,
       processedAdditionals,
       grandTotal,
@@ -787,8 +874,7 @@ export function useCheckIn(unitId, shiftId) {
       clearLockerSelection,
       applyVoucher,
       removeVoucher,
-      setCompanionName,
-      startCompanionCheckIn,
+      endGroup,
       setIsCardHovered,
       setConfirmationData,
       setRemainingMs,

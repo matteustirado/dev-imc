@@ -24,7 +24,7 @@ test('os cinco exemplos de texto geram rascunhos completos coerentes', () => {
   assert.equal(companion.type, 'indefinido');
   assert.equal(companion.rules.primaryDiscountPercent, '0');
   assert.equal(companion.rules.companionDiscountPercent, '100');
-  assert.equal(companion.rules.childValidityMinutes, '30');
+  assert.equal(companion.rules.groupSize, '2');
   const buy = get('double_friday').draft;
   assert.deepEqual(buy.weekDays, ['SEX']);
   assert.equal(buy.timeStart, '20:00');
@@ -73,7 +73,7 @@ test('exige clareza para descontos ambíguos, datas inválidas e benefícios nã
   const pairing = analyzeVoucherPrompt('Nome: Dupla. Entrada em dupla automática, 0% para o titular, 100% para acompanhante, 4 minutos. ' + noRestrictions);
   assert.equal(pairing.question.id, 'triggerMode');
   assert.deepEqual(pairing.question.options.map((x) => x.value), ['CODE']);
-  assert.equal(pairing.draft.rules.childValidityMinutes, undefined);
+  assert.equal(pairing.draft.rules.groupSize, '2');
 });
 
 test('não promete controle por cliente que o backend não persiste', () => {
@@ -91,4 +91,12 @@ test('usa apenas produtos identificados no catálogo e requer quantidade explíc
   const unrecognized = analyzeVoucherPrompt(prompt, {}, []);
   assert.equal(unrecognized.question.id, 'freeItems');
   assert.equal(analyzeVoucherPrompt(prompt.replace('2 Coca-Cola', 'Coca-Cola'), {}, menu).question.id, 'freeItems');
+});
+
+test('interpreta um grupo de três pessoas e o desconto dos demais', () => {
+  const result = analyzeVoucherPrompt('Nome: Trio QA. Entrada em grupo de 3 pessoas com código TRIOQA, 25% na primeira pessoa e 50% para as demais pessoas. ' + noRestrictions);
+  assert.equal(result.question, null);
+  assert.equal(result.draft.rules.groupSize, '3');
+  assert.equal(result.draft.rules.primaryDiscountPercent, '25');
+  assert.equal(result.draft.rules.companionDiscountPercent, '50');
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useId } from 'react';
+import { useCallback, useState, useEffect, useId } from 'react';
 import { OperationHeader, OperationLayout } from '../common/OperationLayout';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useQuery } from '@tanstack/react-query';
@@ -30,23 +30,31 @@ export function CheckInModal({ unitId, onClose }) {
   const [menuInitialGroup, setMenuInitialGroup] = useState(null);
   const [menuOriginRect, setMenuOriginRect] = useState(null);
 
+  const groupSize = checkIn.state.appliedVoucher?.effect?.admissionGroupSize;
+  const phaseTitle = checkIn.state.groupStep ? `Pessoa ${checkIn.state.groupStep.stage} de ${checkIn.state.groupStep.total}` : groupSize > 1 ? `Pessoa 1 de ${groupSize}` : 'Novo Check-in';
+
+  const closeCheckIn = useCallback(async () => {
+    if (checkIn.mutations.launchMutation.isPending) return;
+    if (await checkIn.actions.endGroup()) triggerClose();
+  }, [checkIn.actions.endGroup, checkIn.mutations.launchMutation.isPending, triggerClose]);
+
   useEffect(() => {
     const handleEsc = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
         if (showMap || menuInitialGroup) return;
         e.stopPropagation();
-        triggerClose();
+        void closeCheckIn();
       }
     };
     document.addEventListener('keydown', handleEsc, true);
     return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [showMap, menuInitialGroup, triggerClose]);
+  }, [showMap, menuInitialGroup, closeCheckIn]);
 
   return (
     <div
       ref={backdropRef}
       className="operation-viewport fixed inset-0 z-50"
-      onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
+      onClick={(e) => { if (e.target === backdropRef.current) void closeCheckIn(); }}
     >
       <CheckInConfirmation checkIn={checkIn} />
 
@@ -87,10 +95,10 @@ export function CheckInModal({ unitId, onClose }) {
 
           <OperationHeader
             titleId={titleId}
-            title="Novo Check-in"
+            title={phaseTitle}
             subtitle={checkIn.state.nfcEnabled ? 'Identifique o cliente e vincule a pulseira.' : 'Identifique o cliente e vincule a comanda.'}
             status={checkIn.state.isGuestActive ? 'Em preenchimento' : 'Aguardando cliente'}
-            onClose={triggerClose}
+            onClose={closeCheckIn}
           />
           <OperationLayout
             summaryLabel="Comanda"
@@ -98,6 +106,20 @@ export function CheckInModal({ unitId, onClose }) {
             error={checkIn.state.apiError}
             renderSummary={(dock) => <CheckInCommand checkIn={checkIn} actionDock={dock} />}
           >
+            {checkIn.state.groupStep && (
+              <div className="surface-work flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-solid-border p-3 mb-3">
+                <div aria-live="polite" className="min-w-0 text-sm">
+                  <strong className="block">{checkIn.state.groupStep.name || 'Entrada em grupo'}</strong>
+                  <span className="text-work-muted">
+                    {checkIn.state.groupPrepared} de {checkIn.state.groupStep.total} preenchidas. Nenhuma entrada registrada.
+                  </span>
+                </div>
+                <button type="button" className="btn-secondary" disabled={checkIn.state.endingGroup || checkIn.mutations.launchMutation.isPending}
+                  onClick={() => void checkIn.actions.removeVoucher()}>
+                  Remover cupom
+                </button>
+              </div>
+            )}
             <CheckInCanvas
               checkIn={checkIn}
               onOpenLockerMap={(rect) => {

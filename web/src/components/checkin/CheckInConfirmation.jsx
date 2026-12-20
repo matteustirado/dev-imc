@@ -1,4 +1,4 @@
-import { CheckCircle2, Pause, X, Users, ArrowRight } from 'lucide-react';
+import { CheckCircle2, Pause, X } from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
 
 export function CheckInConfirmation({ checkIn }) {
@@ -9,7 +9,6 @@ export function CheckInConfirmation({ checkIn }) {
 
   const secondsLeft = Math.ceil(remainingMs / 1000);
   const progressPercent = (remainingMs / 10000) * 100;
-  const childVoucher = confirmationData.childVoucher;
 
   return (
     <div className="absolute inset-0 z-40 flex items-center justify-center p-6 bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
@@ -24,7 +23,7 @@ export function CheckInConfirmation({ checkIn }) {
               <CheckCircle2 size={24} />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight leading-tight">Check-in Confirmado</h2>
+              <h2 className="text-lg font-bold tracking-tight leading-tight">{confirmationData.group ? `Grupo confirmado · ${confirmationData.group.length} pessoas` : 'Check-in Confirmado'}</h2>
               <p className="text-xs opacity-60 mt-0.5">
                 {confirmationData.nfcLinked ? 'Sessão iniciada e pulseira ativa' : 'Sessão iniciada por comanda'}
               </p>
@@ -74,30 +73,16 @@ export function CheckInConfirmation({ checkIn }) {
           </div>
         </div>
 
-        {childVoucher && (
-          <div className="rounded-2xl bg-accent-soft/30 border border-accent/30 p-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-accent">
-                <Users size={15} /> Código do acompanhante
-              </div>
-              <span className="text-xs font-black tracking-widest uppercase px-2.5 py-1 rounded-lg bg-accent text-white">
-                {childVoucher.code}
-              </span>
-            </div>
-            <p className="text-xs opacity-75">
-              Reservado para <strong>{childVoucher.reservedForName}</strong>
-              {childVoucher.validUntil
-                ? ` até ${new Date(childVoucher.validUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.`
-                : '.'}
-            </p>
-            <button
-              type="button"
-              onClick={() => actions.startCompanionCheckIn(childVoucher)}
-              className="btn-primary w-full h-11! rounded-xl! text-xs! font-bold flex items-center justify-center gap-2"
-            >
-              Iniciar Check-in do Acompanhante <ArrowRight size={15} />
-            </button>
-          </div>
+
+        {confirmationData.group && (
+          <ul className="max-h-32 overflow-y-auto text-xs" aria-label="Pessoas confirmadas">
+            {confirmationData.group.map((person) => (
+              <li key={person.id} className="flex justify-between gap-2 py-1">
+                <span className="truncate">{person.guestName}</span>
+                <strong className="shrink-0">{person.comandaCode} · {formatCurrency(person.totalAmount)}</strong>
+              </li>
+            ))}
+          </ul>
         )}
 
         <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-current/10">

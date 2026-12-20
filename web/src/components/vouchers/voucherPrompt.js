@@ -3,14 +3,14 @@ const options = (values) => values.map(([value, label]) => ({ value, label }));
 const MONEY = '(\\d+(?:\\.\\d{3})+,\\d{1,2}|\\d+(?:[.,]\\d{1,2})|\\d+(?:\\.\\d{3})*)';
 const CATEGORIES = ['Drinks', 'Doses', 'Cervejas', 'Refrigerantes', 'Sucos', 'Vinhos', 'Porções', 'Lanches', 'Pratos Prontos', 'Sobremesas', 'Fichas Extras', 'Acompanhamentos', 'Kits', 'Toalhas', 'Quartos', 'Massagens'];
 const DAYS = [['SEG', 'segunda'], ['TER', 'terca'], ['QUA', 'quarta'], ['QUI', 'quinta'], ['SEX', 'sexta'], ['SAB', 'sabado'], ['DOM', 'domingo']];
-const BENEFITS = options([['vip', 'Isenção total'], ['percent', 'Desconto em %'], ['fixed', 'Desconto em reais'], ['fixed_price', 'Preço promocional'], ['free_item', 'Itens grátis'], ['companion_entry', 'Entrada em dupla'], ['buy_x_get_y', 'Compre X, leve Y']]);
+const BENEFITS = options([['vip', 'Isenção total'], ['percent', 'Desconto em %'], ['fixed', 'Desconto em reais'], ['fixed_price', 'Preço promocional'], ['free_item', 'Itens grátis'], ['companion_entry', 'Entrada em dupla ou grupo'], ['buy_x_get_y', 'Compre X, leve Y']]);
 const TARGETS = options([['ENTRY', 'Entrada'], ['LOCKER', 'Armário'], ['CONSUMPTION', 'Consumo'], ['TOTAL', 'Conta total']]);
 
 export const VOUCHER_PROMPT_PRESETS = [
   { id: 'birthday_vip', label: 'Aniversariante VIP', prompt: 'Nome: Aniversariante VIP. Promoção automática de entrada grátis no dia exato do aniversário. Sem data e sem horário específico, sem limite total e sem limite por cliente.' },
   { id: 'young_vip', label: 'VIP por Idade (Quinta)', prompt: 'Nome: Quinta Jovem VIP. Promoção automática de entrada VIP às quintas-feiras para clientes de 18 a 25 anos. Sem horário específico, sem limite total e sem limite por cliente.' },
   { id: 'signup_welcome', label: 'Boas-Vindas (Cadastro)', prompt: 'Nome: Boas-Vindas Novos Cadastros. Promoção automática de 50% de desconto na entrada para clientes cadastrados de 01/01/2027 a 31/01/2027. Sem data de uso e sem horário específico. Sem limite total, uma vez por cliente.' },
-  { id: 'companion', label: 'Entrada em Dupla (2ª Grátis)', prompt: 'Nome: Promoção Dupla. Entrada em dupla com código DUPLA, 0% para a primeira pessoa, 100% para a segunda pessoa, prazo de 30 minutos para o acompanhante. Para todos os clientes, sem data, sem horário específico, sem limite total e sem limite por cliente.' },
+  { id: 'companion', label: 'Entrada em Dupla (2ª Grátis)', prompt: 'Nome: Promoção Dupla. Entrada em dupla com código DUPLA, 0% para a primeira pessoa, 100% para a segunda pessoa, check-in seguido das duas pessoas no mesmo caixa. Para todos os clientes, sem data, sem horário específico, sem limite total e sem limite por cliente.' },
   { id: 'double_friday', label: 'Rodada Dupla de Sexta', prompt: 'Nome: Rodada Dupla de Sexta. Promoção automática no consumo: compre 1, leve 2 do mesmo produto nas categorias Drinks e Cervejas, todas as sextas das 20h às 23h. Para todos os clientes, sem limite total e sem limite por cliente.' }
 ];
 
@@ -74,7 +74,7 @@ function catalogEntries(text, menuItems, defaultQty) {
 }
 
 function extractBenefit(value) {
-  if (/\b(?:em dupla|entrada dupla|acompanhante)\b/.test(value)) return 'companion_entry';
+  if (/\b(?:em dupla|entrada dupla|em grupo|acompanhantes?|entrada (?:para|de) \d+ pessoas)\b/.test(value)) return 'companion_entry';
   if (/\b(?:rodada dupla|compre\s+\d+|leve\s+\d+)\b/.test(value)) return 'buy_x_get_y';
   if (/\b(?:preco fixo|preco promocional|por apenas|por\s+r\$)\b/.test(value) || /\bpor\s+r\$\s*\d/.test(value)) return 'fixed_price';
   if (/\d\s*%|\bpor cento\b/.test(value)) return 'percent';
@@ -137,7 +137,7 @@ export function analyzeVoucherPrompt(prompt, answers = {}, menuItems = []) {
   if (!trigger && !/\b(?:automatic[ao]s?|sem codigo)\b/.test(text) && codeInText) trigger = 'CODE';
   if (trigger === 'AUTOMATIC' && benefit === 'companion_entry') trigger = '';
   const triggerOptions = benefit === 'companion_entry' ? options([['CODE', 'Por código']]) : options([['CODE', 'Por código'], ['AUTOMATIC', 'Automático']]);
-  set(draft, 'triggerMode', take('triggerMode', benefit === 'companion_entry' ? 'Entrada em dupla exige resgate por código. Como deseja continuar?' : 'O voucher é automático ou exige um código?', 'Escolha como ativar', trigger || undefined, triggerOptions));
+  set(draft, 'triggerMode', take('triggerMode', benefit === 'companion_entry' ? 'Entrada em dupla ou grupo exige resgate por código. Como deseja continuar?' : 'O voucher é automático ou exige um código?', 'Escolha como ativar', trigger || undefined, triggerOptions));
   if (trigger === 'CODE') {
     const code = answer('code') || codeInText;
     set(draft, 'code', take('code', 'Qual código será usado no resgate?', 'Ex.: QUINTAVIP', code && /^[a-z0-9][a-z0-9_-]{0,39}$/i.test(code) ? code.toUpperCase() : undefined));
@@ -163,15 +163,17 @@ export function analyzeVoucherPrompt(prompt, answers = {}, menuItems = []) {
 
   if (benefit === 'companion_entry') {
     const percentOf = (pattern) => {
-      const before = text.match(new RegExp('(\\d+(?:[.,]\\d+)?)\\s*%\\s*(?:de desconto\\s+)?(?:para|na|no)\\s*(?:a |o )?(?:' + pattern + ')'))?.[1];
+      const before = text.match(new RegExp('(\\d+(?:[.,]\\d+)?)\\s*%\\s*(?:de desconto\\s+)?(?:para|na|no)\\s*(?:as? |os? )?(?:' + pattern + ')'))?.[1];
       const after = text.match(new RegExp('(?:' + pattern + ')[^,;.!]{0,20}?(\\d+(?:[.,]\\d+)?)\\s*%'))?.[1];
       return before || after;
     };
     const first = percentOf('primeir[oa](?: pessoa| cliente)?|titular|1[ºªo]') ?? (/\b(?:primeir[oa](?: pessoa| cliente)?|titular) (?:paga (?:normal|inteiro)|sem desconto)\b/.test(text) ? '0' : '');
-    const second = percentOf('segund[oa](?: pessoa| cliente)?|acompanhante|2[ºªo]') ?? (/\b(?:segund[oa](?: pessoa| cliente)?|acompanhante) (?:entra )?(?:gratis|gratuit[oa]|nao paga)\b/.test(text) ? '100' : '');
+    const second = percentOf('segund[oa](?: pessoa| cliente)?|acompanhantes?|demais pessoas|outras pessoas|2[ªºo]') ?? (/\b(?:segund[oa](?: pessoa| cliente)?|acompanhantes?|demais pessoas|outras pessoas) (?:entram? )?(?:gratis|gratuit[oa]|nao paga)\b/.test(text) ? '100' : '');
     set(rules, 'primaryDiscountPercent', take('primaryDiscountPercent', 'Qual desconto vale para a primeira pessoa?', 'De 0 a 100%', percentage(answer('primaryDiscountPercent') || first, 0) || undefined));
-    set(rules, 'companionDiscountPercent', take('companionDiscountPercent', 'Qual desconto vale para o acompanhante?', 'De 0 a 100%', percentage(answer('companionDiscountPercent') || second, 0) || undefined));
-    set(rules, 'childValidityMinutes', take('childValidityMinutes', 'Em quantos minutos o acompanhante pode resgatar o voucher?', 'Ex.: 30 (mínimo de 5)', integer(answer('childValidityMinutes') || text.match(/\b(\d+)\s*(?:minutos?|min)\b/)?.[1], 5) || undefined));
+    set(rules, 'companionDiscountPercent', take('companionDiscountPercent', 'Qual desconto vale para as demais pessoas?', 'De 0 a 100%', percentage(answer('companionDiscountPercent') || second, 0) || undefined));
+    const explicitSize = text.match(/\b(\d+)\s+pessoas\b/)?.[1] || (/\bem grupo\b/.test(text) ? '' : '2');
+    const size = integer(answer('groupSize') || explicitSize, 2);
+    set(rules, 'groupSize', take('groupSize', 'Quantas pessoas entram juntas no grupo?', 'De 2 a 8 pessoas', size && Number(size) <= 8 ? size : undefined));
   }
 
   if (benefit === 'free_item') {

@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { groupSize, isGroupStep } from './groupAdmission.service.js';
 
 export const WEEKDAY_TO_NUM = {
   SEG: 1,
@@ -178,9 +179,13 @@ export function isWithinTimeWindow(nowDate, startsAtMinute, endsAtMinute, timeZo
   return nowMinutes >= startsAtMinute || nowMinutes <= endsAtMinute;
 }
 
-export async function checkVoucherEligibility(voucher, now = new Date(), txClient = prisma) {
+export async function checkVoucherEligibility(voucher, now = new Date(), txClient = prisma, { allowGroup = false, allowGroupStep = false } = {}) {
   if (!voucher) {
     return { valid: false, reason: 'Voucher não encontrado.' };
+  }
+
+  if ((isGroupStep(voucher) && !allowGroupStep) || (voucher.benefitType === 'companion_entry' && !allowGroup)) {
+    return { valid: false, reason: 'Este voucher é exclusivo do check-in em grupo.' };
   }
 
   if (!voucher.isActive) {
@@ -435,7 +440,7 @@ export function calculateVoucherEffect(voucher, context = {}) {
   else if (voucher.appliesTo === 'TOTAL') baseAmount = entryPrice + lockerPrice + consumptionSubtotal;
 
   let discountAmount = 0;
-  let requiresCompanionName = false;
+  let admissionGroupSize = null;
   let freeItems = [];
   let bonusItems = [];
   let badgeLabel = voucher.name || voucher.code || 'Voucher';
@@ -471,13 +476,15 @@ export function calculateVoucherEffect(voucher, context = {}) {
       break;
 
     case 'companion_entry': {
-      requiresCompanionName = true;
+      admissionGroupSize = groupSize(rules.groupSize);
       const primaryDiscountPercent = Number(rules.primaryDiscountPercent || 0);
       if (primaryDiscountPercent > 0) {
         discountAmount = Number(((entryPrice * Math.min(100, primaryDiscountPercent)) / 100).toFixed(2));
       }
       const companionPercent = Number(rules.companionDiscountPercent ?? 100);
-      badgeLabel = companionPercent === 100 ? 'Dupla (2º Grátis)' : `Dupla (2º ${companionPercent}% OFF)`;
+      badgeLabel = admissionGroupSize === 2
+        ? companionPercent === 100 ? 'Dupla (2ª grátis)' : `Dupla (2ª: ${companionPercent}%)`
+        : `Grupo de ${admissionGroupSize} pessoas`;
       break;
     }
 
@@ -524,7 +531,7 @@ export function calculateVoucherEffect(voucher, context = {}) {
 
   return {
     discountAmount,
-    requiresCompanionName,
+    admissionGroupSize,
     freeItems,
     bonusItems,
     badgeLabel

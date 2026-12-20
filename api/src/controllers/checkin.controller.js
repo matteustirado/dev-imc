@@ -5,9 +5,9 @@ import {
   checkVoucherEligibility,
   evaluateClientCriteria,
   calculateVoucherEffect,
-  createCompanionChildVoucher,
   findEligibleAutoVouchersForClient
 } from '../services/voucherEngine.service.js';
+import { claimGroupStep, createNextGroupStep, isGroupStep, lockCouponForCheckIn, runGroupBatch } from '../services/groupAdmission.service.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
@@ -266,9 +266,7 @@ export const getActiveCheckIns = async (req, res) => {
   }
 };
 
-export const createCheckin = async (req, res) => {
-  const unitId = req.user.unitId;
-  const actorId = req.user.id;
+async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, continuationId = '', payload }) {
   const {
     guestName,
     locale,
@@ -279,499 +277,518 @@ export const createCheckin = async (req, res) => {
     shiftId,
     voucherCode,
     voucherId,
-    companionName,
     clientAccountId: requestedClientAccountId,
     items = []
-  } = req.body;
+  } = payload;
 
   const cleanGuestName = String(guestName || '').trim();
   const clientLocale = normalizeClientLocale(locale);
 
   if (!cleanGuestName) {
-    return res.status(400).json({ error: 'O nome do cliente é obrigatório.' });
+    throw { status: 400, message: 'O nome do cliente é obrigatório.' };
   }
 
   if (!lockerId && !lockerTierId) {
-    return res.status(400).json({ error: 'Selecione um armário ou tamanho de armário obrigatório.' });
+    throw { status: 400, message: 'Selecione um armário ou tamanho de armário obrigatório.' };
   }
 
+  const activeShift = shiftId
+    ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
+    : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
+
+  if (!activeShift) {
+    throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um check-in.' };
+  }
+
+  const pricing = await resolveAdmissionPricing(unitId, now, tx);
+
+  let wristband = null;
+  if (pricing.nfcEnabled) {
+    const cleanHash = String(nfcHash || '').trim();
+    if (!cleanHash) {
+      throw { status: 400, message: 'A leitura e vinculação da pulseira NFC são obrigatórias.' };
+    }
+
+    const existingWristband = await tx.wristband.findFirst({
+      where: { OR: [{ nfcUid: cleanHash }, { number: cleanHash }] },
+      include: {
+        checkIns: { where: { status: 'OPEN' }, take: 1 }
+      }
+    });
+
+    if (existingWristband) {
+      if (existingWristband.unitId && existingWristband.unitId !== unitId) {
+        throw { status: 409, message: 'Esta pulseira pertence a outra unidade.' };
+      }
+      if (existingWristband.status === 'IN_USE' || existingWristband.checkIns.length > 0) {
+        throw { status: 409, message: 'Esta pulseira NFC já está vinculada a uma comanda aberta.' };
+      }
+      if (existingWristband.status === 'LOST' || existingWristband.status === 'MAINTENANCE') {
+        throw { status: 409, message: 'Esta pulseira está indisponível para uso.' };
+      }
+
+      wristband = await tx.wristband.update({
+        where: { id: existingWristband.id },
+        data: {
+          status: 'IN_USE',
+          unitId,
+          nfcUid: existingWristband.nfcUid || cleanHash
+        }
+      });
+    } else {
+      wristband = await tx.wristband.create({
+        data: {
+          number: cleanHash,
+          nfcUid: cleanHash,
+          status: 'IN_USE',
+          unitId
+        }
+      });
+    }
+  }
+
+  let locker = null;
+  let lockerCandidates = [];
+  if (lockerId) {
+    locker = await tx.locker.findFirst({
+      where: { id: lockerId, unitId },
+      include: { tier: true }
+    });
+    if (!locker) {
+      throw { status: 404, message: 'Armário selecionado não encontrado.' };
+    }
+    if (locker.status !== 'AVAILABLE') {
+      throw { status: 409, message: `O armário #${locker.number} já foi ocupado ou está indisponível.` };
+    }
+  } else {
+    const availableLockers = await tx.locker.findMany({
+      where: { unitId, tierId: lockerTierId, status: 'AVAILABLE' },
+      include: { tier: true },
+      orderBy: [{ positionX: 'asc' }, { number: 'asc' }]
+    });
+
+    if (availableLockers.length === 0) {
+      throw { status: 409, message: 'Não há armários disponíveis neste tamanho no momento.' };
+    }
+
+    availableLockers.sort((a, b) => {
+      const posA = a.positionX ?? Number.MAX_SAFE_INTEGER;
+      const posB = b.positionX ?? Number.MAX_SAFE_INTEGER;
+      if (posA !== posB) return posA - posB;
+      return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
+    });
+
+    lockerCandidates = availableLockers;
+  }
+
+  locker = await claimAvailableLocker(tx, {
+    unitId,
+    actorId,
+    draftId: lockerDraftId,
+    candidates: locker ? [locker] : lockerCandidates
+  });
+
+  const lockerPrice = locker.tier ? parseFloat(locker.tier.price) : 0;
+
+  const requestedItems = Array.isArray(items)
+    ? items.filter((i) => i && i.productId && parseInt(i.quantity, 10) > 0)
+    : [];
+
+  const productIds = [...new Set(requestedItems.map((i) => i.productId))];
+  const dbProducts = productIds.length > 0
+    ? await tx.product.findMany({
+        where: { id: { in: productIds }, unitId, isActive: true },
+        include: {
+          category: true,
+          productStockComponentRecords: true
+        }
+      })
+    : [];
+
+  const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
+  let appliedVoucher = null;
+  let matchedClientClaim = null;
+  let resolvedClientAccountId = requestedClientAccountId ? String(requestedClientAccountId).trim() : null;
+  let resolvedClientRecord = null;
+  let voucherEffect = null;
+  let entryDiscount = 0;
+  let checkInType = 'STANDARD';
+  const freeAllowanceMap = new Map();
+
+  if (resolvedClientAccountId) {
+    resolvedClientRecord = await tx.clientAccount.findFirst({
+      where: { id: resolvedClientAccountId, unitId },
+      select: {
+        id: true,
+        fullName: true,
+        username: true,
+        birthDate: true,
+        createdAt: true,
+        isBlocked: true
+      }
+    });
+    if (!resolvedClientRecord) {
+      resolvedClientAccountId = null;
+    } else if (resolvedClientRecord.isBlocked) {
+      throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
+    }
+  }
+
+  const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
+  if (continuationId && (voucherId || voucherCode)) {
+    throw { status: 400, message: 'Não combine outro cupom com a sequência do grupo.' };
+  }
+  const cleanVoucherId = continuationId || String(voucherId || '').trim();
+
+  if (cleanVoucherId || cleanVoucherCode) {
+    await lockCouponForCheckIn(tx, { unitId, id: cleanVoucherId, code: cleanVoucherCode });
+    const voucher = await tx.coupon.findFirst({
+      where: cleanVoucherId
+        ? { unitId, id: cleanVoucherId }
+        : { unitId, code: cleanVoucherCode },
+      include: {
+        weekDays: true,
+        couponBenefitItemRecords: {
+          include: {
+            product: true
+          }
+        },
+        issuedClientClaim: {
+          include: {
+            client: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                birthDate: true,
+                createdAt: true,
+                isBlocked: true
+              }
+            }
+          }
+        },
+        _count: {
+          select: { couponRedemptionRecords: true }
+        }
+      }
+    });
+
+    const groupStep = isGroupStep(voucher);
+    if (voucher?.benefitType === 'companion_entry' && !groupBatch) {
+      throw { status: 400, message: 'Preencha todas as pessoas e confirme o grupo junto.' };
+    }
+    if (continuationId && !groupStep) {
+      throw { status: 404, message: 'Etapa do grupo não encontrada neste caixa.' };
+    }
+    const eligibility = await checkVoucherEligibility(voucher, now, tx, {
+      allowGroup: true,
+      allowGroupStep: Boolean(continuationId)
+    });
+    if (!eligibility.valid) {
+      throw { status: 400, message: eligibility.reason };
+    }
+
+    if (voucher.issuedClientClaim) {
+      if (voucher.issuedClientClaim.status !== 'ACTIVE') {
+        throw { status: 400, message: 'Este cupom nominal já foi utilizado ou cancelado.' };
+      }
+      if (voucher.issuedClientClaim.client?.isBlocked) {
+        throw { status: 403, message: 'A conta de cliente vinculada a este cupom está bloqueada.' };
+      }
+      matchedClientClaim = voucher.issuedClientClaim;
+      resolvedClientAccountId = voucher.issuedClientClaim.clientId;
+      resolvedClientRecord = voucher.issuedClientClaim.client;
+    }
+
+    const clientCriteria = await evaluateClientCriteria(voucher, resolvedClientRecord, now, tx);
+    if (!clientCriteria.eligible) {
+      throw { status: 400, message: clientCriteria.reason };
+    }
+
+    if (groupStep) {
+      await claimGroupStep(tx, voucher, {
+        unitId, actorId, shiftId: activeShift.id, now, clientAccountId: resolvedClientAccountId
+      });
+    }
+
+    if (voucher.benefitType === 'free_item') {
+      for (const bi of voucher.couponBenefitItemRecords) {
+        freeAllowanceMap.set(bi.productId, bi.quantity);
+      }
+    }
+
+    appliedVoucher = voucher;
+  }
+
+  const orderLines = [];
+  let additionalsSubtotal = 0;
+
+  for (const reqItem of requestedItems) {
+    const product = productMap.get(reqItem.productId);
+    if (!product || !product.isAvailable || !isAdditionalProduct(product)) continue;
+
+    const qty = parseInt(reqItem.quantity, 10);
+    const unitPrice = product.isFree ? 0 : parseFloat(product.price);
+    const freeQuota = freeAllowanceMap.get(product.id) || 0;
+    const freeUnits = Math.min(qty, freeQuota);
+    const paidUnits = qty - freeUnits;
+
+    if (freeUnits > 0) {
+      freeAllowanceMap.set(product.id, freeQuota - freeUnits);
+      const voucherLabel = appliedVoucher.code || appliedVoucher.name || 'Voucher';
+      orderLines.push({
+        productId: product.id,
+        product,
+        quantity: freeUnits,
+        unitPrice: 0,
+        totalPrice: 0,
+        labelSnapshot: `${product.name} (Voucher ${voucherLabel})`,
+        note: `Cortesia Voucher ${voucherLabel}`
+      });
+    }
+
+    if (paidUnits > 0) {
+      const lineTotal = Number((unitPrice * paidUnits).toFixed(2));
+      additionalsSubtotal += lineTotal;
+      orderLines.push({
+        productId: product.id,
+        product,
+        quantity: paidUnits,
+        unitPrice,
+        totalPrice: lineTotal,
+        labelSnapshot: product.name,
+        note: null
+      });
+    }
+  }
+
+  if (appliedVoucher) {
+    voucherEffect = calculateVoucherEffect(appliedVoucher, {
+      entryPrice: pricing.entryPrice,
+      lockerPrice,
+      consumptionSubtotal: additionalsSubtotal,
+      items: orderLines.map((l) => ({
+        productId: l.productId,
+        name: l.product.name,
+        category: l.product.category?.name || '',
+        quantity: l.quantity,
+        unitPrice: l.unitPrice
+      }))
+    });
+
+    entryDiscount = voucherEffect.discountAmount;
+    checkInType = appliedVoucher.benefitType === 'vip' ? 'VIP' : 'COUPON';
+  }
+
+  const isTest = await isQaShift(tx, unitId, activeShift.id);
+  if (isTest && resolvedClientAccountId) {
+    throw { status: 400, message: 'Use um cliente avulso fictício no caixa de homologação.' };
+  }
+  const { code: clientCode, monthSequence } = isTest
+    ? await resolveQaClientCode(tx)
+    : await resolveNextClientCode(unitId, now, tx);
+
+  const player = await tx.player.create({
+    data: {
+      nickname: cleanGuestName,
+      dcode: clientCode,
+      monthSequence,
+      isTest,
+      isBlocked: false
+    }
+  });
+
+  const totalEntryCharge = Number((pricing.entryPrice + lockerPrice).toFixed(2));
+
+  const checkIn = await tx.checkIn.create({
+    data: {
+      comandaCode: clientCode,
+      playerId: player.id,
+      clientAccountId: resolvedClientAccountId,
+      wristbandId: wristband?.id || null,
+      lockerId: locker.id,
+      shiftId: activeShift.id,
+      isTest,
+      couponId: appliedVoucher?.id || null,
+      type: checkInType,
+      status: 'OPEN',
+      locale: clientLocale,
+      entryPrice: totalEntryCharge,
+      entryDiscount: entryDiscount > 0 ? entryDiscount : null
+    },
+    include: {
+      player: true,
+      wristband: true,
+      locker: { include: { tier: true } }
+    }
+  });
+
+  await tx.checkInEvent.create({
+    data: {
+      checkInId: checkIn.id,
+      shiftId: activeShift.id,
+      actorId,
+      wristbandId: wristband?.id || null,
+      lockerId: locker.id,
+      kind: 'OPENED',
+      note: pricing.priceRuleLabel
+    }
+  });
+
+  if (wristband) {
+    await tx.checkInEvent.create({
+      data: {
+        checkInId: checkIn.id,
+        shiftId: activeShift.id,
+        actorId,
+        wristbandId: wristband.id,
+        kind: 'WRISTBAND_LINKED',
+        note: `Hash ${wristband.nfcUid || wristband.number}`
+      }
+    });
+  }
+
+  await tx.checkInEvent.create({
+    data: {
+      checkInId: checkIn.id,
+      shiftId: activeShift.id,
+      actorId,
+      lockerId: locker.id,
+      kind: 'LOCKER_ASSIGNED',
+      note: `Armário #${locker.number} (${locker.tier?.name || '?'})`
+    }
+  });
+
+  let groupContinuation = null;
+  if (appliedVoucher) {
+    await tx.couponRedemption.create({
+      data: {
+        couponId: appliedVoucher.id,
+        checkInId: checkIn.id,
+        discount: entryDiscount
+      }
+    });
+
+    if (appliedVoucher.validityType === 'individual' && !isGroupStep(appliedVoucher)) {
+      await tx.coupon.update({
+        where: { id: appliedVoucher.id },
+        data: { isUsed: true }
+      });
+    }
+
+    if (matchedClientClaim) {
+      await tx.clientVoucherClaim.update({
+        where: { id: matchedClientClaim.id },
+        data: { status: 'USED', usedAt: now }
+      });
+    }
+
+    groupContinuation = await createNextGroupStep(tx, {
+      voucher: appliedVoucher, checkInId: checkIn.id, unitId, actorId,
+      shiftId: activeShift.id, now, clientAccountId: resolvedClientAccountId
+    });
+  }
+
+  if (orderLines.length > 0) {
+    const orderTotal = Number(
+      orderLines.reduce((sum, line) => sum + line.totalPrice, 0).toFixed(2)
+    );
+
+    const order = await tx.order.create({
+      data: {
+        checkInId: checkIn.id,
+        shiftId: activeShift.id,
+        userId: actorId,
+        totalAmount: orderTotal,
+        status: 'UNPAID'
+      }
+    });
+
+    for (const line of orderLines) {
+      const createdItem = await tx.orderItem.create({
+        data: {
+          orderId: order.id,
+          productId: line.productId,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          totalPrice: line.totalPrice,
+          labelSnapshot: line.labelSnapshot,
+          note: line.note
+        }
+      });
+
+      const components = line.product?.productStockComponentRecords || [];
+      for (const comp of components) {
+        const deductQty = parseFloat(comp.quantity) * line.quantity;
+        if (deductQty <= 0) continue;
+
+        await tx.inventoryItem.update({
+          where: { id: comp.inventoryItemId },
+          data: {
+            currentStock: {
+              decrement: deductQty
+            }
+          }
+        });
+
+        await tx.stockMovement.create({
+          data: {
+            inventoryItemId: comp.inventoryItemId,
+            actorId,
+            orderItemId: createdItem.id,
+            kind: 'CONSUMPTION',
+            quantity: deductQty,
+            reason: `Check-in ${checkIn.comandaCode} · ${line.labelSnapshot}`
+          }
+        });
+      }
+    }
+  }
+
+  const grandTotal = Number(
+    Math.max(
+      0,
+      pricing.entryPrice + lockerPrice + pricing.wristbandDeposit + additionalsSubtotal - entryDiscount
+    ).toFixed(2)
+  );
+
+  return {
+    checkIn,
+    groupContinuation,
+    hasOrderLines: orderLines.length > 0,
+    summary: {
+      guestName: cleanGuestName,
+      locale: checkIn.locale,
+      comandaCode: checkIn.comandaCode,
+      lockerNumber: locker.number,
+      lockerLabel: locker.tier ? `Tamanho ${locker.tier.name}` : 'Armário',
+      totalAmount: grandTotal,
+      nfcLinked: Boolean(wristband),
+      wristbandHash: wristband?.nfcUid || wristband?.number || null
+    }
+  };
+}
+
+export const createCheckin = async (req, res) => {
+  const unitId = req.user.unitId;
+  const actorId = req.user.id;
+  const body = req.body || {};
+  const group = Array.isArray(body.members);
   const executeTransaction = () => {
     const now = new Date();
-
     return prisma.$transaction(async (tx) => {
-      const activeShift = shiftId
-        ? await tx.shift.findFirst({ where: { id: shiftId, unitId, openedById: actorId, status: 'OPEN' } })
-        : await tx.shift.findFirst({ where: { unitId, openedById: actorId, status: 'OPEN' }, orderBy: { openedAt: 'desc' } });
-
-      if (!activeShift) {
-        throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um check-in.' };
-      }
-
-      const pricing = await resolveAdmissionPricing(unitId, now, tx);
-
-      let wristband = null;
-      if (pricing.nfcEnabled) {
-        const cleanHash = String(nfcHash || '').trim();
-        if (!cleanHash) {
-          throw { status: 400, message: 'A leitura e vinculação da pulseira NFC são obrigatórias.' };
-        }
-
-        const existingWristband = await tx.wristband.findFirst({
-          where: { OR: [{ nfcUid: cleanHash }, { number: cleanHash }] },
-          include: {
-            checkIns: { where: { status: 'OPEN' }, take: 1 }
-          }
-        });
-
-        if (existingWristband) {
-          if (existingWristband.unitId && existingWristband.unitId !== unitId) {
-            throw { status: 409, message: 'Esta pulseira pertence a outra unidade.' };
-          }
-          if (existingWristband.status === 'IN_USE' || existingWristband.checkIns.length > 0) {
-            throw { status: 409, message: 'Esta pulseira NFC já está vinculada a uma comanda aberta.' };
-          }
-          if (existingWristband.status === 'LOST' || existingWristband.status === 'MAINTENANCE') {
-            throw { status: 409, message: 'Esta pulseira está indisponível para uso.' };
-          }
-
-          wristband = await tx.wristband.update({
-            where: { id: existingWristband.id },
-            data: {
-              status: 'IN_USE',
-              unitId,
-              nfcUid: existingWristband.nfcUid || cleanHash
-            }
-          });
-        } else {
-          wristband = await tx.wristband.create({
-            data: {
-              number: cleanHash,
-              nfcUid: cleanHash,
-              status: 'IN_USE',
-              unitId
-            }
-          });
-        }
-      }
-
-      let locker = null;
-      let lockerCandidates = [];
-      if (lockerId) {
-        locker = await tx.locker.findFirst({
-          where: { id: lockerId, unitId },
-          include: { tier: true }
-        });
-        if (!locker) {
-          throw { status: 404, message: 'Armário selecionado não encontrado.' };
-        }
-        if (locker.status !== 'AVAILABLE') {
-          throw { status: 409, message: `O armário #${locker.number} já foi ocupado ou está indisponível.` };
-        }
-      } else {
-        const availableLockers = await tx.locker.findMany({
-          where: { unitId, tierId: lockerTierId, status: 'AVAILABLE' },
-          include: { tier: true },
-          orderBy: [{ positionX: 'asc' }, { number: 'asc' }]
-        });
-
-        if (availableLockers.length === 0) {
-          throw { status: 409, message: 'Não há armários disponíveis neste tamanho no momento.' };
-        }
-
-        availableLockers.sort((a, b) => {
-          const posA = a.positionX ?? Number.MAX_SAFE_INTEGER;
-          const posB = b.positionX ?? Number.MAX_SAFE_INTEGER;
-          if (posA !== posB) return posA - posB;
-          return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
-        });
-
-        lockerCandidates = availableLockers;
-      }
-
-      locker = await claimAvailableLocker(tx, {
-        unitId,
-        actorId,
-        draftId: lockerDraftId,
-        candidates: locker ? [locker] : lockerCandidates
-      });
-
-      const lockerPrice = locker.tier ? parseFloat(locker.tier.price) : 0;
-
-      const requestedItems = Array.isArray(items)
-        ? items.filter((i) => i && i.productId && parseInt(i.quantity, 10) > 0)
-        : [];
-
-      const productIds = [...new Set(requestedItems.map((i) => i.productId))];
-      const dbProducts = productIds.length > 0
-        ? await tx.product.findMany({
-            where: { id: { in: productIds }, unitId, isActive: true },
-            include: {
-              category: true,
-              productStockComponentRecords: true
-            }
-          })
-        : [];
-
-      const productMap = new Map(dbProducts.map((p) => [p.id, p]));
-
-      let appliedVoucher = null;
-      let matchedClientClaim = null;
-      let resolvedClientAccountId = requestedClientAccountId ? String(requestedClientAccountId).trim() : null;
-      let resolvedClientRecord = null;
-      let voucherEffect = null;
-      let entryDiscount = 0;
-      let checkInType = 'STANDARD';
-      const freeAllowanceMap = new Map();
-
-      if (resolvedClientAccountId) {
-        resolvedClientRecord = await tx.clientAccount.findFirst({
-          where: { id: resolvedClientAccountId, unitId },
-          select: {
-            id: true,
-            fullName: true,
-            username: true,
-            birthDate: true,
-            createdAt: true,
-            isBlocked: true
-          }
-        });
-        if (!resolvedClientRecord) {
-          resolvedClientAccountId = null;
-        } else if (resolvedClientRecord.isBlocked) {
-          throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
-        }
-      }
-
-      const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
-      const cleanVoucherId = String(voucherId || '').trim();
-
-      if (cleanVoucherId || cleanVoucherCode) {
-        const voucher = await tx.coupon.findFirst({
-          where: cleanVoucherId
-            ? { unitId, id: cleanVoucherId }
-            : { unitId, code: cleanVoucherCode },
-          include: {
-            weekDays: true,
-            couponBenefitItemRecords: {
-              include: {
-                product: true
-              }
-            },
-            issuedClientClaim: {
-              include: {
-                client: {
-                  select: {
-                    id: true,
-                    fullName: true,
-                    username: true,
-                    birthDate: true,
-                    createdAt: true,
-                    isBlocked: true
-                  }
-                }
-              }
-            },
-            _count: {
-              select: { couponRedemptionRecords: true }
-            }
-          }
-        });
-
-        const eligibility = await checkVoucherEligibility(voucher, now, tx);
-        if (!eligibility.valid) {
-          throw { status: 400, message: eligibility.reason };
-        }
-
-        if (voucher.issuedClientClaim) {
-          if (voucher.issuedClientClaim.status !== 'ACTIVE') {
-            throw { status: 400, message: 'Este cupom nominal já foi utilizado ou cancelado.' };
-          }
-          if (voucher.issuedClientClaim.client?.isBlocked) {
-            throw { status: 403, message: 'A conta de cliente vinculada a este cupom está bloqueada.' };
-          }
-          matchedClientClaim = voucher.issuedClientClaim;
-          resolvedClientAccountId = voucher.issuedClientClaim.clientId;
-          resolvedClientRecord = voucher.issuedClientClaim.client;
-        }
-
-        const clientCriteria = await evaluateClientCriteria(voucher, resolvedClientRecord, now, tx);
-        if (!clientCriteria.eligible) {
-          throw { status: 400, message: clientCriteria.reason };
-        }
-
-        if (voucher.benefitType === 'free_item') {
-          for (const bi of voucher.couponBenefitItemRecords) {
-            freeAllowanceMap.set(bi.productId, bi.quantity);
-          }
-        }
-
-        appliedVoucher = voucher;
-      }
-
-      const orderLines = [];
-      let additionalsSubtotal = 0;
-
-      for (const reqItem of requestedItems) {
-        const product = productMap.get(reqItem.productId);
-        if (!product || !product.isAvailable || !isAdditionalProduct(product)) continue;
-
-        const qty = parseInt(reqItem.quantity, 10);
-        const unitPrice = product.isFree ? 0 : parseFloat(product.price);
-        const freeQuota = freeAllowanceMap.get(product.id) || 0;
-        const freeUnits = Math.min(qty, freeQuota);
-        const paidUnits = qty - freeUnits;
-
-        if (freeUnits > 0) {
-          freeAllowanceMap.set(product.id, freeQuota - freeUnits);
-          const voucherLabel = appliedVoucher.code || appliedVoucher.name || 'Voucher';
-          orderLines.push({
-            productId: product.id,
-            product,
-            quantity: freeUnits,
-            unitPrice: 0,
-            totalPrice: 0,
-            labelSnapshot: `${product.name} (Voucher ${voucherLabel})`,
-            note: `Cortesia Voucher ${voucherLabel}`
-          });
-        }
-
-        if (paidUnits > 0) {
-          const lineTotal = Number((unitPrice * paidUnits).toFixed(2));
-          additionalsSubtotal += lineTotal;
-          orderLines.push({
-            productId: product.id,
-            product,
-            quantity: paidUnits,
-            unitPrice,
-            totalPrice: lineTotal,
-            labelSnapshot: product.name,
-            note: null
-          });
-        }
-      }
-
-      if (appliedVoucher) {
-        voucherEffect = calculateVoucherEffect(appliedVoucher, {
-          entryPrice: pricing.entryPrice,
-          lockerPrice,
-          consumptionSubtotal: additionalsSubtotal,
-          items: orderLines.map((l) => ({
-            productId: l.productId,
-            name: l.product.name,
-            category: l.product.category?.name || '',
-            quantity: l.quantity,
-            unitPrice: l.unitPrice
-          }))
-        });
-
-        if (voucherEffect.requiresCompanionName && !String(companionName || '').trim()) {
-          throw { status: 400, message: 'Informe o nome do acompanhante para aplicar este voucher de dupla.' };
-        }
-
-        entryDiscount = voucherEffect.discountAmount;
-        checkInType = appliedVoucher.benefitType === 'vip' ? 'VIP' : 'COUPON';
-      }
-
-      const isTest = await isQaShift(tx, unitId, activeShift.id);
-      if (isTest && resolvedClientAccountId) {
-        throw { status: 400, message: 'Use um cliente avulso fictício no caixa de homologação.' };
-      }
-      const { code: clientCode, monthSequence } = isTest
-        ? await resolveQaClientCode(tx)
-        : await resolveNextClientCode(unitId, now, tx);
-
-      const player = await tx.player.create({
-        data: {
-          nickname: cleanGuestName,
-          dcode: clientCode,
-          monthSequence,
-          isTest,
-          isBlocked: false
-        }
-      });
-
-      const totalEntryCharge = Number((pricing.entryPrice + lockerPrice).toFixed(2));
-
-      const checkIn = await tx.checkIn.create({
-        data: {
-          comandaCode: clientCode,
-          playerId: player.id,
-          clientAccountId: resolvedClientAccountId,
-          wristbandId: wristband?.id || null,
-          lockerId: locker.id,
-          shiftId: activeShift.id,
-          isTest,
-          couponId: appliedVoucher?.id || null,
-          type: checkInType,
-          status: 'OPEN',
-          locale: clientLocale,
-          entryPrice: totalEntryCharge,
-          entryDiscount: entryDiscount > 0 ? entryDiscount : null
-        },
-        include: {
-          player: true,
-          wristband: true,
-          locker: { include: { tier: true } }
-        }
-      });
-
-      await tx.checkInEvent.create({
-        data: {
-          checkInId: checkIn.id,
-          shiftId: activeShift.id,
-          actorId,
-          wristbandId: wristband?.id || null,
-          lockerId: locker.id,
-          kind: 'OPENED',
-          note: pricing.priceRuleLabel
-        }
-      });
-
-      if (wristband) {
-        await tx.checkInEvent.create({
-          data: {
-            checkInId: checkIn.id,
-            shiftId: activeShift.id,
-            actorId,
-            wristbandId: wristband.id,
-            kind: 'WRISTBAND_LINKED',
-            note: `Hash ${wristband.nfcUid || wristband.number}`
-          }
-        });
-      }
-
-      await tx.checkInEvent.create({
-        data: {
-          checkInId: checkIn.id,
-          shiftId: activeShift.id,
-          actorId,
-          lockerId: locker.id,
-          kind: 'LOCKER_ASSIGNED',
-          note: `Armário #${locker.number} (${locker.tier?.name || '?'})`
-        }
-      });
-
-      let childVoucher = null;
-      if (appliedVoucher) {
-        await tx.couponRedemption.create({
-          data: {
-            couponId: appliedVoucher.id,
-            checkInId: checkIn.id,
-            discount: entryDiscount
-          }
-        });
-
-        if (appliedVoucher.validityType === 'individual') {
-          await tx.coupon.update({
-            where: { id: appliedVoucher.id },
-            data: { isUsed: true }
-          });
-        }
-
-        if (matchedClientClaim) {
-          await tx.clientVoucherClaim.update({
-            where: { id: matchedClientClaim.id },
-            data: { status: 'USED', usedAt: now }
-          });
-        }
-
-        if (appliedVoucher.benefitType === 'companion_entry') {
-          const generatedChild = await createCompanionChildVoucher(tx, {
-            parentVoucher: appliedVoucher,
-            checkInId: checkIn.id,
-            companionName: String(companionName).trim(),
-            unitId
-          });
-
-          childVoucher = {
-            id: generatedChild.id,
-            code: generatedChild.code,
-            name: generatedChild.name,
-            reservedForName: generatedChild.reservedForName,
-            validUntil: generatedChild.validUntil
-          };
-        }
-      }
-
-      if (orderLines.length > 0) {
-        const orderTotal = Number(
-          orderLines.reduce((sum, line) => sum + line.totalPrice, 0).toFixed(2)
+      const context = { unitId, actorId, now };
+      if (group) {
+        return runGroupBatch(tx, context, body, (payload, continuationId) =>
+          registerCheckIn(tx, { ...context, payload, continuationId, groupBatch: true })
         );
-
-        const order = await tx.order.create({
-          data: {
-            checkInId: checkIn.id,
-            shiftId: activeShift.id,
-            userId: actorId,
-            totalAmount: orderTotal,
-            status: 'UNPAID'
-          }
-        });
-
-        for (const line of orderLines) {
-          const createdItem = await tx.orderItem.create({
-            data: {
-              orderId: order.id,
-              productId: line.productId,
-              quantity: line.quantity,
-              unitPrice: line.unitPrice,
-              totalPrice: line.totalPrice,
-              labelSnapshot: line.labelSnapshot,
-              note: line.note
-            }
-          });
-
-          const components = line.product?.productStockComponentRecords || [];
-          for (const comp of components) {
-            const deductQty = parseFloat(comp.quantity) * line.quantity;
-            if (deductQty <= 0) continue;
-
-            await tx.inventoryItem.update({
-              where: { id: comp.inventoryItemId },
-              data: {
-                currentStock: {
-                  decrement: deductQty
-                }
-              }
-            });
-
-            await tx.stockMovement.create({
-              data: {
-                inventoryItemId: comp.inventoryItemId,
-                actorId,
-                orderItemId: createdItem.id,
-                kind: 'CONSUMPTION',
-                quantity: deductQty,
-                reason: `Check-in ${checkIn.comandaCode} · ${line.labelSnapshot}`
-              }
-            });
-          }
-        }
       }
-
-      const grandTotal = Number(
-        Math.max(
-          0,
-          pricing.entryPrice + lockerPrice + pricing.wristbandDeposit + additionalsSubtotal - entryDiscount
-        ).toFixed(2)
-      );
-
-      return {
-        checkIn,
-        childVoucher,
-        hasOrderLines: orderLines.length > 0,
-        summary: {
-          guestName: cleanGuestName,
-          locale: checkIn.locale,
-          comandaCode: checkIn.comandaCode,
-          lockerNumber: locker.number,
-          lockerLabel: locker.tier ? `Tamanho ${locker.tier.name}` : 'Armário',
-          totalAmount: grandTotal,
-          nfcLinked: Boolean(wristband),
-          wristbandHash: wristband?.nfcUid || wristband?.number || null
-        }
-      };
-    });
+      const outcome = await registerCheckIn(tx, { ...context, payload: body });
+      return [outcome];
+    }, (group || body.voucherId || body.voucherCode)
+      ? { isolationLevel: 'ReadCommitted', ...(group ? { timeout: 15000 } : {}) }
+      : undefined);
   };
 
   try {
@@ -781,7 +798,7 @@ export const createCheckin = async (req, res) => {
         outcome = await executeTransaction();
         break;
       } catch (err) {
-        if (isClientCodeCollision(err) && attempt < 2) {
+        if ((isClientCodeCollision(err) || err.code === 'P2034') && attempt < 2) {
           continue;
         }
         throw err;
@@ -792,17 +809,17 @@ export const createCheckin = async (req, res) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('new_checkin', { unitId, checkInId: outcome.checkIn.id });
+      for (const entry of outcome) io.emit('new_checkin', { unitId, checkInId: entry.checkIn.id });
       io.emit('lockers_updated', { unitId });
-      if (outcome.childVoucher || voucherCode || voucherId) io.emit('vouchers_updated', { unitId });
-      if (outcome.hasOrderLines) io.emit('stock_updated', { unitId });
+      if (group || body.voucherCode || body.voucherId) io.emit('vouchers_updated', { unitId });
+      if (outcome.some((entry) => entry.hasOrderLines)) io.emit('stock_updated', { unitId });
     }
 
     return res.status(201).json({
       success: true,
-      checkIn: outcome.checkIn,
-      childVoucher: outcome.childVoucher,
-      summary: outcome.summary
+      checkIn: outcome[0].checkIn,
+      summary: outcome[0].summary,
+      ...(group ? { group: outcome.map(({ checkIn, summary }) => ({ id: checkIn.id, ...summary })) } : {})
     });
   } catch (error) {
     if (error.status) {

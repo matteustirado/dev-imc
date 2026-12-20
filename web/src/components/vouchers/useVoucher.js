@@ -32,7 +32,7 @@ export const INITIAL_VOUCHER_FORM = {
     maxUsesPerClient: '',
     companionDiscountPercent: 100,
     primaryDiscountPercent: 0,
-    childValidityMinutes: 30,
+    groupSize: 2,
     buyQty: 1,
     getQty: 1,
     targetScope: 'PRODUCTS',
@@ -67,7 +67,7 @@ export const BENEFIT_TYPES = [
   { value: 'fixed', label: 'Desconto em R$' },
   { value: 'fixed_price', label: 'Preço Fixo Promocional (R$)' },
   { value: 'free_item', label: 'Itens Grátis do Cardápio' },
-  { value: 'companion_entry', label: 'Entrada em dupla' },
+  { value: 'companion_entry', label: 'Entrada em dupla ou grupo' },
   { value: 'buy_x_get_y', label: 'Rodada Dupla / Compre X Leve Y' }
 ];
 

@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 export function useLockerHold(shiftId, onExpire) {
   const queryClient = useQueryClient();
   const draftRef = useRef(null);
+  const savedDrafts = useRef(new Map());
   const mounted = useRef(true);
   const busy = useRef(false);
   const version = useRef(0);
@@ -35,6 +36,8 @@ export function useLockerHold(shiftId, onExpire) {
       mounted.current = false;
       version.current++;
       if (!busy.current) void remove(draftRef.current);
+      for (const id of savedDrafts.current.keys()) void remove(id);
+      savedDrafts.current.clear();
     };
   }, [remove]);
 
@@ -96,5 +99,40 @@ export function useLockerHold(shiftId, onExpire) {
     };
   }, [hold, refresh]);
 
-  return { hold, pending, release, reserve };
+  const park = () => {
+    if (!hold || busy.current) return false;
+    savedDrafts.current.set(hold.draftId, hold);
+    version.current++;
+    draftRef.current = null;
+    setHold(null);
+    return true;
+  };
+
+  const releaseParked = useCallback(async (keep) => {
+    const ids = [...savedDrafts.current.keys()].filter((id) => id !== keep);
+    for (const id of ids) savedDrafts.current.delete(id);
+    await Promise.all(ids.map(remove));
+  }, [remove]);
+
+  const restoreParked = async (snapshot) => {
+    if (!snapshot || !savedDrafts.current.has(snapshot.draftId) || busy.current) return false;
+    savedDrafts.current.delete(snapshot.draftId);
+    draftRef.current = snapshot.draftId;
+    setHold(null);
+    try {
+      return await reserve({ id: snapshot.lockerId });
+    } catch {
+      await release();
+      return false;
+    }
+  };
+
+  const refreshParked = async () => {
+    for (const item of savedDrafts.current.values()) {
+      const { data } = await api.put(`/lockers/hold/${item.draftId}`, { shiftId, lockerId: item.lockerId });
+      item.expiresAt = data.expiresAt;
+    }
+  };
+
+  return { hold, pending, release, reserve, park, releaseParked, restoreParked, refreshParked };
 }

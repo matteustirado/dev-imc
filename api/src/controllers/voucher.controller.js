@@ -11,6 +11,7 @@ import {
   voucherDateDeadline
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import { groupSize, isGroupStep } from '../services/groupAdmission.service.js';
 import { getVoucherCreatorNames, recordVoucherCreation } from '../services/voucherAttribution.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
@@ -69,7 +70,7 @@ function formatVoucherForFrontend(voucher, createdByName = null) {
           : '',
       companionDiscountPercent: rules.companionDiscountPercent ?? 100,
       primaryDiscountPercent: rules.primaryDiscountPercent ?? 0,
-      childValidityMinutes: rules.childValidityMinutes ?? 30,
+      groupSize: rules.groupSize ?? 2,
       buyQty: rules.buyQty ?? 1,
       getQty: rules.getQty ?? 1,
       targetScope: rules.targetScope || 'PRODUCTS',
@@ -129,6 +130,7 @@ export const getPendingChildVouchers = async (req, res) => {
       where: {
         unitId,
         parentCouponId: { not: null },
+        code: { not: null },
         isActive: true,
         isUsed: false,
         OR: [
@@ -258,6 +260,12 @@ export const saveVoucher = async (req, res) => {
       .trim()
       .slice(0, 500);
 
+    const isAdmissionGroup = data.benefitType === 'companion_entry';
+    const validGroupSize = isAdmissionGroup ? groupSize(incomingRules.groupSize) : 2;
+    if (isAdmissionGroup && (triggerMode !== 'CODE' || appliesTo !== 'ENTRY')) {
+      return res.status(400).json({ error: 'A entrada em grupo exige um código e vale somente para a entrada.' });
+    }
+
     const sanitizedRules = {
       description: cleanDescription,
       clientCriteriaType,
@@ -269,7 +277,7 @@ export const saveVoucher = async (req, res) => {
       maxUsesPerClient: clientCriteriaType !== 'NONE' ? maxUsesPerClient : null,
       companionDiscountPercent: Number(incomingRules.companionDiscountPercent ?? 100),
       primaryDiscountPercent: Number(incomingRules.primaryDiscountPercent ?? 0),
-      childValidityMinutes: Math.max(5, parseInt(incomingRules.childValidityMinutes, 10) || 30),
+      groupSize: validGroupSize,
       buyQty: Math.max(1, parseInt(incomingRules.buyQty, 10) || 1),
       getQty: Math.max(1, parseInt(incomingRules.getQty, 10) || 1),
       targetScope: incomingRules.targetScope || 'PRODUCTS',
@@ -319,7 +327,7 @@ export const saveVoucher = async (req, res) => {
     await prisma.$transaction(async (tx) => {
       if (data.id) {
         const existing = await tx.coupon.findFirst({ where: { id: data.id, unitId } });
-        if (!existing) {
+        if (!existing || isGroupStep(existing)) {
           throw { status: 404, message: 'Voucher não encontrado nesta unidade.' };
         }
 
@@ -398,7 +406,7 @@ export const toggleVoucherStatus = async (req, res) => {
     const { id } = req.params;
 
     const existing = await prisma.coupon.findFirst({ where: { id, unitId } });
-    if (!existing) {
+    if (!existing || isGroupStep(existing)) {
       return res.status(404).json({ error: 'Voucher não encontrado.' });
     }
 
@@ -452,7 +460,7 @@ export const deleteVoucher = async (req, res) => {
       }
     });
 
-    if (!existing) {
+    if (!existing || isGroupStep(existing)) {
       return res.status(404).json({ error: 'Voucher não encontrado.' });
     }
 
@@ -498,6 +506,7 @@ export const validateVoucherCode = async (req, res) => {
     const {
       code,
       voucherId,
+      operation,
       clientAccountId,
       entryPrice = 0,
       lockerPrice = 0,
@@ -544,7 +553,7 @@ export const validateVoucherCode = async (req, res) => {
     });
 
     const now = new Date();
-    const eligibility = await checkVoucherEligibility(voucher, now);
+    const eligibility = await checkVoucherEligibility(voucher, now, prisma, { allowGroup: operation === 'checkin' });
     if (!eligibility.valid) {
       return res.status(400).json({ valid: false, error: eligibility.reason });
     }

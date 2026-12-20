@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Loader2,
   X,
-  Users,
   Gift,
   Info,
   Sparkles
@@ -80,10 +79,8 @@ export function CheckInCommand({ checkIn, actionDock }) {
     if (!state.hasLockerSelected) {
       return { icon: <Lock size={20} />, label: 'Selecione um Armário' };
     }
-    if (state.requiresCompanionName && !state.companionName.trim()) {
-      return { icon: <Users size={20} />, label: 'Informe o Acompanhante' };
-    }
-    return { icon: <ChevronRight size={20} />, label: 'Lançar Check-in' };
+    const nextStep = state.groupStep ? state.groupStep.stage < state.groupStep.total : state.appliedVoucher?.effect?.admissionGroupSize > 1;
+    return { icon: <ChevronRight size={20} />, label: nextStep ? 'Próxima pessoa' : state.groupStep ? 'Confirmar grupo' : 'Lançar Check-in' };
   };
 
   const btnState = getLaunchButtonState();
@@ -141,6 +138,7 @@ export function CheckInCommand({ checkIn, actionDock }) {
                   <button
                     type="button"
                     onClick={actions.removeVoucher}
+                    disabled={state.endingGroup || mutations.launchMutation.isPending}
                     className="text-[11px] font-bold text-danger hover:underline cursor-pointer"
                   >
                     Remover
@@ -176,19 +174,8 @@ export function CheckInCommand({ checkIn, actionDock }) {
                 </div>
               )}
 
-              {state.requiresCompanionName && (
-                <div className="flex flex-col gap-1 pt-1">
-                  <label className="text-[10px] font-bold uppercase text-ink-muted flex items-center gap-1">
-                    <Users size={11} /> Nome do acompanhante
-                  </label>
-                  <input
-                    type="text"
-                    value={state.companionName}
-                    onChange={(e) => actions.setCompanionName(e.target.value)}
-                    placeholder="Nome da 2ª pessoa..."
-                    className="pos-input h-9! rounded-xl! px-3! text-xs font-semibold bg-solid-card!"
-                  />
-                </div>
+              {!state.groupStep && state.appliedVoucher.effect?.admissionGroupSize > 1 && (
+                <p className="text-xs text-ink-muted">Preencha as pessoas do grupo. As entradas serão registradas juntas no final.</p>
               )}
             </div>
           ) : isEditingVoucher ? (

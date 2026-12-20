@@ -35,6 +35,11 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 * Na operação, mantenha Comanda, Extrato da Conta e Resumo do Turno do mesmo tamanho por viewport, vazios ou preenchidos. Conteúdo extenso rola sem redimensionar o painel. Campos precisam manter o anel de foco inteiro.
 * Reaplique os princípios, não a composição do Caixa. Cada setor decide sua hierarquia, layout e nível de transparência conforme a tarefa.
 
+## Entrada em dupla ou grupo
+
+* Um código inicia o grupo no Check-in. Preencha cada pessoa na mesma tela, com nome, pulseira e armário próprios. Avançar só guarda um rascunho; as comandas são registradas juntas ao confirmar a última pessoa.
+* Mostre o cupom e a opção de remover em todas as etapas. Ao remover, descarte as demais pessoas e recupere o rascunho da primeira. Fechar o diálogo descarta o grupo inteiro, sem registrar entrada.
+
 ## Responsividade e revisão
 
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.

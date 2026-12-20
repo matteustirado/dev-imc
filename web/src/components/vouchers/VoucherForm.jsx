@@ -117,6 +117,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
 
   const canSubmit =
     Boolean(formData.name?.trim()) &&
+    (formData.benefitType !== 'companion_entry' || (Number.isInteger(Number(rules.groupSize ?? 2)) && Number(rules.groupSize ?? 2) >= 2 && Number(rules.groupSize ?? 2) <= 8)) &&
     (formData.triggerMode === 'AUTOMATIC' || Boolean(formData.code?.trim()));
 
   return (
@@ -466,10 +467,10 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
             {formData.benefitType === 'companion_entry' && (
               <div className="flex flex-col gap-4 p-5 bg-accent-soft/20 border border-accent/30 rounded-2xl animate-in fade-in slide-in-from-top-2 relative z-40">
                 <div className="flex items-center gap-2 text-xs font-bold text-accent">
-                  <Users size={15} /> Entrada em dupla
+                  <Users size={15} /> Entrada em grupo
                 </div>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Na entrada da primeira pessoa, informe o nome do acompanhante. O sistema gera um código de uso único para o check-in dele.
+                  Preencha o grupo na mesma tela. Todas as entradas serão registradas juntas ao confirmar a última pessoa.
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5">
@@ -484,10 +485,10 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-bold uppercase text-success">Desconto do Acompanhante (%)</label>
+                    <label className="text-[10px] font-bold uppercase text-success">Desconto das demais pessoas (%)</label>
                     <input
                       type="number"
-                      min="1"
+                      min="0"
                       max="100"
                       value={rules.companionDiscountPercent ?? 100}
                       onChange={(e) => updateRule('companionDiscountPercent', Number(e.target.value))}
@@ -495,12 +496,13 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-bold uppercase text-ink-muted">Validade do código do acompanhante (min)</label>
+                    <label className="text-[10px] font-bold uppercase text-ink-muted">Pessoas no grupo</label>
                     <input
                       type="number"
-                      min="5"
-                      value={rules.childValidityMinutes ?? 30}
-                      onChange={(e) => updateRule('childValidityMinutes', Number(e.target.value))}
+                      min="2"
+                      max="8"
+                      value={rules.groupSize ?? 2}
+                      onChange={(e) => updateRule('groupSize', e.target.value)}
                       className="pos-input h-10 font-bold tabular-nums"
                     />
                   </div>

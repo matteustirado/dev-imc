@@ -29,7 +29,9 @@ function getBenefitSummary(voucher) {
     case 'free_item':
       return `${voucher.freeItems?.length || 0} item(ns) grátis`;
     case 'companion_entry':
-      return `Dupla (2º ${rules.companionDiscountPercent ?? 100}% OFF)`;
+      return Number(rules.groupSize ?? 2) > 2
+        ? `Grupo de ${rules.groupSize}: ${rules.companionDiscountPercent ?? 100}% para os demais`
+        : `Dupla (2º: ${rules.companionDiscountPercent ?? 100}%)`;
     case 'buy_x_get_y': {
       const b = rules.buyQty || 1;
       const g = rules.getQty || 1;
@@ -261,7 +263,7 @@ export function VoucherList({
 
                       <div className="flex flex-col items-start gap-1 min-w-0">
                         {isAuto ? (
-                          <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-lg bg-warning-soft text-warning border border-warning/30">
+                          <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-lg bg-warning-soft text-warning border border-warning/30" title={criteriaBadge || undefined}>
                             Automático
                           </span>
                         ) : (
@@ -269,7 +271,7 @@ export function VoucherList({
                             {voucher.code}
                           </span>
                         )}
-                        {criteriaBadge && (
+                        {!isAuto && criteriaBadge && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-accent-soft text-accent border border-accent/25 truncate max-w-full">
                             {criteriaBadge}
                           </span>
