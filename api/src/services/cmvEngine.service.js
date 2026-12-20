@@ -705,7 +705,7 @@ export function buildPeriodClosingReport({
     period: {
       startDate: startDate.toISOString().split('T')[0],
       endDate: endDate.toISOString().split('T')[0],
-      valuationPolicy: 'Snapshots congelados na baixa + custo médio histórico da data; produção interna separada de compras externas; somente comandas fechadas (sem rascunhos/testes).',
+      valuationPolicy: 'Competência por data de checkout (comandas fechadas no período); snapshots congelados na baixa + custo médio histórico da data; produção interna separada de compras externas; sem rascunhos/testes.',
       frozenSnapshotLinesCount,
       openTabsExcludedCount: openTabsExcluded.count || 0,
       openTabsExcludedRevenueBrl: roundMoney(openTabsExcluded.revenueBrl || 0)

@@ -80,11 +80,11 @@ export const getCmvEngineering = async (req, res) => {
           voidedAt: null,
           order: {
             status: { not: 'CANCELLED' },
-            createdAt: { gte: thirtyDaysAgo },
             shift: { unitId },
             checkIn: {
               status: 'CLOSED',
-              isTest: false
+              isTest: false,
+              checkoutAt: { gte: thirtyDaysAgo }
             }
           }
         },
@@ -245,11 +245,11 @@ export const getCmvPeriodClosing = async (req, res) => {
           voidedAt: null,
           order: {
             status: { not: 'CANCELLED' },
-            createdAt: { gte: startDate, lte: endDate },
             shift: { unitId },
             checkIn: {
               status: 'CLOSED',
-              isTest: false
+              isTest: false,
+              checkoutAt: { gte: startDate, lte: endDate }
             }
           }
         },

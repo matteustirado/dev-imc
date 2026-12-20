@@ -55,6 +55,130 @@ function buildReceivedLotCode(nfNumber, date = new Date()) {
   return `NF-${yy}${mm}${dd}-${cleanNf}-${rand}`.slice(0, 60);
 }
 
+async function computeUntrackedFifoRemainingByReceiptItemTx(tx, {
+  inventoryItemId,
+  currentStockBefore,
+  allTrackedActiveLotsQty
+}) {
+  const movements = await tx.stockMovement.findMany({
+    where: { inventoryItemId },
+    include: {
+      inventoryLot: {
+        select: { id: true, origin: true }
+      }
+    },
+    orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }]
+  });
+
+  const untrackedMovs = movements.filter(
+    (m) => !(m.inventoryLot && (m.inventoryLot.origin === 'RECEIVED' || m.inventoryLot.origin === 'PRODUCED'))
+  );
+
+  let ledgerUntrackedNet = 0;
+  for (const mov of untrackedMovs) {
+    ledgerUntrackedNet = roundQty(ledgerUntrackedNet + getSignedDelta(mov));
+  }
+
+  const currentUntrackedStock = roundQty(currentStockBefore - allTrackedActiveLotsQty);
+  if (currentUntrackedStock < -0.01) {
+    return {
+      traceable: false,
+      reason: 'Saldo físico inferior à soma dos lotes rastreados ativos; estorno sem lote bloqueado por segurança.'
+    };
+  }
+
+  const legacyOpeningUntracked = roundQty(currentUntrackedStock - ledgerUntrackedNet);
+  if (legacyOpeningUntracked < -0.01) {
+    return {
+      traceable: false,
+      reason: 'Divergência entre o saldo sem lote e a trilha de movimentos impede identificar a origem da entrada.'
+    };
+  }
+
+  const layers = [];
+  if (legacyOpeningUntracked > EPSILON) {
+    layers.push({ receiptItemId: null, qtyRemaining: legacyOpeningUntracked });
+  }
+
+  const seenReceiptItemIds = new Set();
+  let hadUnmatchedOutbound = false;
+
+  const consumeFifo = (qtyToConsume) => {
+    let rem = roundQty(qtyToConsume);
+    for (const layer of layers) {
+      if (rem <= EPSILON) break;
+      if (layer.qtyRemaining <= EPSILON) continue;
+      const take = roundQty(Math.min(layer.qtyRemaining, rem));
+      layer.qtyRemaining = roundQty(Math.max(0, layer.qtyRemaining - take));
+      rem = roundQty(rem - take);
+    }
+    if (rem > 0.01) {
+      hadUnmatchedOutbound = true;
+    }
+  };
+
+  for (const mov of untrackedMovs) {
+    const qty = roundQty(parseFloat(mov.quantity || 0));
+    if (qty <= 0) continue;
+
+    if (mov.kind === 'RECEIPT') {
+      if (mov.receiptItemId) seenReceiptItemIds.add(mov.receiptItemId);
+      layers.push({ receiptItemId: mov.receiptItemId || null, qtyRemaining: qty });
+    } else if (mov.kind === 'PRODUCTION_IN') {
+      layers.push({ receiptItemId: null, qtyRemaining: qty });
+    } else if (mov.kind === 'ADJUSTMENT') {
+      if (isNegativeAdjustmentReason(mov.reason)) {
+        consumeFifo(qty);
+      } else {
+        layers.push({ receiptItemId: null, qtyRemaining: qty });
+      }
+    } else if (mov.kind === 'REVERSAL') {
+      if (mov.receiptItemId) {
+        let rem = qty;
+        for (const layer of layers) {
+          if (rem <= EPSILON) break;
+          if (layer.receiptItemId !== mov.receiptItemId || layer.qtyRemaining <= EPSILON) continue;
+          const take = roundQty(Math.min(layer.qtyRemaining, rem));
+          layer.qtyRemaining = roundQty(Math.max(0, layer.qtyRemaining - take));
+          rem = roundQty(rem - take);
+        }
+        if (rem > EPSILON) consumeFifo(rem);
+      } else {
+        consumeFifo(qty);
+      }
+    } else if (
+      mov.kind === 'CONSUMPTION' ||
+      mov.kind === 'PRODUCTION_OUT' ||
+      mov.kind === 'LOSS'
+    ) {
+      consumeFifo(qty);
+    }
+  }
+
+  const remainingSum = roundQty(layers.reduce((sum, l) => sum + l.qtyRemaining, 0));
+  if (hadUnmatchedOutbound || Math.abs(remainingSum - Math.max(0, currentUntrackedStock)) > 0.01) {
+    return {
+      traceable: false,
+      reason: 'Não foi possível reconciliar a origem exata do saldo sem lote para estorno físico seguro.'
+    };
+  }
+
+  const remainingByReceiptItemId = new Map();
+  for (const layer of layers) {
+    if (!layer.receiptItemId || layer.qtyRemaining <= EPSILON) continue;
+    remainingByReceiptItemId.set(
+      layer.receiptItemId,
+      roundQty((remainingByReceiptItemId.get(layer.receiptItemId) || 0) + layer.qtyRemaining)
+    );
+  }
+
+  return {
+    traceable: true,
+    seenReceiptItemIds,
+    remainingByReceiptItemId
+  };
+}
+
 async function recomputeInventoryAverageCostTx(tx, {
   inventoryItemId,
   currentStockBefore,
@@ -668,7 +792,6 @@ export const reverseStockReceipt = async (req, res) => {
       }
 
       const involvedItemIds = [...new Set(receipt.stockReceiptItemRecords.map((l) => l.inventoryItemId))];
-      const receiptItemIdsSet = new Set(receipt.stockReceiptItemRecords.map((l) => l.id));
 
       const trackedLotsForItems = involvedItemIds.length > 0
         ? await tx.inventoryLot.findMany({
@@ -688,14 +811,13 @@ export const reverseStockReceipt = async (req, res) => {
           })
         : [];
 
-      const otherTrackedLotsQtyByItem = new Map();
+      const allTrackedLotsQtyByItem = new Map();
       for (const lot of trackedLotsForItems) {
-        if (lot.receiptItemId && receiptItemIdsSet.has(lot.receiptItemId)) continue;
         const rem = roundQty(parseFloat(lot.remainingQty || 0));
         if (rem <= 0) continue;
-        otherTrackedLotsQtyByItem.set(
+        allTrackedLotsQtyByItem.set(
           lot.inventoryItemId,
-          roundQty((otherTrackedLotsQtyByItem.get(lot.inventoryItemId) || 0) + rem)
+          roundQty((allTrackedLotsQtyByItem.get(lot.inventoryItemId) || 0) + rem)
         );
       }
 
@@ -718,7 +840,7 @@ export const reverseStockReceipt = async (req, res) => {
             currentStockBefore: roundQty(parseFloat(line.inventoryItem?.currentStock || 0)),
             reservedStock: roundQty(Math.max(0, parseFloat(line.inventoryItem?.reservedStock || 0))),
             currentAvgBefore: roundQty(parseFloat(line.inventoryItem?.averageCost || 0)),
-            otherTrackedLotsQty: otherTrackedLotsQtyByItem.get(line.inventoryItemId) || 0,
+            allTrackedActiveLotsQty: allTrackedLotsQtyByItem.get(line.inventoryItemId) || 0,
             totalQty: qty,
             totalValue: qty * unitCost,
             lines: [line]
@@ -730,7 +852,24 @@ export const reverseStockReceipt = async (req, res) => {
 
       for (const entry of aggregatedByItem.values()) {
         const freeStock = roundQty(Math.max(0, entry.currentStockBefore - entry.reservedStock));
-        let remainingUntrackedStock = roundQty(Math.max(0, entry.currentStockBefore - entry.otherTrackedLotsQty));
+        const hasUntrackedLines = entry.lines.some((l) => !Array.isArray(l.inventoryLots) || l.inventoryLots.length === 0);
+
+        let untrackedFifo = null;
+        if (hasUntrackedLines) {
+          untrackedFifo = await computeUntrackedFifoRemainingByReceiptItemTx(tx, {
+            inventoryItemId: entry.inventoryItemId,
+            currentStockBefore: entry.currentStockBefore,
+            allTrackedActiveLotsQty: entry.allTrackedActiveLotsQty
+          });
+
+          if (!untrackedFifo.traceable) {
+            throw {
+              status: 409,
+              message: `Estorno físico bloqueado para "${entry.itemName}": ${untrackedFifo.reason}`
+            };
+          }
+        }
+
         const linePlans = [];
         let desiredPhysicalTotal = 0;
 
@@ -750,8 +889,14 @@ export const reverseStockReceipt = async (req, res) => {
             );
             lineDesiredPhysical = roundQty(Math.min(lineQty, ownActiveRemaining));
           } else {
-            lineDesiredPhysical = roundQty(Math.min(lineQty, remainingUntrackedStock));
-            remainingUntrackedStock = roundQty(Math.max(0, remainingUntrackedStock - lineDesiredPhysical));
+            if (!untrackedFifo.seenReceiptItemIds.has(line.id)) {
+              throw {
+                status: 409,
+                message: `Estorno físico bloqueado para "${entry.itemName}": a entrada da NF-e ${receipt.fiscalNumber} não possui movimento rastreável para comprovar a origem do saldo sem lote.`
+              };
+            }
+            const traceableRemaining = untrackedFifo.remainingByReceiptItemId.get(line.id) || 0;
+            lineDesiredPhysical = roundQty(Math.min(lineQty, traceableRemaining));
           }
 
           desiredPhysicalTotal = roundQty(desiredPhysicalTotal + lineDesiredPhysical);
@@ -873,7 +1018,7 @@ export const reverseStockReceipt = async (req, res) => {
                 unitCost: plan.lineUnitCost,
                 reason: `Estorno NF-e ${receipt.fiscalNumber}`,
                 notes: plan.lineAlreadyConsumed > EPSILON
-                  ? `${reason} · Parcial: ${plan.lineAlreadyConsumed} ${entry.measureUnit} já consumido(s) sem reescrever vendas passadas`
+                  ? `${reason} · Parcial (FIFO): ${plan.lineAlreadyConsumed} ${entry.measureUnit} já consumido(s) sem reescrever vendas passadas`
                   : reason,
                 occurredAt: now
               }
@@ -922,7 +1067,7 @@ export const reverseStockReceipt = async (req, res) => {
         await tx.stockReceipt.update({
           where: { id: receipt.id },
           data: {
-            reversalReason: `${reason} (estorno restrito ao saldo remanescente do lote; parcela já consumida preservada)`.slice(0, 255)
+            reversalReason: `${reason} (estorno restrito ao saldo remanescente da nota; parcela já consumida preservada)`.slice(0, 255)
           }
         });
       }
