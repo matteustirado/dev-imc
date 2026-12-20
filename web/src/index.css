@@ -1664,7 +1664,8 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   .lost-photo > img { object-fit: contain; background: var(--close-control); }
   .lost-photo-placeholder { align-content: center; gap: .5rem; border-style: dashed; cursor: pointer; font-size: .8rem; font-weight: 650; }
   .lost-photo-placeholder:hover { background: var(--close-summary); color: var(--close-ink); }
-  .lost-photo-actions { display: flex; gap: .35rem; align-items: center; }
+  .lost-photo-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem; align-items: center; width: min(100%, 11rem); }
+  .lost-photo-actions .voucher-secondary { min-width: 0; }
 
   @media (min-width: 58rem) {
     .lost-controls { grid-template-columns: minmax(0, 1fr) 17rem; }
