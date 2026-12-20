@@ -1,9 +1,11 @@
-import { ArrowDownLeft, ArrowUpRight, RotateCcw, SlidersHorizontal, Loader2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, RotateCcw, SlidersHorizontal, FlaskConical, Loader2 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 const KIND_META = {
   RECEIPT: { label: 'Entrada NF', icon: ArrowDownLeft, cls: 'bg-success-soft text-success border-success/30' },
+  PRODUCTION_IN: { label: 'Produção (+)', icon: FlaskConical, cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  PRODUCTION_OUT: { label: 'Produção (−)', icon: FlaskConical, cls: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30' },
   CONSUMPTION: { label: 'Consumo', icon: ArrowUpRight, cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   LOSS: { label: 'Perda / Avaria', icon: ArrowUpRight, cls: 'bg-danger-soft text-danger border-danger/30' },
   ADJUSTMENT: { label: 'Ajuste', icon: SlidersHorizontal, cls: 'bg-warning-soft text-warning border-warning/30' },

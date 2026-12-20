@@ -1,5 +1,10 @@
 import prisma from '../config/db.js';
 
+function isTestOnlyCheckout(checkout) {
+  const accounts = checkout?.checkoutAccountRecords || [];
+  return accounts.length > 0 && accounts.every((acc) => Boolean(acc.checkIn?.isTest));
+}
+
 function formatMoney(val) {
   return (Number(val) || 0).toLocaleString('pt-BR', {
     minimumFractionDigits: 2,
@@ -124,7 +129,14 @@ export const generateReport = async (req, res) => {
               shift: { unitId },
               createdAt: { gte: range.start, lte: range.end }
             },
-            include: { checkoutPaymentRecords: true },
+            include: {
+              checkoutPaymentRecords: true,
+              checkoutAccountRecords: {
+                include: {
+                  checkIn: { select: { isTest: true } }
+                }
+              }
+            },
             orderBy: { createdAt: 'asc' }
           }),
           prisma.cashMovement.findMany({
@@ -145,6 +157,7 @@ export const generateReport = async (req, res) => {
         };
 
         for (const ck of checkouts) {
+          if (isTestOnlyCheckout(ck)) continue;
           const entry = ensureDay(toDayKey(ck.createdAt));
           entry.revenue += parseFloat(ck.total || 0);
           let cashGross = 0;
@@ -321,7 +334,7 @@ export const generateReport = async (req, res) => {
         const [redemptions, promoOrderItems] = await Promise.all([
           prisma.couponRedemption.findMany({
             where: {
-              checkIn: { shift: { unitId } },
+              checkIn: { isTest: false, shift: { unitId } },
               createdAt: { gte: range.start, lte: range.end }
             },
             include: {
@@ -336,6 +349,7 @@ export const generateReport = async (req, res) => {
               order: {
                 status: { not: 'CANCELLED' },
                 shift: { unitId },
+                checkIn: { isTest: false },
                 createdAt: { gte: range.start, lte: range.end }
               }
             },
@@ -494,10 +508,19 @@ export const generateReport = async (req, res) => {
           },
           include: {
             inventoryItem: { select: { name: true, measureUnit: true, averageCost: true } },
-            actor: { select: { name: true } }
+            actor: { select: { name: true } },
+            orderItem: {
+              select: {
+                order: {
+                  select: { checkIn: { select: { isTest: true } } }
+                }
+              }
+            }
           },
           orderBy: { occurredAt: 'desc' }
         });
+
+        const validMovements = movements.filter((m) => !m.orderItem?.order?.checkIn?.isTest);
 
         const kindLabels = {
           LOSS: 'Perda / Quebra',
@@ -507,7 +530,7 @@ export const generateReport = async (req, res) => {
 
         let totalLossCost = 0;
 
-        const rows = movements.map((m) => {
+        const rows = validMovements.map((m) => {
           const qty = parseFloat(m.quantity || 0);
           const unitCost = m.unitCost !== null ? parseFloat(m.unitCost) : parseFloat(m.inventoryItem?.averageCost || 0);
           const impact = qty * unitCost;
@@ -526,7 +549,7 @@ export const generateReport = async (req, res) => {
 
         result = {
           summary: [
-            { label: 'Ocorrências', value: String(movements.length) },
+            { label: 'Ocorrências', value: String(validMovements.length) },
             { label: 'Custo Total de Perdas', value: `R$ ${formatMoney(totalLossCost)}` }
           ],
           columns: [
@@ -564,11 +587,13 @@ export const generateReport = async (req, res) => {
             (sum, i) => sum + parseFloat(i.quantity || 0) * parseFloat(i.unitCost || 0),
             0
           );
-          totalInjected += receiptTotal;
+          if (rec.status !== 'REVERSED') {
+            totalInjected += receiptTotal;
+          }
 
           return {
             receivedAt: formatDateBr(rec.receivedAt),
-            fiscalNumber: rec.fiscalNumber,
+            fiscalNumber: rec.status === 'REVERSED' ? `${rec.fiscalNumber} (Estornada)` : rec.fiscalNumber,
             supplier: rec.supplier?.name || '-',
             purchaseOrder: rec.purchaseOrder ? `#${rec.purchaseOrder.id.slice(0, 6).toUpperCase()}` : 'Avulsa',
             itemsCount: String(rec.stockReceiptItemRecords.length),
@@ -579,7 +604,7 @@ export const generateReport = async (req, res) => {
         result = {
           summary: [
             { label: 'Notas Recebidas', value: String(receipts.length) },
-            { label: 'Total Injetado', value: `R$ ${formatMoney(totalInjected)}` }
+            { label: 'Total Injetado (Líq.)', value: `R$ ${formatMoney(totalInjected)}` }
           ],
           columns: [
             { key: 'receivedAt', label: 'Recebimento', width: 'w-28' },
@@ -605,12 +630,23 @@ export const generateReport = async (req, res) => {
               kind: 'CONSUMPTION',
               occurredAt: { gte: range.start, lte: range.end }
             },
-            select: { inventoryItemId: true, quantity: true }
+            select: {
+              inventoryItemId: true,
+              quantity: true,
+              orderItem: {
+                select: {
+                  order: {
+                    select: { checkIn: { select: { isTest: true } } }
+                  }
+                }
+              }
+            }
           })
         ]);
 
         const consumedByItem = new Map();
         for (const m of consumptionMovs) {
+          if (m.orderItem?.order?.checkIn?.isTest) continue;
           consumedByItem.set(
             m.inventoryItemId,
             (consumedByItem.get(m.inventoryItemId) || 0) + parseFloat(m.quantity || 0)
@@ -665,7 +701,7 @@ export const generateReport = async (req, res) => {
             { key: 'minStock', label: 'Mínimo', width: 'w-28', align: 'right' },
             { key: 'status', label: 'Situação', width: 'w-28', align: 'right' }
           ],
-          rows: enriched.map(({ severity, consumedRaw, ...row }) => row)
+          rows: enriched.map(({ severity: _severity, consumedRaw: _consumedRaw, ...row }) => row)
         };
         break;
       }
@@ -677,6 +713,7 @@ export const generateReport = async (req, res) => {
             order: {
               status: { not: 'CANCELLED' },
               shift: { unitId },
+              checkIn: { isTest: false },
               createdAt: { gte: range.start, lte: range.end }
             }
           },
@@ -700,10 +737,13 @@ export const generateReport = async (req, res) => {
           }
           const entry = byProduct.get(oi.productId);
           const rev = parseFloat(oi.totalPrice || 0);
-          const unitCmv = parseFloat(oi.product?.costPrice || 0);
+          const lineCost =
+            oi.totalCostSnapshot !== null && oi.totalCostSnapshot !== undefined
+              ? parseFloat(oi.totalCostSnapshot)
+              : parseFloat(oi.product?.costPrice || 0) * oi.quantity;
           entry.qty += oi.quantity;
           entry.revenue += rev;
-          entry.cost += unitCmv * oi.quantity;
+          entry.cost += lineCost;
         }
 
         const sorted = Array.from(byProduct.values()).sort((a, b) => b.revenue - a.revenue);
@@ -733,7 +773,7 @@ export const generateReport = async (req, res) => {
         result = {
           summary: [
             { label: 'Faturamento de Itens', value: `R$ ${formatMoney(totalRevenue)}` },
-            { label: 'CMV Estimado', value: `R$ ${formatMoney(totalCost)}` },
+            { label: 'CMV Realizado/Est.', value: `R$ ${formatMoney(totalCost)}` },
             { label: 'Margem Média', value: `${overallMargin.toFixed(1).replace('.', ',')}%` },
             { label: 'SKUs Vendidos', value: String(sorted.length) }
           ],
@@ -743,7 +783,7 @@ export const generateReport = async (req, res) => {
             { key: 'category', label: 'Categoria', width: 'flex-1' },
             { key: 'qty', label: 'Qtd.', width: 'w-20', align: 'right' },
             { key: 'revenue', label: 'Receita (R$)', width: 'w-32', align: 'right' },
-            { key: 'cost', label: 'CMV Est. (R$)', width: 'w-32', align: 'right' },
+            { key: 'cost', label: 'CMV (R$)', width: 'w-32', align: 'right' },
             { key: 'margin', label: 'Margem', width: 'w-24', align: 'right' }
           ],
           rows
@@ -755,7 +795,10 @@ export const generateReport = async (req, res) => {
         const voidedItems = await prisma.orderItem.findMany({
           where: {
             voidedAt: { not: null, gte: range.start, lte: range.end },
-            order: { shift: { unitId } }
+            order: {
+              shift: { unitId },
+              checkIn: { isTest: false }
+            }
           },
           include: {
             product: { select: { name: true } },
@@ -809,7 +852,7 @@ export const generateReport = async (req, res) => {
           where: {
             kind: { in: ['OPENED', 'REOPENED', 'CHECKED_OUT'] },
             createdAt: { gte: range.start, lte: range.end },
-            checkIn: { shift: { unitId } }
+            checkIn: { isTest: false, shift: { unitId } }
           },
           select: { kind: true, createdAt: true }
         });
@@ -880,7 +923,7 @@ export const generateReport = async (req, res) => {
             where: {
               kind: 'REOPENED',
               createdAt: { gte: range.start, lte: range.end },
-              checkIn: { shift: { unitId } }
+              checkIn: { isTest: false, shift: { unitId } }
             },
             include: {
               locker: { select: { number: true } },
@@ -900,7 +943,7 @@ export const generateReport = async (req, res) => {
             where: {
               kind: 'CHECKED_OUT',
               createdAt: { gte: range.start, lte: range.end },
-              checkIn: { shift: { unitId } }
+              checkIn: { isTest: false, shift: { unitId } }
             }
           })
         ]);

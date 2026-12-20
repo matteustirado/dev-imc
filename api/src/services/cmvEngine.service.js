@@ -1,7 +1,6 @@
 import {
   roundQty,
   roundMoney,
-  normalizeBaseUnit,
   stockQtyToBaseQty,
   evaluateOfferEligibility
 } from './procurementEngine.service.js';
@@ -10,17 +9,35 @@ import {
   evaluateRecipeVersion
 } from './recipeEngine.service.js';
 
+const EPSILON = 0.0001;
+
+function isNegativeAdjustmentReason(reason) {
+  const clean = String(reason || '').toLowerCase();
+  return (
+    clean.includes('(-)') ||
+    clean.includes('falta') ||
+    clean.includes('redução') ||
+    clean.includes('reducao') ||
+    clean.includes('negativ') ||
+    clean.includes('baixa')
+  );
+}
+
 export function getSignedMovementDelta(movement) {
   const qty = roundQty(parseFloat(movement?.quantity || 0));
   if (qty <= 0) return 0;
 
-  if (movement.kind === 'RECEIPT') return qty;
-  if (movement.kind === 'CONSUMPTION' || movement.kind === 'LOSS' || movement.kind === 'REVERSAL') {
+  if (movement.kind === 'RECEIPT' || movement.kind === 'PRODUCTION_IN') return qty;
+  if (
+    movement.kind === 'CONSUMPTION' ||
+    movement.kind === 'PRODUCTION_OUT' ||
+    movement.kind === 'LOSS' ||
+    movement.kind === 'REVERSAL'
+  ) {
     return -qty;
   }
   if (movement.kind === 'ADJUSTMENT') {
-    const reason = String(movement.reason || '');
-    return reason.includes('(-)') ? -qty : qty;
+    return isNegativeAdjustmentReason(movement.reason) ? -qty : qty;
   }
   return 0;
 }
@@ -235,9 +252,10 @@ export function buildCmvEngineeringRows({
   contractedCostMap = new Map(),
   salesByProductId = new Map()
 }) {
-  const recipeMapById = new Map(recipes.map((r) => [r.id, r]));
+  const activeFinalRecipes = recipes.filter((r) => !r.isDraft);
+  const recipeMapById = new Map(activeFinalRecipes.map((r) => [r.id, r]));
 
-  const rows = recipes
+  const rows = activeFinalRecipes
     .filter((r) => r.kind !== 'SUB_RECIPE')
     .map((recipe) => {
       const version = recipe.versions?.find((v) => v.isCurrent) || recipe.versions?.[0] || null;
@@ -324,13 +342,13 @@ export function buildCmvEngineeringRows({
 
   const withSalesWeight = validForSimple.filter((r) => r.soldQty30d > 0 && r.salePrice > 0);
   let weightedCmvPct = null;
-  let weightBasis = 'Sem vendas no período';
+  let weightBasis = 'Sem vendas realizadas no período';
 
   if (withSalesWeight.length > 0) {
     const weightedCostSum = withSalesWeight.reduce((sum, r) => sum + r.costs.recipe * r.soldQty30d, 0);
     const weightedRevSum = withSalesWeight.reduce((sum, r) => sum + r.salePrice * r.soldQty30d, 0);
     weightedCmvPct = weightedRevSum > 0 ? roundMoney((weightedCostSum / weightedRevSum) * 100) : null;
-    weightBasis = 'Mix de vendas dos últimos 30 dias';
+    weightBasis = 'Mix de vendas fechadas (últimos 30 dias)';
   } else if (validForSimple.length > 0) {
     const totalCost = validForSimple.reduce((sum, r) => sum + r.costs.recipe, 0);
     const totalPrice = validForSimple.reduce((sum, r) => sum + r.salePrice, 0);
@@ -351,104 +369,199 @@ export function buildCmvEngineeringRows({
   };
 }
 
+function replayItemHistoricalValuation(item, itemMovements, { startMs, endMs }) {
+  const currentStock = roundQty(parseFloat(item.currentStock || 0));
+  const fallbackAvg = roundQty(parseFloat(item.averageCost || 0));
+
+  let totalLedgerDelta = 0;
+  let deltaAfterEnd = 0;
+  let deltaInPeriod = 0;
+
+  for (const mov of itemMovements) {
+    const signedDelta = getSignedMovementDelta(mov);
+    const movMs = new Date(mov.occurredAt).getTime();
+    totalLedgerDelta = roundQty(totalLedgerDelta + signedDelta);
+    if (movMs > endMs) {
+      deltaAfterEnd = roundQty(deltaAfterEnd + signedDelta);
+    } else if (movMs >= startMs && movMs <= endMs) {
+      deltaInPeriod = roundQty(deltaInPeriod + signedDelta);
+    }
+  }
+
+  const closingQty = Math.max(0, roundQty(currentStock - deltaAfterEnd));
+  const openingQty = Math.max(0, roundQty(closingQty - deltaInPeriod));
+
+  const legacyBaseQty = roundQty(Math.max(0, currentStock - totalLedgerDelta));
+  let runningQty = legacyBaseQty;
+  let runningAvg = legacyBaseQty > EPSILON ? fallbackAvg : 0;
+  let lastPositiveCost = runningAvg;
+
+  let openingAvgCost = runningAvg;
+  let openingCaptured = false;
+  let closingAvgCost = runningAvg;
+
+  for (const mov of itemMovements) {
+    const movMs = new Date(mov.occurredAt).getTime();
+
+    if (!openingCaptured && movMs >= startMs) {
+      openingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
+      openingCaptured = true;
+    }
+
+    if (movMs > endMs) break;
+
+    const receiptStatus = mov.receiptItem?.receipt?.status || null;
+    if (receiptStatus === 'REVERSED') {
+      continue;
+    }
+
+    const qty = roundQty(parseFloat(mov.quantity || 0));
+    if (qty <= 0) continue;
+
+    const unitCost =
+      mov.unitCost !== null && mov.unitCost !== undefined && Number(mov.unitCost) > 0
+        ? roundQty(parseFloat(mov.unitCost))
+        : 0;
+
+    const isPositiveInbound =
+      mov.kind === 'RECEIPT' ||
+      mov.kind === 'PRODUCTION_IN' ||
+      (mov.kind === 'ADJUSTMENT' && !isNegativeAdjustmentReason(mov.reason));
+
+    if (isPositiveInbound) {
+      if (unitCost > 0) {
+        lastPositiveCost = unitCost;
+        if (runningQty > EPSILON && runningAvg > 0) {
+          runningAvg = roundQty(((runningQty * runningAvg) + (qty * unitCost)) / (runningQty + qty));
+        } else {
+          runningAvg = unitCost;
+        }
+      }
+      runningQty = roundQty(runningQty + qty);
+    } else {
+      runningQty = roundQty(Math.max(0, runningQty - qty));
+    }
+
+    closingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
+  }
+
+  if (!openingCaptured) {
+    openingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
+  }
+  if (closingAvgCost <= 0 && closingQty > EPSILON) {
+    closingAvgCost = openingAvgCost > 0 ? openingAvgCost : fallbackAvg;
+  }
+
+  return {
+    openingQty,
+    closingQty,
+    openingAvgCost,
+    closingAvgCost,
+    openingValue: roundMoney(openingQty * openingAvgCost),
+    closingValue: roundMoney(closingQty * closingAvgCost)
+  };
+}
+
 export function buildPeriodClosingReport({
   inventoryItems = [],
-  movementsSinceStart = [],
+  allMovements = [],
   soldOrderItems = [],
   recipes = [],
   startDate,
-  endDate
+  endDate,
+  openTabsExcluded = { count: 0, revenueBrl: 0 }
 }) {
   const startMs = startDate.getTime();
   const endMs = endDate.getTime();
 
   const itemMap = new Map(inventoryItems.map((i) => [i.id, i]));
-  const recipeMapById = new Map(recipes.map((r) => [r.id, r]));
+  const activeFinalRecipes = recipes.filter((r) => !r.isDraft);
+  const recipeMapById = new Map(activeFinalRecipes.map((r) => [r.id, r]));
 
-  // Mapa de custo unitário teórico por Product (prioriza ficha ativa, depois ProductStockComponent)
   const recipeByProductId = new Map();
-  for (const r of recipes) {
+  for (const r of activeFinalRecipes) {
     if (r.productId && r.kind !== 'SUB_RECIPE' && !recipeByProductId.has(r.productId)) {
       recipeByProductId.set(r.productId, r);
     }
   }
 
-  // Reconstroi saldos de abertura (startDate) e fechamento (endDate) a partir do currentStock atual
-  const deltaAfterEndByItem = new Map();
-  const deltaInPeriodByItem = new Map();
-
-  let netPurchasesValue = 0;
-  let receiptsValue = 0;
-  let reversalsValue = 0;
-  let lossesValue = 0;
-  let adjustmentsNetValue = 0;
-  let consumptionMovementsValue = 0;
-
-  for (const mov of movementsSinceStart) {
-    const movMs = new Date(mov.occurredAt).getTime();
-    const signedDelta = getSignedMovementDelta(mov);
-    const inv = itemMap.get(mov.inventoryItemId);
-    const fallbackUnitCost = inv ? parseFloat(inv.averageCost || 0) : 0;
-    const unitCost = mov.unitCost !== null && mov.unitCost !== undefined && Number(mov.unitCost) > 0
-      ? Number(mov.unitCost)
-      : fallbackUnitCost;
-
-    if (movMs > endMs) {
-      deltaAfterEndByItem.set(
-        mov.inventoryItemId,
-        roundQty((deltaAfterEndByItem.get(mov.inventoryItemId) || 0) + signedDelta)
-      );
-      continue;
+  const movementsByItemId = new Map();
+  for (const mov of allMovements) {
+    if (mov.orderItem?.order?.checkIn?.isTest) continue;
+    if (!movementsByItemId.has(mov.inventoryItemId)) {
+      movementsByItemId.set(mov.inventoryItemId, []);
     }
-
-    if (movMs >= startMs && movMs <= endMs) {
-      deltaInPeriodByItem.set(
-        mov.inventoryItemId,
-        roundQty((deltaInPeriodByItem.get(mov.inventoryItemId) || 0) + signedDelta)
-      );
-
-      const qtyAbs = Math.abs(signedDelta);
-      const val = roundMoney(qtyAbs * unitCost);
-
-      if (mov.kind === 'RECEIPT') {
-        receiptsValue = roundMoney(receiptsValue + val);
-        netPurchasesValue = roundMoney(netPurchasesValue + val);
-      } else if (mov.kind === 'REVERSAL') {
-        reversalsValue = roundMoney(reversalsValue + val);
-        netPurchasesValue = roundMoney(netPurchasesValue - val);
-      } else if (mov.kind === 'LOSS') {
-        lossesValue = roundMoney(lossesValue + val);
-      } else if (mov.kind === 'ADJUSTMENT') {
-        adjustmentsNetValue = roundMoney(adjustmentsNetValue + signedDelta * unitCost);
-      } else if (mov.kind === 'CONSUMPTION') {
-        consumptionMovementsValue = roundMoney(consumptionMovementsValue + val);
-      }
-    }
+    movementsByItemId.get(mov.inventoryItemId).push(mov);
   }
 
   let openingStockValue = 0;
   let closingStockValue = 0;
+  const historicalClosingAvgByItemId = new Map();
 
   for (const item of inventoryItems) {
-    const current = roundQty(parseFloat(item.currentStock || 0));
-    const avgCost = parseFloat(item.averageCost || 0);
-    const deltaAfterEnd = deltaAfterEndByItem.get(item.id) || 0;
-    const deltaInPeriod = deltaInPeriodByItem.get(item.id) || 0;
-
-    const closingQty = Math.max(0, roundQty(current - deltaAfterEnd));
-    const openingQty = Math.max(0, roundQty(closingQty - deltaInPeriod));
-
-    closingStockValue = roundMoney(closingStockValue + closingQty * avgCost);
-    openingStockValue = roundMoney(openingStockValue + openingQty * avgCost);
+    const itemMovs = movementsByItemId.get(item.id) || [];
+    const val = replayItemHistoricalValuation(item, itemMovs, { startMs, endMs });
+    openingStockValue = roundMoney(openingStockValue + val.openingValue);
+    closingStockValue = roundMoney(closingStockValue + val.closingValue);
+    historicalClosingAvgByItemId.set(item.id, val.closingAvgCost);
   }
 
-  const measuredCmvBrl = roundMoney(openingStockValue + netPurchasesValue - closingStockValue);
+  let externalReceiptsValue = 0;
+  let externalReversalsValue = 0;
+  let netExternalPurchasesValue = 0;
+  let productionInValue = 0;
+  let productionOutValue = 0;
+  let lossesValue = 0;
+  let adjustmentsNetValue = 0;
+  let consumptionMovementsValue = 0;
 
-  // Vendas reais do período + CMV Teórico Realizado
+  for (const mov of allMovements) {
+    if (mov.orderItem?.order?.checkIn?.isTest) continue;
+
+    const movMs = new Date(mov.occurredAt).getTime();
+    if (movMs < startMs || movMs > endMs) continue;
+
+    const signedDelta = getSignedMovementDelta(mov);
+    const inv = itemMap.get(mov.inventoryItemId);
+    const historicalCost = historicalClosingAvgByItemId.get(mov.inventoryItemId) || 0;
+    const fallbackUnitCost = historicalCost > 0 ? historicalCost : (inv ? parseFloat(inv.averageCost || 0) : 0);
+    const unitCost =
+      mov.unitCost !== null && mov.unitCost !== undefined && Number(mov.unitCost) > 0
+        ? Number(mov.unitCost)
+        : fallbackUnitCost;
+
+    const qtyAbs = Math.abs(signedDelta);
+    const val = roundMoney(qtyAbs * unitCost);
+
+    const isLegacyProductionIn = mov.kind === 'RECEIPT' && Boolean(mov.productionBatchId);
+    const isLegacyProductionOut = mov.kind === 'CONSUMPTION' && Boolean(mov.productionBatchId);
+
+    if (mov.kind === 'PRODUCTION_IN' || isLegacyProductionIn) {
+      productionInValue = roundMoney(productionInValue + val);
+    } else if (mov.kind === 'PRODUCTION_OUT' || isLegacyProductionOut) {
+      productionOutValue = roundMoney(productionOutValue + val);
+    } else if (mov.kind === 'RECEIPT') {
+      externalReceiptsValue = roundMoney(externalReceiptsValue + val);
+      netExternalPurchasesValue = roundMoney(netExternalPurchasesValue + val);
+    } else if (mov.kind === 'REVERSAL') {
+      externalReversalsValue = roundMoney(externalReversalsValue + val);
+      netExternalPurchasesValue = roundMoney(netExternalPurchasesValue - val);
+    } else if (mov.kind === 'LOSS') {
+      lossesValue = roundMoney(lossesValue + val);
+    } else if (mov.kind === 'ADJUSTMENT') {
+      adjustmentsNetValue = roundMoney(adjustmentsNetValue + signedDelta * unitCost);
+    } else if (mov.kind === 'CONSUMPTION') {
+      consumptionMovementsValue = roundMoney(consumptionMovementsValue + val);
+    }
+  }
+
+  const measuredCmvBrl = roundMoney(openingStockValue + netExternalPurchasesValue - closingStockValue);
+
   let periodRevenueBrl = 0;
   let theoreticalCmvBrl = 0;
   let soldUnitsCount = 0;
   let unmappedSalesRevenueBrl = 0;
+  let frozenSnapshotLinesCount = 0;
   const productBreakdownMap = new Map();
 
   for (const oi of soldOrderItems) {
@@ -459,37 +572,68 @@ export function buildPeriodClosingReport({
     periodRevenueBrl = roundMoney(periodRevenueBrl + lineRevenue);
     soldUnitsCount += qty;
 
-    let unitCost = null;
-    let costSource = 'UNMAPPED';
+    let lineTheoreticalCost = null;
+    let costSource = 'Sem ficha';
 
-    const linkedRecipe = recipeByProductId.get(oi.productId);
-    if (linkedRecipe) {
-      const ver = linkedRecipe.versions?.find((v) => v.isCurrent) || linkedRecipe.versions?.[0];
-      const ev = evaluateRecipeVersion(linkedRecipe, ver, { recipeMapById });
-      if (!ev.hasUnpricedComponents && ev.costPerYield > 0) {
-        unitCost = ev.costPerYield;
-        costSource = `Ficha v${ver?.versionNumber || 1}`;
+    if (oi.totalCostSnapshot !== null && oi.totalCostSnapshot !== undefined) {
+      lineTheoreticalCost = roundMoney(parseFloat(oi.totalCostSnapshot));
+      frozenSnapshotLinesCount += 1;
+      costSource = oi.recipeVersionSnapshot?.versionNumber
+        ? `Snapshot Ficha v${oi.recipeVersionSnapshot.versionNumber}`
+        : (oi.costSourceSnapshot === 'RECIPE_VERSION' ? 'Snapshot Ficha' : 'Snapshot Baixa');
+    } else if (oi.unitCostSnapshot !== null && oi.unitCostSnapshot !== undefined) {
+      lineTheoreticalCost = roundMoney(parseFloat(oi.unitCostSnapshot) * qty);
+      frozenSnapshotLinesCount += 1;
+      costSource = 'Snapshot Baixa';
+    } else if (Array.isArray(oi.stockMovementRecords) && oi.stockMovementRecords.length > 0) {
+      const consumptionMovs = oi.stockMovementRecords.filter((m) => m.kind === 'CONSUMPTION');
+      if (consumptionMovs.length > 0) {
+        let movCostSum = 0;
+        let hasValidCost = true;
+        for (const m of consumptionMovs) {
+          const mUnitCost = m.unitCost !== null && m.unitCost !== undefined && Number(m.unitCost) > 0
+            ? Number(m.unitCost)
+            : (historicalClosingAvgByItemId.get(m.inventoryItemId) || 0);
+          if (!(mUnitCost > 0)) hasValidCost = false;
+          movCostSum += roundQty(parseFloat(m.quantity || 0)) * mUnitCost;
+        }
+        if (hasValidCost && movCostSum > 0) {
+          lineTheoreticalCost = roundMoney(movCostSum);
+          costSource = 'Baixa Histórica';
+        }
       }
     }
 
-    if (unitCost === null && oi.product?.productStockComponentRecords?.length > 0) {
+    if (lineTheoreticalCost === null) {
+      const linkedRecipe = recipeByProductId.get(oi.productId);
+      if (linkedRecipe) {
+        const ver = linkedRecipe.versions?.find((v) => v.isCurrent) || linkedRecipe.versions?.[0];
+        const ev = evaluateRecipeVersion(linkedRecipe, ver, { recipeMapById });
+        if (!ev.hasUnpricedComponents && ev.costPerYield > 0) {
+          lineTheoreticalCost = roundMoney(ev.costPerYield * qty);
+          costSource = `Ficha v${ver?.versionNumber || 1} (legado)`;
+        }
+      }
+    }
+
+    if (lineTheoreticalCost === null && oi.product?.productStockComponentRecords?.length > 0) {
       let compSum = 0;
       let valid = true;
       for (const comp of oi.product.productStockComponentRecords) {
-        const inv = comp.inventoryItem;
-        const avg = parseFloat(inv?.averageCost || 0);
+        const histAvg = historicalClosingAvgByItemId.get(comp.inventoryItemId) || 0;
+        const avg = histAvg > 0 ? histAvg : parseFloat(comp.inventoryItem?.averageCost || 0);
         if (!(avg > 0)) valid = false;
         compSum += parseFloat(comp.quantity || 0) * avg;
       }
       if (valid && compSum > 0) {
-        unitCost = roundMoney(compSum);
-        costSource = 'Composição PDV';
+        lineTheoreticalCost = roundMoney(compSum * qty);
+        costSource = 'Composição PDV (legado)';
       }
     }
 
-    const lineTheoreticalCost = unitCost !== null ? roundMoney(unitCost * qty) : 0;
-    if (unitCost === null) {
+    if (lineTheoreticalCost === null) {
       unmappedSalesRevenueBrl = roundMoney(unmappedSalesRevenueBrl + lineRevenue);
+      lineTheoreticalCost = 0;
     } else {
       theoreticalCmvBrl = roundMoney(theoreticalCmvBrl + lineTheoreticalCost);
     }
@@ -507,6 +651,9 @@ export function buildPeriodClosingReport({
     prev.qtySold += qty;
     prev.revenue = roundMoney(prev.revenue + lineRevenue);
     prev.theoreticalCost = roundMoney(prev.theoreticalCost + lineTheoreticalCost);
+    if (prev.costSource === 'Sem ficha' && costSource !== 'Sem ficha') {
+      prev.costSource = costSource;
+    }
     productBreakdownMap.set(pKey, prev);
   }
 
@@ -527,25 +674,34 @@ export function buildPeriodClosingReport({
     ? roundMoney((measuredCmvBrl / periodRevenueBrl) * 100)
     : null;
 
+  const productionNetVarianceBrl = roundMoney(productionInValue - productionOutValue);
   const grossVarianceBrl = roundMoney(measuredCmvBrl - theoreticalCmvBrl);
   const unexplainedVarianceBrl = roundMoney(
-    measuredCmvBrl - theoreticalCmvBrl - lossesValue + adjustmentsNetValue
+    measuredCmvBrl - theoreticalCmvBrl - lossesValue + adjustmentsNetValue + productionNetVarianceBrl
   );
 
   return {
     period: {
       startDate: startDate.toISOString().split('T')[0],
       endDate: endDate.toISOString().split('T')[0],
-      valuationPolicy: 'Estoque valorizado a Custo Médio Móvel atual; compras líquidas pelo custo unitário de entrada em NF.'
+      valuationPolicy: 'Snapshots congelados na baixa + custo médio histórico da data; produção interna separada de compras externas; somente comandas fechadas (sem rascunhos/testes).',
+      frozenSnapshotLinesCount,
+      openTabsExcludedCount: openTabsExcluded.count || 0,
+      openTabsExcludedRevenueBrl: roundMoney(openTabsExcluded.revenueBrl || 0)
     },
     inventoryCmv: {
       openingStockValue,
-      receiptsValue,
-      reversalsValue,
-      netPurchasesValue,
+      receiptsValue: externalReceiptsValue,
+      reversalsValue: externalReversalsValue,
+      netPurchasesValue: netExternalPurchasesValue,
       closingStockValue,
       measuredCmvBrl,
       measuredCmvPct
+    },
+    internalProduction: {
+      productionInValue,
+      productionOutValue,
+      productionNetVarianceBrl
     },
     theoreticalCmv: {
       periodRevenueBrl,
@@ -561,6 +717,7 @@ export function buildPeriodClosingReport({
       theoreticalCmvBrl,
       lossesValue,
       adjustmentsNetValue,
+      productionNetVarianceBrl,
       consumptionMovementsValue,
       grossVarianceBrl,
       unexplainedVarianceBrl

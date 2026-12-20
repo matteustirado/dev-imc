@@ -6,6 +6,11 @@ import {
 
 const MANAGER_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
 
+function isTestOnlyCheckout(checkout) {
+  const accounts = checkout?.checkoutAccountRecords || [];
+  return accounts.length > 0 && accounts.every((acc) => Boolean(acc.checkIn?.isTest));
+}
+
 function formatCompanyInfo(settings, unitName) {
   return {
     name: settings?.companyName || unitName || 'Vórtice Club',
@@ -96,6 +101,7 @@ export const getCurrentCloseData = async (req, res) => {
       prisma.checkIn.count({
         where: {
           status: 'OPEN',
+          isTest: false,
           shift: { unitId }
         }
       }),
@@ -470,7 +476,12 @@ export const finalizeShiftClose = async (req, res) => {
             cashMovementRecords: true,
             checkoutRecords: {
               include: {
-                checkoutPaymentRecords: true
+                checkoutPaymentRecords: true,
+                checkoutAccountRecords: {
+                  include: {
+                    checkIn: { select: { isTest: true } }
+                  }
+                }
               }
             }
           }
@@ -506,6 +517,7 @@ export const finalizeShiftClose = async (req, res) => {
       let totalChangeGiven = 0;
 
       for (const checkout of activeShift.checkoutRecords) {
+        if (isTestOnlyCheckout(checkout)) continue;
         totalChangeGiven += parseFloat(checkout.change || 0);
         for (const payment of checkout.checkoutPaymentRecords) {
           const amt = parseFloat(payment.amount || 0);

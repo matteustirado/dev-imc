@@ -14,6 +14,149 @@ import {
   computePurchaseOrderStatusTx
 } from './stock.helpers.js';
 
+const EPSILON = 0.0001;
+
+function isNegativeAdjustmentReason(reason) {
+  const clean = String(reason || '').toLowerCase();
+  return (
+    clean.includes('(-)') ||
+    clean.includes('falta') ||
+    clean.includes('redução') ||
+    clean.includes('reducao') ||
+    clean.includes('negativ') ||
+    clean.includes('baixa')
+  );
+}
+
+function buildReceivedLotCode(nfNumber, date = new Date()) {
+  const yy = String(date.getFullYear()).slice(-2);
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const cleanNf = String(nfNumber || '').replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase() || 'NF';
+  const rand = Math.random().toString(36).slice(2, 5).toUpperCase();
+  return `NF-${yy}${mm}${dd}-${cleanNf}-${rand}`.slice(0, 60);
+}
+
+async function recomputeInventoryAverageCostTx(tx, {
+  inventoryItemId,
+  currentStockBefore,
+  currentAvgBefore,
+  reversedValueTotal,
+  nextStock,
+  reversedReceiptId,
+  reversedReceiptAt
+}) {
+  const movements = await tx.stockMovement.findMany({
+    where: { inventoryItemId },
+    include: {
+      receiptItem: {
+        select: {
+          receiptId: true,
+          receipt: {
+            select: {
+              id: true,
+              status: true,
+              receivedAt: true
+            }
+          }
+        }
+      }
+    },
+    orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }]
+  });
+
+  let runningQty = 0;
+  let runningAvg = 0;
+  let lastPositiveCost = 0;
+  let ledgerNetWithoutReversed = 0;
+  let hasNewerConfirmedReceipt = false;
+
+  for (const mov of movements) {
+    const movReceipt = mov.receiptItem?.receipt || null;
+    const isFromReversedReceipt = Boolean(
+      movReceipt &&
+      (movReceipt.status === 'REVERSED' || movReceipt.id === reversedReceiptId)
+    );
+
+    if (isFromReversedReceipt) continue;
+
+    if (
+      mov.kind === 'RECEIPT' &&
+      movReceipt &&
+      movReceipt.status === 'CONFIRMED' &&
+      movReceipt.receivedAt &&
+      reversedReceiptAt &&
+      new Date(movReceipt.receivedAt).getTime() > new Date(reversedReceiptAt).getTime()
+    ) {
+      hasNewerConfirmedReceipt = true;
+    }
+
+    const qty = roundQty(parseFloat(mov.quantity || 0));
+    if (qty <= 0) continue;
+
+    const unitCost =
+      mov.unitCost !== null && mov.unitCost !== undefined
+        ? roundQty(parseFloat(mov.unitCost))
+        : 0;
+
+    if (mov.kind === 'RECEIPT' || mov.kind === 'PRODUCTION_IN') {
+      if (unitCost > 0) {
+        lastPositiveCost = unitCost;
+        if (runningQty > EPSILON && runningAvg > 0) {
+          runningAvg = roundQty(((runningQty * runningAvg) + (qty * unitCost)) / (runningQty + qty));
+        } else {
+          runningAvg = unitCost;
+        }
+      }
+      runningQty = roundQty(runningQty + qty);
+      ledgerNetWithoutReversed = roundQty(ledgerNetWithoutReversed + qty);
+    } else if (mov.kind === 'ADJUSTMENT') {
+      if (isNegativeAdjustmentReason(mov.reason)) {
+        runningQty = roundQty(Math.max(0, runningQty - qty));
+        ledgerNetWithoutReversed = roundQty(ledgerNetWithoutReversed - qty);
+      } else {
+        if (unitCost > 0) {
+          lastPositiveCost = unitCost;
+          if (runningQty > EPSILON && runningAvg > 0) {
+            runningAvg = roundQty(((runningQty * runningAvg) + (qty * unitCost)) / (runningQty + qty));
+          } else {
+            runningAvg = unitCost;
+          }
+        }
+        runningQty = roundQty(runningQty + qty);
+        ledgerNetWithoutReversed = roundQty(ledgerNetWithoutReversed + qty);
+      }
+    } else if (
+      mov.kind === 'CONSUMPTION' ||
+      mov.kind === 'PRODUCTION_OUT' ||
+      mov.kind === 'LOSS' ||
+      mov.kind === 'REVERSAL'
+    ) {
+      runningQty = roundQty(Math.max(0, runningQty - qty));
+      ledgerNetWithoutReversed = roundQty(ledgerNetWithoutReversed - qty);
+    }
+  }
+
+  const unrecordedLegacyStock = roundQty(nextStock - ledgerNetWithoutReversed);
+
+  if (Math.abs(unrecordedLegacyStock) <= 0.01) {
+    if (runningAvg > 0) return runningAvg;
+    if (lastPositiveCost > 0) return lastPositiveCost;
+    return 0;
+  }
+
+  if (unrecordedLegacyStock > 0.01 && !hasNewerConfirmedReceipt && nextStock > EPSILON) {
+    const remainingValue = (currentStockBefore * currentAvgBefore) - reversedValueTotal;
+    if (Number.isFinite(remainingValue) && remainingValue > 0) {
+      return roundQty(remainingValue / nextStock);
+    }
+  }
+
+  if (runningAvg > 0) return runningAvg;
+  if (lastPositiveCost > 0) return lastPositiveCost;
+  return nextStock > EPSILON ? roundQty(currentAvgBefore) : 0;
+}
+
 export const getStockReceipts = async (req, res) => {
   try {
     const unitId = req.user.unitId;
@@ -109,6 +252,7 @@ export const createStockReceipt = async (req, res) => {
     }
 
     const issuedOn = parseDateOnlyUtc(date) || new Date();
+    const now = new Date();
 
     const receipt = await prisma.$transaction(async (tx) => {
       let linkedPo = null;
@@ -243,7 +387,7 @@ export const createStockReceipt = async (req, res) => {
             incomingByPoLineId.set(matchedPoLine.id, nextIncoming);
 
             const projectedTotal = roundQty(matchedPoLine.receivedQty + nextIncoming);
-            if (projectedTotal > matchedPoLine.orderedQty + 0.0001) {
+            if (projectedTotal > matchedPoLine.orderedQty + EPSILON) {
               if (!allowExcess || !canApproveExcess) {
                 throw {
                   status: 400,
@@ -330,7 +474,7 @@ export const createStockReceipt = async (req, res) => {
 
         let nextAvg = prevAvg;
         if (line.unitCost > 0) {
-          if (prevStock > 0) {
+          if (prevStock > EPSILON) {
             nextAvg = roundQty(((prevStock * prevAvg) + (line.receivedQty * line.unitCost)) / nextStock);
           } else {
             nextAvg = line.unitCost;
@@ -367,6 +511,48 @@ export const createStockReceipt = async (req, res) => {
           }
         });
 
+        let createdLotId = null;
+        if (line.expiresOn || (line.inv.requiresValidityLabel && line.inv.openedShelfLifeDays)) {
+          const expiresAt = line.expiresOn
+            ? new Date(Date.UTC(
+                line.expiresOn.getUTCFullYear(),
+                line.expiresOn.getUTCMonth(),
+                line.expiresOn.getUTCDate(),
+                23,
+                59,
+                59
+              ))
+            : new Date(now.getTime() + Number(line.inv.openedShelfLifeDays) * 24 * 60 * 60 * 1000);
+
+          const shelfLifeDays = Math.max(
+            1,
+            Math.round((expiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000))
+          );
+
+          const lotCode = line.lotCode || buildReceivedLotCode(cleanNfNumber, now);
+
+          const receivedLot = await tx.inventoryLot.create({
+            data: {
+              unitId,
+              inventoryItemId: line.inv.id,
+              receiptItemId: receiptItem.id,
+              lotCode,
+              origin: 'RECEIVED',
+              status: 'ACTIVE',
+              initialQty: line.receivedQty,
+              remainingQty: line.receivedQty,
+              unitLabel: line.inv.measureUnit,
+              manufacturedAt: now,
+              expiresAt,
+              shelfLifeDays,
+              storageCondition: line.inv.storageCondition || 'Ambiente seco e fresco',
+              notes: `Recebimento NF-e ${cleanNfNumber} (${supplierRecord.name})`,
+              createdById: actorId
+            }
+          });
+          createdLotId = receivedLot.id;
+        }
+
         const conversionNote =
           line.selectedPack && line.receivedPacks
             ? ` · ${line.receivedPacks}× ${line.selectedPack.packName} (${parseFloat(line.selectedPack.packContent)} ${line.inv.baseUnit})`
@@ -377,6 +563,7 @@ export const createStockReceipt = async (req, res) => {
             inventoryItemId: line.inv.id,
             actorId,
             receiptItemId: receiptItem.id,
+            inventoryLotId: createdLotId,
             kind: 'RECEIPT',
             quantity: line.receivedQty,
             unitCost: line.unitCost,
@@ -441,6 +628,7 @@ export const reverseStockReceipt = async (req, res) => {
     const actorId = req.user.id;
     const { id } = req.params;
     const reason = String(req.body?.reason || 'Estorno de recebimento').trim().slice(0, 255);
+    const now = new Date();
 
     const outcome = await prisma.$transaction(async (tx) => {
       const receipt = await tx.stockReceipt.findFirst({
@@ -448,7 +636,10 @@ export const reverseStockReceipt = async (req, res) => {
         include: {
           supplier: true,
           stockReceiptItemRecords: {
-            include: { inventoryItem: true }
+            include: {
+              inventoryItem: true,
+              inventoryLots: true
+            }
           }
         }
       });
@@ -460,48 +651,165 @@ export const reverseStockReceipt = async (req, res) => {
         throw { status: 409, message: 'Este recebimento já foi estornado.' };
       }
 
+      const aggregatedByItem = new Map();
       for (const line of receipt.stockReceiptItemRecords) {
         const qty = roundQty(parseFloat(line.quantity || 0));
         if (qty <= 0) continue;
 
-        const currentStock = roundQty(parseFloat(line.inventoryItem?.currentStock || 0));
-        if (currentStock + 0.0001 < qty) {
+        const unitCost = roundQty(parseFloat(line.unitCost || 0));
+        const existing = aggregatedByItem.get(line.inventoryItemId);
+        if (existing) {
+          existing.totalQty = roundQty(existing.totalQty + qty);
+          existing.totalValue = existing.totalValue + qty * unitCost;
+          existing.lines.push(line);
+        } else {
+          aggregatedByItem.set(line.inventoryItemId, {
+            inventoryItemId: line.inventoryItemId,
+            itemName: line.inventoryItem?.name || 'item',
+            measureUnit: line.inventoryItem?.measureUnit || 'UN',
+            currentStockBefore: roundQty(parseFloat(line.inventoryItem?.currentStock || 0)),
+            reservedStock: roundQty(Math.max(0, parseFloat(line.inventoryItem?.reservedStock || 0))),
+            currentAvgBefore: roundQty(parseFloat(line.inventoryItem?.averageCost || 0)),
+            totalQty: qty,
+            totalValue: qty * unitCost,
+            lines: [line]
+          });
+        }
+      }
+
+      for (const entry of aggregatedByItem.values()) {
+        const freeStock = roundQty(Math.max(0, entry.currentStockBefore - entry.reservedStock));
+        if (entry.reservedStock > EPSILON && freeStock < EPSILON) {
           throw {
             status: 409,
-            message: `Não é possível estornar "${line.inventoryItem?.name || 'item'}": saldo atual (${currentStock}) menor que a quantidade recebida (${qty}).`
+            message: `Não é possível estornar "${entry.itemName}" enquanto houver ${entry.reservedStock} ${entry.measureUnit} reservado(s) em pedidos na fila. Finalize ou cancele os pedidos pendentes primeiro.`
           };
         }
-
-        const nextStock = roundQty(Math.max(0, currentStock - qty));
-
-        await tx.inventoryItem.update({
-          where: { id: line.inventoryItemId },
-          data: { currentStock: nextStock }
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            inventoryItemId: line.inventoryItemId,
-            actorId,
-            receiptItemId: line.id,
-            kind: 'REVERSAL',
-            quantity: qty,
-            unitCost: parseFloat(line.unitCost || 0),
-            reason: `Estorno NF-e ${receipt.fiscalNumber}`,
-            notes: reason
-          }
-        });
       }
 
       await tx.stockReceipt.update({
         where: { id: receipt.id },
         data: {
           status: 'REVERSED',
-          reversedAt: new Date(),
+          reversedAt: now,
           reversedById: actorId,
           reversalReason: reason
         }
       });
+
+      const costRecomputations = [];
+      let totalAlreadyConsumedLines = 0;
+
+      for (const entry of aggregatedByItem.values()) {
+        const freeStock = roundQty(Math.max(0, entry.currentStockBefore - entry.reservedStock));
+        const physicalReversedQty = roundQty(Math.min(entry.totalQty, freeStock));
+        const alreadyConsumedQty = roundQty(Math.max(0, entry.totalQty - physicalReversedQty));
+        const nextStock = roundQty(Math.max(entry.reservedStock, entry.currentStockBefore - physicalReversedQty));
+
+        if (alreadyConsumedQty > EPSILON) {
+          totalAlreadyConsumedLines += 1;
+        }
+
+        let remainingPhysicalToRecord = physicalReversedQty;
+
+        for (const line of entry.lines) {
+          const lineQty = roundQty(parseFloat(line.quantity || 0));
+          const lineUnitCost = roundQty(parseFloat(line.unitCost || 0));
+          if (lineQty <= 0) continue;
+
+          const linePhysicalRev = roundQty(Math.min(lineQty, remainingPhysicalToRecord));
+          const lineAlreadyConsumed = roundQty(Math.max(0, lineQty - linePhysicalRev));
+          remainingPhysicalToRecord = roundQty(Math.max(0, remainingPhysicalToRecord - linePhysicalRev));
+
+          let lotReversedRemaining = linePhysicalRev;
+          for (const lot of line.inventoryLots || []) {
+            if (lot.status !== 'ACTIVE' || lotReversedRemaining <= EPSILON) continue;
+            const lotRem = roundQty(parseFloat(lot.remainingQty || 0));
+            if (lotRem <= 0) continue;
+            const deductLot = roundQty(Math.min(lotRem, lotReversedRemaining));
+            const nextLotRem = roundQty(Math.max(0, lotRem - deductLot));
+            await tx.inventoryLot.update({
+              where: { id: lot.id },
+              data: {
+                remainingQty: nextLotRem,
+                ...(nextLotRem <= EPSILON
+                  ? {
+                      status: 'DISCARDED',
+                      remainingQty: 0,
+                      discardedById: actorId,
+                      discardedAt: now,
+                      discardReason: `Estorno NF-e ${receipt.fiscalNumber}`
+                    }
+                  : {})
+              }
+            });
+            lotReversedRemaining = roundQty(Math.max(0, lotReversedRemaining - deductLot));
+          }
+
+          if (linePhysicalRev > EPSILON) {
+            await tx.stockMovement.create({
+              data: {
+                inventoryItemId: line.inventoryItemId,
+                actorId,
+                receiptItemId: line.id,
+                kind: 'REVERSAL',
+                quantity: linePhysicalRev,
+                unitCost: lineUnitCost,
+                reason: `Estorno NF-e ${receipt.fiscalNumber}`,
+                notes: lineAlreadyConsumed > EPSILON
+                  ? `${reason} · Parcial: ${lineAlreadyConsumed} ${entry.measureUnit} já consumido(s) sem reescrever vendas passadas`
+                  : reason,
+                occurredAt: now
+              }
+            });
+          }
+        }
+
+        const nextAvgCost = await recomputeInventoryAverageCostTx(tx, {
+          inventoryItemId: entry.inventoryItemId,
+          currentStockBefore: entry.currentStockBefore,
+          currentAvgBefore: entry.currentAvgBefore,
+          reversedValueTotal: entry.totalValue,
+          nextStock,
+          reversedReceiptId: receipt.id,
+          reversedReceiptAt: receipt.receivedAt
+        });
+
+        await tx.inventoryItem.update({
+          where: { id: entry.inventoryItemId },
+          data: {
+            currentStock: nextStock,
+            averageCost: nextAvgCost
+          }
+        });
+
+        const avgReceiptUnitCost = entry.totalQty > 0 ? roundQty(entry.totalValue / entry.totalQty) : 0;
+        const consumedCostImpactBrl = alreadyConsumedQty > EPSILON
+          ? roundMoney(alreadyConsumedQty * (avgReceiptUnitCost - nextAvgCost))
+          : 0;
+
+        costRecomputations.push({
+          inventoryItemId: entry.inventoryItemId,
+          itemName: entry.itemName,
+          receivedQty: entry.totalQty,
+          physicalReversedQty,
+          alreadyConsumedQty,
+          previousStock: entry.currentStockBefore,
+          nextStock,
+          previousAverageCost: entry.currentAvgBefore,
+          nextAverageCost: nextAvgCost,
+          consumedCostImpactBrl
+        });
+      }
+
+      if (totalAlreadyConsumedLines > 0) {
+        await tx.stockReceipt.update({
+          where: { id: receipt.id },
+          data: {
+            reversalReason: `${reason} (estorno com parcela já consumida; vendas passadas preservadas)`.slice(0, 255)
+          }
+        });
+      }
 
       let nextPoStatus = null;
       if (receipt.purchaseOrderId) {
@@ -526,18 +834,25 @@ export const reverseStockReceipt = async (req, res) => {
             supplier: receipt.supplier?.name || null,
             purchaseOrderId: receipt.purchaseOrderId,
             nextPoStatus,
-            reason
+            reason,
+            hadAlreadyConsumedStock: totalAlreadyConsumedLines > 0,
+            costRecomputations
           }
         }
       });
 
-      return { nextPoStatus };
+      return { nextPoStatus, costRecomputations, hadAlreadyConsumedStock: totalAlreadyConsumedLines > 0 };
     });
 
     const io = req.app.get('io');
     if (io) io.emit('stock_updated', { unitId });
 
-    return res.json({ success: true, nextPoStatus: outcome.nextPoStatus });
+    return res.json({
+      success: true,
+      nextPoStatus: outcome.nextPoStatus,
+      hadAlreadyConsumedStock: outcome.hadAlreadyConsumedStock,
+      costRecomputations: outcome.costRecomputations
+    });
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ error: error.message });

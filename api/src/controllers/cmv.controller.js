@@ -27,7 +27,7 @@ export const getCmvEngineering = async (req, res) => {
 
     const [recipes, quoteOffers, poItems, recentSales, openRounds, purchaseOrders, confirmedReceipts] = await Promise.all([
       prisma.recipe.findMany({
-        where: { unitId, isActive: true },
+        where: { unitId, isActive: true, isDraft: false },
         include: {
           product: {
             include: { category: { select: { name: true } } }
@@ -49,7 +49,7 @@ export const getCmvEngineering = async (req, res) => {
       }),
       prisma.quoteOffer.findMany({
         where: {
-          quoteRound: { unitId },
+          quoteRound: { unitId, status: { not: 'CANCELLED' } },
           status: 'ACTIVE'
         },
         include: {
@@ -81,7 +81,11 @@ export const getCmvEngineering = async (req, res) => {
           order: {
             status: { not: 'CANCELLED' },
             createdAt: { gte: thirtyDaysAgo },
-            shift: { unitId }
+            shift: { unitId },
+            checkIn: {
+              status: 'CLOSED',
+              isTest: false
+            }
           }
         },
         select: {
@@ -137,7 +141,6 @@ export const getCmvEngineering = async (req, res) => {
       salesByProductId
     });
 
-    // Separação obrigatória: Orçamento Estimado | Pedido Comprometido | Recebido | Pago
     let budgetEstimatedTotal = 0;
     for (const round of openRounds) {
       const ev = evaluateQuoteRound({
@@ -145,7 +148,7 @@ export const getCmvEngineering = async (req, res) => {
         requisitionItems: round.requisition?.items || [],
         offers: round.offers || [],
         planningMode: 'EXCEL_V06',
-        rankingMode: 'V06_UNIT_BASE'
+        rankingMode: 'EFFECTIVE_COST'
       });
       budgetEstimatedTotal = roundMoney(budgetEstimatedTotal + (ev.summary?.estimatedTotal || 0));
     }
@@ -206,16 +209,31 @@ export const getCmvPeriodClosing = async (req, res) => {
       return res.status(400).json({ error: 'A data inicial deve ser menor ou igual à data final.' });
     }
 
-    const [inventoryItems, movementsSinceStart, soldOrderItems, recipes] = await Promise.all([
+    const [inventoryItems, allMovements, soldOrderItems, openTabOrderItems, recipes] = await Promise.all([
       prisma.inventoryItem.findMany({
         where: { unitId, isActive: true }
       }),
       prisma.stockMovement.findMany({
         where: {
-          inventoryItem: { unitId },
-          occurredAt: { gte: startDate }
+          inventoryItem: { unitId }
         },
-        orderBy: { occurredAt: 'asc' }
+        include: {
+          receiptItem: {
+            select: {
+              receipt: { select: { status: true } }
+            }
+          },
+          orderItem: {
+            select: {
+              order: {
+                select: {
+                  checkIn: { select: { isTest: true } }
+                }
+              }
+            }
+          }
+        },
+        orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }]
       }),
       prisma.orderItem.findMany({
         where: {
@@ -223,10 +241,25 @@ export const getCmvPeriodClosing = async (req, res) => {
           order: {
             status: { not: 'CANCELLED' },
             createdAt: { gte: startDate, lte: endDate },
-            shift: { unitId }
+            shift: { unitId },
+            checkIn: {
+              status: 'CLOSED',
+              isTest: false
+            }
           }
         },
         include: {
+          recipeVersionSnapshot: {
+            select: { id: true, versionNumber: true }
+          },
+          stockMovementRecords: {
+            select: {
+              kind: true,
+              quantity: true,
+              unitCost: true,
+              inventoryItemId: true
+            }
+          },
           product: {
             include: {
               category: { select: { name: true } },
@@ -237,8 +270,26 @@ export const getCmvPeriodClosing = async (req, res) => {
           }
         }
       }),
+      prisma.orderItem.findMany({
+        where: {
+          voidedAt: null,
+          order: {
+            status: { not: 'CANCELLED' },
+            createdAt: { gte: startDate, lte: endDate },
+            shift: { unitId },
+            checkIn: {
+              status: 'OPEN',
+              isTest: false
+            }
+          }
+        },
+        select: {
+          totalPrice: true,
+          order: { select: { checkInId: true } }
+        }
+      }),
       prisma.recipe.findMany({
-        where: { unitId, isActive: true },
+        where: { unitId, isActive: true, isDraft: false },
         include: {
           versions: {
             where: { isCurrent: true },
@@ -252,13 +303,24 @@ export const getCmvPeriodClosing = async (req, res) => {
       })
     ]);
 
+    const openCheckInIds = new Set();
+    let openTabsRevenueBrl = 0;
+    for (const oi of openTabOrderItems) {
+      if (oi.order?.checkInId) openCheckInIds.add(oi.order.checkInId);
+      openTabsRevenueBrl += parseFloat(oi.totalPrice || 0);
+    }
+
     const report = buildPeriodClosingReport({
       inventoryItems,
-      movementsSinceStart,
+      allMovements,
       soldOrderItems,
       recipes,
       startDate,
-      endDate
+      endDate,
+      openTabsExcluded: {
+        count: openCheckInIds.size,
+        revenueBrl: roundMoney(openTabsRevenueBrl)
+      }
     });
 
     return res.json(report);

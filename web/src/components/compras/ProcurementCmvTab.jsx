@@ -9,6 +9,7 @@ import {
   SlidersHorizontal,
   CalendarRange,
   Search,
+  FlaskConical,
   X
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
@@ -147,7 +148,7 @@ export function ProcurementCmvTab({ isManager = false }) {
               <strong className="text-xl font-black text-ink tabular-nums">
                 {formatCmvOrPending(projected.simpleAvgCmvPct)}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">Projeção uniforme por ficha ativa</span>
+              <span className="text-[10.5px] text-ink-muted">Projeção uniforme por ficha ativa (sem rascunhos)</span>
             </div>
 
             <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
@@ -215,7 +216,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                 ) : filteredRows.length === 0 ? (
                   <div className="py-12 text-center surface-solid rounded-3xl border border-dashed border-solid-border-strong text-sm text-ink-muted">
                     {rows.length === 0
-                      ? 'Cadastre fichas técnicas em Fichas & Produção para acompanhar CMV e simular preços.'
+                      ? 'Cadastre fichas técnicas finalizadas em Fichas & Produção para acompanhar CMV e simular preços.'
                       : 'Nenhuma ficha encontrada neste filtro.'}
                   </div>
                 ) : filteredRows.map((row) => {
@@ -373,9 +374,18 @@ export function ProcurementCmvTab({ isManager = false }) {
                 </div>
               </div>
               <span className="text-[11px] text-ink-muted">
-                {closing?.period?.valuationPolicy || 'Valoração a Custo Médio Móvel + NFs confirmadas.'}
+                {closing?.period?.valuationPolicy || 'Snapshots congelados na baixa + custo médio histórico da data.'}
               </span>
             </div>
+
+            {closing?.period?.openTabsExcludedCount > 0 && (
+              <div className="px-4 py-2.5 rounded-2xl bg-accent-soft/25 border border-accent/25 text-xs font-semibold text-ink flex items-center gap-2 shrink-0">
+                <AlertTriangle size={14} className="text-accent shrink-0" />
+                <span>
+                  {closing.period.openTabsExcludedCount} comanda(s) ainda aberta(s) ({formatCurrency(closing.period.openTabsExcludedRevenueBrl)}) foram deixadas fora do fechamento realizado.
+                </span>
+              </div>
+            )}
 
             {loadingClosing ? (
               <div className="py-14 flex justify-center"><Loader2 size={26} className="animate-spin text-accent" /></div>
@@ -383,12 +393,12 @@ export function ProcurementCmvTab({ isManager = false }) {
               <>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
                   <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-1.5">
-                    <span className="text-[11px] font-bold uppercase text-ink-muted">Receita de Produtos (Período)</span>
+                    <span className="text-[11px] font-bold uppercase text-ink-muted">Receita Realizada (Comandas Fechadas)</span>
                     <strong className="text-2xl font-black text-ink tabular-nums">
                       {formatCurrency(closing.theoreticalCmv.periodRevenueBrl)}
                     </strong>
                     <span className="text-xs text-ink-muted">
-                      {closing.theoreticalCmv.soldUnitsCount} un. vendidas · {closing.theoreticalCmv.mappedRevenuePct}% com ficha/composição
+                      {closing.theoreticalCmv.soldUnitsCount} un. vendidas · {closing.theoreticalCmv.mappedRevenuePct}% com custo congelado/ficha
                     </span>
                   </div>
 
@@ -403,7 +413,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                       </span>
                     </div>
                     <span className="text-xs text-ink-muted">
-                      Vendas efetivas × custo de ficha/composição
+                      Baseado nos custos congelados no momento da baixa
                     </span>
                   </div>
 
@@ -418,7 +428,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                       </span>
                     </div>
                     <span className="text-xs text-ink-muted">
-                      Est. Inicial + Compras Líq. − Est. Final
+                      Est. Inicial + Compras Externas Líq. − Est. Final
                     </span>
                   </div>
                 </div>
@@ -426,15 +436,15 @@ export function ProcurementCmvTab({ isManager = false }) {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 shrink-0">
                   <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-3">
                     <h3 className="text-sm font-bold text-ink border-b border-solid-border pb-2.5">
-                      Fórmula do CMV Apurado (Inventário)
+                      Fórmula do CMV Apurado (Compras Externas)
                     </h3>
                     <div className="flex flex-col gap-2 text-xs">
                       <div className="flex justify-between">
-                        <span className="text-ink-muted">Estoque Inicial Valorizado ({closing.period.startDate})</span>
+                        <span className="text-ink-muted">Estoque Inicial Histórico ({closing.period.startDate})</span>
                         <strong className="tabular-nums text-ink">{formatCurrency(closing.inventoryCmv.openingStockValue)}</strong>
                       </div>
                       <div className="flex justify-between">
-                        <span className="text-ink-muted">(+) Entradas Confirmadas (NFs)</span>
+                        <span className="text-ink-muted">(+) Compras Externas Confirmadas (NFs)</span>
                         <strong className="tabular-nums text-success">+ {formatCurrency(closing.inventoryCmv.receiptsValue)}</strong>
                       </div>
                       {closing.inventoryCmv.reversalsValue > 0 && (
@@ -444,7 +454,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                         </div>
                       )}
                       <div className="flex justify-between">
-                        <span className="text-ink-muted">(−) Estoque Final Valorizado ({closing.period.endDate})</span>
+                        <span className="text-ink-muted">(−) Estoque Final Histórico ({closing.period.endDate})</span>
                         <strong className="tabular-nums text-ink">− {formatCurrency(closing.inventoryCmv.closingStockValue)}</strong>
                       </div>
                       <div className="flex justify-between pt-2.5 border-t border-solid-border text-sm">
@@ -452,6 +462,22 @@ export function ProcurementCmvTab({ isManager = false }) {
                         <strong className="tabular-nums text-accent">{formatCurrency(closing.inventoryCmv.measuredCmvBrl)}</strong>
                       </div>
                     </div>
+
+                    {(closing.internalProduction?.productionInValue > 0 || closing.internalProduction?.productionOutValue > 0) && (
+                      <div className="mt-1 pt-3 border-t border-solid-border flex flex-col gap-1.5 text-xs">
+                        <span className="text-[10.5px] font-bold uppercase text-ink-muted flex items-center gap-1.5">
+                          <FlaskConical size={12} className="text-emerald-400" /> Produção Interna (separada de compras)
+                        </span>
+                        <div className="flex justify-between">
+                          <span className="text-ink-muted">Insumos consumidos em produção</span>
+                          <strong className="tabular-nums text-ink">{formatCurrency(closing.internalProduction.productionOutValue)}</strong>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-ink-muted">Lotes preparados gerados</span>
+                          <strong className="tabular-nums text-emerald-400">{formatCurrency(closing.internalProduction.productionInValue)}</strong>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-3">
@@ -492,7 +518,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                 <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-3">
                   <h3 className="text-sm font-bold text-ink">Desempenho por Produto Vendido no Período</h3>
                   {closing.productSales.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-ink-muted">Nenhuma venda registrada no período selecionado.</div>
+                    <div className="py-8 text-center text-xs text-ink-muted">Nenhuma venda fechada registrada no período selecionado.</div>
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       {closing.productSales.map((p) => (

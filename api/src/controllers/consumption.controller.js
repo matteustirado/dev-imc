@@ -1,5 +1,9 @@
 import prisma from '../config/db.js';
 import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
+import {
+  reserveOrderItemStockTx,
+  confirmOrderItemStockTx
+} from '../services/stockLedger.service.js';
 
 const MAX_DISTINCT_ITEMS_PER_ORDER = 50;
 const MAX_QTY_PER_ITEM = 50;
@@ -191,6 +195,7 @@ export const getCustomerTab = async (req, res) => {
     return res.json({
       checkInId: checkIn.id,
       comandaCode: checkIn.comandaCode,
+      isTest: Boolean(checkIn.isTest),
       locale: checkIn.locale || 'pt',
       playerId: checkIn.playerId,
       playerDcode: checkIn.player?.dcode || '',
@@ -328,7 +333,6 @@ export const createConsumptionOrder = async (req, res) => {
       }
 
       const targetShiftId = resolvedShift?.id || checkIn.shiftId;
-
       const settings = await tx.unitSettings.findUnique({ where: { unitId } });
 
       const productIds = [...new Set(requestedItems.map((i) => i.productId))];
@@ -360,7 +364,7 @@ export const createConsumptionOrder = async (req, res) => {
 
       for (const reqItem of requestedItems) {
         const product = productMap.get(reqItem.productId);
-        if (!product || !product.isAvailable) {
+        if (!product || !product.isAvailable || product.isDraft || (!product.isFree && product.price === null)) {
           throw { status: 409, message: `O produto "${product?.name || 'selecionado'}" não está disponível no momento.` };
         }
 
@@ -513,29 +517,23 @@ export const createConsumptionOrder = async (req, res) => {
 
         createdItems.push(createdItem);
 
-        const components = line.product?.productStockComponentRecords || [];
-        for (const comp of components) {
-          const deductQty = parseFloat(comp.quantity) * line.quantity;
-          if (deductQty <= 0) continue;
-
-          await tx.inventoryItem.updateMany({
-            where: { id: comp.inventoryItemId, unitId },
-            data: {
-              currentStock: {
-                decrement: deductQty
-              }
-            }
+        if (isDoneNow) {
+          await confirmOrderItemStockTx(tx, {
+            unitId,
+            orderItemId: createdItem.id,
+            actorId,
+            reason: `Consumo ${checkIn.comandaCode} · ${line.labelSnapshot}`,
+            product: line.product,
+            soldQuantity: line.quantity,
+            now
           });
-
-          await tx.stockMovement.create({
-            data: {
-              inventoryItemId: comp.inventoryItemId,
-              actorId,
-              orderItemId: createdItem.id,
-              kind: 'CONSUMPTION',
-              quantity: deductQty,
-              reason: `Consumo ${checkIn.comandaCode} · ${line.labelSnapshot}`
-            }
+        } else {
+          await reserveOrderItemStockTx(tx, {
+            unitId,
+            orderItemId: createdItem.id,
+            product: line.product,
+            soldQuantity: line.quantity,
+            now
           });
         }
       }
@@ -682,68 +680,95 @@ export const deliverQueueItem = async (req, res) => {
     const actorRole = req.user.role;
     const { orderItemId } = req.params;
 
-    const existing = await prisma.orderItem.findFirst({
-      where: {
-        id: orderItemId,
-        voidedAt: null,
-        order: {
-          shift: { unitId }
-        }
-      },
-      include: {
-        order: {
-          select: { checkInId: true }
-        }
-      }
-    });
-
-    if (!existing) {
-      return res.status(404).json({ error: 'Pedido não encontrado nesta unidade.' });
-    }
-
-    if (!canDeliverStation(actorRole, existing.fulfillmentStation)) {
-      return res.status(403).json({ error: 'Seu perfil não possui permissão para baixar pedidos desta estação.' });
-    }
-
     const now = new Date();
 
-    const updated = await prisma.orderItem.updateMany({
-      where: {
-        id: orderItemId,
-        voidedAt: null,
-        fulfillmentStatus: 'PENDING'
-      },
-      data: {
-        fulfillmentStatus: 'DELIVERED',
-        consumedAt: now,
-        deliveredAt: now,
-        deliveredById: actorId
-      }
-    });
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.orderItem.findFirst({
+        where: {
+          id: orderItemId,
+          voidedAt: null,
+          order: {
+            shift: { unitId }
+          }
+        },
+        include: {
+          order: {
+            select: {
+              checkInId: true,
+              checkIn: { select: { comandaCode: true } }
+            }
+          },
+          product: {
+            include: { productStockComponentRecords: true }
+          }
+        }
+      });
 
-    if (updated.count !== 1) {
-      return res.status(409).json({ error: 'Este item já foi marcado como entregue ou cancelado.' });
-    }
+      if (!existing) {
+        throw { status: 404, message: 'Pedido não encontrado nesta unidade.' };
+      }
+
+      if (!canDeliverStation(actorRole, existing.fulfillmentStation)) {
+        throw { status: 403, message: 'Seu perfil não possui permissão para baixar pedidos desta estação.' };
+      }
+
+      const updated = await tx.orderItem.updateMany({
+        where: {
+          id: orderItemId,
+          voidedAt: null,
+          fulfillmentStatus: 'PENDING'
+        },
+        data: {
+          fulfillmentStatus: 'DELIVERED',
+          consumedAt: now,
+          deliveredAt: now,
+          deliveredById: actorId
+        }
+      });
+
+      if (updated.count !== 1) {
+        throw { status: 409, message: 'Este item já foi marcado como entregue ou cancelado.' };
+      }
+
+      await confirmOrderItemStockTx(tx, {
+        unitId,
+        orderItemId: existing.id,
+        actorId,
+        reason: `Consumo ${existing.order.checkIn?.comandaCode || ''} · ${existing.labelSnapshot || existing.product?.name || 'Item'}`.trim(),
+        product: existing.product,
+        soldQuantity: existing.quantity,
+        now
+      });
+
+      return {
+        checkInId: existing.order.checkInId,
+        station: existing.fulfillmentStation
+      };
+    });
 
     const io = req.app.get('io');
     if (io) {
       io.emit('bar_queue_updated', {
         unitId,
-        stations: [existing.fulfillmentStation]
+        stations: [result.station]
       });
       io.emit('consumption_updated', {
         unitId,
-        checkInId: existing.order.checkInId
+        checkInId: result.checkInId
       });
+      io.emit('stock_updated', { unitId });
     }
 
     return res.json({
       success: true,
       orderItemId,
-      station: existing.fulfillmentStation,
+      station: result.station,
       deliveredAt: now
     });
   } catch (error) {
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
     console.error('Erro ao confirmar entrega do pedido:', error);
     return res.status(500).json({ error: 'Erro interno ao marcar pedido como entregue.' });
   }

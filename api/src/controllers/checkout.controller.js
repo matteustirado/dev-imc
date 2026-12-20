@@ -4,6 +4,11 @@ import {
   calculateVoucherEffect
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import {
+  confirmOrderItemStockTx,
+  releaseOrderItemReservationsTx,
+  discardOrderItemStockTx
+} from '../services/stockLedger.service.js';
 
 const PAYMENT_METHOD_MAP = {
   PIX: 'PIX',
@@ -162,7 +167,8 @@ export const getCheckoutAccount = async (req, res) => {
           price: unitPrice,
           isDeposit: false,
           isFree: unitPrice === 0,
-          itemType: 'consumption'
+          itemType: 'consumption',
+          fulfillmentStatus: orderItem.fulfillmentStatus
         });
       }
     }
@@ -170,6 +176,7 @@ export const getCheckoutAccount = async (req, res) => {
     return res.json({
       checkInId: checkIn.id,
       comandaCode: checkIn.comandaCode,
+      isTest: Boolean(checkIn.isTest),
       locale: checkIn.locale || 'pt',
       guestName: checkIn.player?.nickname || 'Cliente',
       playerDcode: checkIn.player?.dcode || '',
@@ -328,7 +335,12 @@ export const processCheckout = async (req, res) => {
             where: { status: 'UNPAID' },
             include: {
               items: {
-                where: { voidedAt: null }
+                where: { voidedAt: null },
+                include: {
+                  product: {
+                    include: { productStockComponentRecords: true }
+                  }
+                }
               }
             }
           }
@@ -453,6 +465,8 @@ export const processCheckout = async (req, res) => {
       let voidedTotalValue = 0;
       let canceledEntryTotal = 0;
       let canceledExtraDaysTotal = 0;
+      let stockTouched = false;
+      const touchedStations = new Set();
       const auditVoidedItems = [];
       const auditCanceledEntries = [];
       const perAccountTotals = [];
@@ -521,6 +535,7 @@ export const processCheckout = async (req, res) => {
             if (voidedSet.has(item.id)) {
               const itemLabel = item.labelSnapshot || 'Item';
               const voidApproval = claimVoidApproval(ci.id, item.id, itemLabel);
+              const wasPending = item.fulfillmentStatus === 'PENDING';
 
               voidedItemsCount += item.quantity;
               voidedTotalValue += itemTotal;
@@ -530,6 +545,7 @@ export const processCheckout = async (req, res) => {
                 label: itemLabel,
                 qty: item.quantity,
                 total: Number(itemTotal.toFixed(2)),
+                stockAction: wasPending ? 'RESERVATION_RELEASED' : 'DISCARDED_AS_LOSS',
                 approvalId: voidApproval?.id || null
               });
 
@@ -542,11 +558,57 @@ export const processCheckout = async (req, res) => {
                 data: {
                   voidedAt: now,
                   voidedById: actorId,
-                  voidReason: voidReasonNote.slice(0, 240)
+                  voidReason: voidReasonNote.slice(0, 240),
+                  ...(wasPending ? { fulfillmentStatus: 'CANCELLED' } : {})
                 }
               });
+
+              if (wasPending) {
+                if (item.fulfillmentStation === 'SOFT' || item.fulfillmentStation === 'PREP') {
+                  touchedStations.add(item.fulfillmentStation);
+                }
+                await releaseOrderItemReservationsTx(tx, {
+                  unitId,
+                  orderItemId: item.id,
+                  now
+                });
+              } else {
+                await discardOrderItemStockTx(tx, {
+                  unitId,
+                  orderItemId: item.id,
+                  actorId,
+                  reason: voidReasonNote,
+                  now
+                });
+              }
+              stockTouched = true;
             } else {
               consumptionSum += itemTotal;
+
+              if (item.fulfillmentStatus === 'PENDING') {
+                if (item.fulfillmentStation === 'SOFT' || item.fulfillmentStation === 'PREP') {
+                  touchedStations.add(item.fulfillmentStation);
+                }
+                await tx.orderItem.update({
+                  where: { id: item.id },
+                  data: {
+                    fulfillmentStatus: 'DELIVERED',
+                    consumedAt: now,
+                    deliveredAt: now,
+                    deliveredById: actorId
+                  }
+                });
+                await confirmOrderItemStockTx(tx, {
+                  unitId,
+                  orderItemId: item.id,
+                  actorId,
+                  reason: `Consumo ${ci.comandaCode} · ${item.labelSnapshot || item.product?.name || 'Item'}`,
+                  product: item.product,
+                  soldQuantity: item.quantity,
+                  now
+                });
+                stockTouched = true;
+              }
             }
           }
         }
@@ -844,6 +906,8 @@ export const processCheckout = async (req, res) => {
         voidedItemsCount,
         voidedTotalValue: Number(voidedTotalValue.toFixed(2)),
         canceledEntriesTotal: Number((canceledEntryTotal + canceledExtraDaysTotal).toFixed(2)),
+        stockTouched,
+        touchedStations: Array.from(touchedStations),
         company: {
           name: settings?.companyName || 'Vórtice Club',
           cnpj: settings?.cnpj || '',
@@ -860,6 +924,10 @@ export const processCheckout = async (req, res) => {
       io.emit('lockers_updated', { unitId });
       io.emit('returns_updated', { unitId });
       if (voucherCode) io.emit('vouchers_updated', { unitId });
+      if (outcome.stockTouched) io.emit('stock_updated', { unitId });
+      if (outcome.touchedStations.length > 0) {
+        io.emit('bar_queue_updated', { unitId, stations: outcome.touchedStations });
+      }
     }
 
     if (
@@ -903,7 +971,15 @@ export const processCheckout = async (req, res) => {
       });
     }
 
-    const { comandaCodes, voidedItemsCount, voidedTotalValue, canceledEntriesTotal, ...publicOutcome } = outcome;
+    const {
+      comandaCodes,
+      voidedItemsCount,
+      voidedTotalValue,
+      canceledEntriesTotal,
+      stockTouched,
+      touchedStations,
+      ...publicOutcome
+    } = outcome;
 
     return res.status(201).json({
       success: true,

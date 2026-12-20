@@ -18,8 +18,22 @@ function assertDeveloper(req, res) {
   return true;
 }
 
+function roundQty(val) {
+  return Math.round((Number(val || 0) + Number.EPSILON) * 10000) / 10000;
+}
+
+function generateTestCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 5; i++) {
+    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `TST${suffix}`;
+}
+
 function computeStockRestorations(movements) {
   const deltaByItem = new Map();
+  const deltaByLot = new Map();
 
   for (const mov of movements) {
     const qty = Math.abs(Number(mov.quantity || 0));
@@ -33,11 +47,104 @@ function computeStockRestorations(movements) {
     }
 
     if (delta !== 0) {
-      deltaByItem.set(mov.inventoryItemId, (deltaByItem.get(mov.inventoryItemId) || 0) + delta);
+      deltaByItem.set(mov.inventoryItemId, roundQty((deltaByItem.get(mov.inventoryItemId) || 0) + delta));
+    }
+
+    if (mov.inventoryLotId && (mov.kind === 'CONSUMPTION' || mov.kind === 'LOSS')) {
+      deltaByLot.set(mov.inventoryLotId, roundQty((deltaByLot.get(mov.inventoryLotId) || 0) + qty));
     }
   }
 
-  return deltaByItem;
+  return { deltaByItem, deltaByLot };
+}
+
+async function restoreReservationsAndMovementsTx(tx, { orderItemIds, stockMovements }) {
+  const activeReservations = orderItemIds.length > 0
+    ? await tx.stockReservation.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          status: 'RESERVED'
+        },
+        select: { id: true, inventoryItemId: true, quantity: true }
+      })
+    : [];
+
+  const reservedToRelease = new Map();
+  for (const res of activeReservations) {
+    const qty = roundQty(parseFloat(res.quantity || 0));
+    if (qty > 0) {
+      reservedToRelease.set(
+        res.inventoryItemId,
+        roundQty((reservedToRelease.get(res.inventoryItemId) || 0) + qty)
+      );
+    }
+  }
+
+  for (const [inventoryItemId, releaseQty] of reservedToRelease.entries()) {
+    const item = await tx.inventoryItem.findUnique({
+      where: { id: inventoryItemId },
+      select: { id: true, reservedStock: true }
+    });
+    if (item) {
+      const nextReserved = roundQty(Math.max(0, parseFloat(item.reservedStock || 0) - releaseQty));
+      await tx.inventoryItem.update({
+        where: { id: item.id },
+        data: { reservedStock: nextReserved }
+      });
+    }
+  }
+
+  if (orderItemIds.length > 0) {
+    await tx.stockReservation.deleteMany({
+      where: { orderItemId: { in: orderItemIds } }
+    });
+  }
+
+  const { deltaByItem, deltaByLot } = computeStockRestorations(stockMovements);
+
+  if (orderItemIds.length > 0) {
+    await tx.stockMovement.deleteMany({
+      where: { orderItemId: { in: orderItemIds } }
+    });
+  }
+
+  for (const [inventoryItemId, delta] of deltaByItem.entries()) {
+    if (delta > 0.00001) {
+      await tx.inventoryItem.update({
+        where: { id: inventoryItemId },
+        data: { currentStock: { increment: delta } }
+      });
+    } else if (delta < -0.00001) {
+      await tx.inventoryItem.update({
+        where: { id: inventoryItemId },
+        data: { currentStock: { decrement: Math.abs(delta) } }
+      });
+    }
+  }
+
+  for (const [lotId, restoreQty] of deltaByLot.entries()) {
+    if (restoreQty <= 0.00001) continue;
+    const lot = await tx.inventoryLot.findUnique({
+      where: { id: lotId },
+      select: { id: true, remainingQty: true, initialQty: true, status: true }
+    });
+    if (!lot) continue;
+    const maxQty = roundQty(parseFloat(lot.initialQty || 0));
+    const nextRem = roundQty(Math.min(maxQty > 0 ? maxQty : Infinity, parseFloat(lot.remainingQty || 0) + restoreQty));
+    await tx.inventoryLot.update({
+      where: { id: lot.id },
+      data: {
+        remainingQty: nextRem,
+        ...(lot.status === 'CONSUMED' && nextRem > 0 ? { status: 'ACTIVE' } : {})
+      }
+    });
+  }
+
+  return {
+    releasedReservationsCount: activeReservations.length,
+    restoredStockItemsCount: deltaByItem.size,
+    restoredLotsCount: deltaByLot.size
+  };
 }
 
 async function resolveCheckInByIdentifier(unitId, rawIdentifier) {
@@ -80,6 +187,7 @@ async function resolveCheckInByIdentifier(unitId, rawIdentifier) {
                 select: {
                   id: true,
                   inventoryItemId: true,
+                  inventoryLotId: true,
                   kind: true,
                   quantity: true
                 }
@@ -148,6 +256,403 @@ async function resolveShiftByIdentifier(unitId, rawIdentifier) {
   return { shift: null, ambiguous: matches.length > 1 };
 }
 
+export const listTestCheckIns = async (req, res) => {
+  try {
+    if (!assertDeveloper(req, res)) return;
+    const unitId = req.user.unitId;
+
+    const testCheckIns = await prisma.checkIn.findMany({
+      where: {
+        isTest: true,
+        shift: { unitId }
+      },
+      include: {
+        player: { select: { id: true, nickname: true, dcode: true, isTest: true } },
+        shift: { select: { id: true, status: true } },
+        orders: {
+          select: {
+            id: true,
+            totalAmount: true,
+            status: true,
+            items: {
+              select: {
+                id: true,
+                quantity: true,
+                voidedAt: true,
+                fulfillmentStatus: true
+              }
+            }
+          }
+        },
+        _count: {
+          select: {
+            orders: true,
+            checkoutAccountRecords: true
+          }
+        }
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 30
+    });
+
+    const formatted = testCheckIns.map((ci) => {
+      const allItems = ci.orders.flatMap((o) => o.items);
+      const pendingItemsCount = allItems.filter((i) => !i.voidedAt && i.fulfillmentStatus === 'PENDING').length;
+      const totalConsumed = ci.orders.reduce(
+        (sum, o) => sum + (o.status !== 'CANCELLED' ? parseFloat(o.totalAmount || 0) : 0),
+        0
+      );
+
+      return {
+        id: ci.id,
+        comandaCode: ci.comandaCode,
+        status: ci.status,
+        createdAt: ci.createdAt.toISOString(),
+        checkoutAt: ci.checkoutAt ? ci.checkoutAt.toISOString() : null,
+        guestName: ci.player?.nickname || 'Cliente Teste',
+        playerDcode: ci.player?.dcode || '',
+        shiftCode: ci.shift?.id?.slice(0, 8).toUpperCase() || '',
+        shiftStatus: ci.shift?.status || '',
+        ordersCount: ci._count.orders,
+        itemsCount: allItems.length,
+        pendingItemsCount,
+        checkoutsCount: ci._count.checkoutAccountRecords,
+        totalConsumed: Number(totalConsumed.toFixed(2))
+      };
+    });
+
+    return res.json(formatted);
+  } catch (error) {
+    console.error('[Dev List Test CheckIns Error]', error);
+    return res.status(500).json({ error: 'Erro interno ao listar comandas de teste.' });
+  }
+};
+
+export const createTestCheckIn = async (req, res) => {
+  try {
+    if (!assertDeveloper(req, res)) return;
+
+    const unitId = req.user.unitId;
+    const actor = req.user;
+    const rawNickname = String(req.body?.nickname || '').trim().slice(0, 60);
+    const nickname = rawNickname || 'Cliente Teste (Homologação)';
+
+    const created = await prisma.$transaction(async (tx) => {
+      let activeShift = await tx.shift.findFirst({
+        where: { unitId, openedById: actor.id, status: 'OPEN' },
+        orderBy: { openedAt: 'desc' }
+      });
+
+      if (!activeShift) {
+        activeShift = await tx.shift.findFirst({
+          where: { unitId, status: 'OPEN' },
+          orderBy: { openedAt: 'desc' }
+        });
+      }
+
+      if (!activeShift) {
+        throw {
+          status: 400,
+          message: 'Abra um caixa na unidade antes de criar uma comanda de teste.'
+        };
+      }
+
+      let comandaCode = generateTestCode();
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const exists = await tx.checkIn.findUnique({
+          where: { comandaCode },
+          select: { id: true }
+        });
+        if (!exists) break;
+        comandaCode = generateTestCode();
+      }
+
+      const dcode = `TST-${comandaCode.slice(3)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+
+      const player = await tx.player.create({
+        data: {
+          nickname,
+          dcode,
+          isTest: true
+        }
+      });
+
+      const checkIn = await tx.checkIn.create({
+        data: {
+          comandaCode,
+          playerId: player.id,
+          shiftId: activeShift.id,
+          type: 'STANDARD',
+          status: 'OPEN',
+          entryPrice: 0,
+          entryDiscount: 0,
+          isTest: true
+        }
+      });
+
+      await tx.checkInEvent.create({
+        data: {
+          checkInId: checkIn.id,
+          shiftId: activeShift.id,
+          actorId: actor.id,
+          kind: 'OPENED',
+          note: 'Comanda de teste criada via Console DEV'
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId: actor.id,
+          action: 'DEV_TEST_CHECKIN_CREATED',
+          entityType: 'CheckIn',
+          entityId: checkIn.id,
+          details: {
+            comandaCode,
+            playerId: player.id,
+            nickname,
+            shiftId: activeShift.id
+          }
+        }
+      });
+
+      return { checkIn, player, shiftId: activeShift.id };
+    });
+
+    const io = req.app.get('io');
+    emitToUnit(io, unitId, 'new_checkin', {
+      source: 'dev_test',
+      checkInId: created.checkIn.id
+    });
+
+    return res.status(201).json({
+      success: true,
+      checkIn: {
+        id: created.checkIn.id,
+        comandaCode: created.checkIn.comandaCode,
+        guestName: created.player.nickname,
+        playerDcode: created.player.dcode,
+        status: created.checkIn.status
+      }
+    });
+  } catch (error) {
+    if (error?.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('[Dev Create Test CheckIn Error]', error);
+    return res.status(500).json({ error: 'Erro interno ao criar comanda de teste.' });
+  }
+};
+
+export const deleteTestCheckIn = async (req, res) => {
+  try {
+    if (!assertDeveloper(req, res)) return;
+
+    const unitId = req.user.unitId;
+    const actor = req.user;
+    const { id } = req.params;
+
+    const result = await prisma.$transaction(async (tx) => {
+      const checkIn = await tx.checkIn.findFirst({
+        where: {
+          id,
+          isTest: true,
+          shift: { unitId }
+        },
+        include: {
+          player: { select: { id: true, isTest: true, nickname: true } },
+          locker: { select: { id: true, number: true } },
+          wristband: { select: { id: true, number: true } },
+          checkoutAccountRecords: {
+            select: {
+              id: true,
+              checkoutId: true,
+              total: true
+            }
+          },
+          orders: {
+            select: {
+              id: true,
+              items: {
+                select: {
+                  id: true,
+                  stockMovementRecords: {
+                    select: {
+                      id: true,
+                      inventoryItemId: true,
+                      inventoryLotId: true,
+                      kind: true,
+                      quantity: true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+
+      if (!checkIn) {
+        throw { status: 404, message: 'Comanda de teste não encontrada nesta unidade.' };
+      }
+
+      const orderIds = checkIn.orders.map((o) => o.id);
+      const orderItems = checkIn.orders.flatMap((o) => o.items);
+      const orderItemIds = orderItems.map((i) => i.id);
+      const stockMovements = orderItems.flatMap((i) => i.stockMovementRecords);
+
+      const stockStats = await restoreReservationsAndMovementsTx(tx, {
+        orderItemIds,
+        stockMovements
+      });
+
+      await tx.djQueueItem.deleteMany({
+        where: {
+          OR: [
+            { checkInId: checkIn.id },
+            ...(orderIds.length > 0 ? [{ orderId: { in: orderIds } }] : []),
+            ...(orderItemIds.length > 0 ? [{ orderItemId: { in: orderItemIds } }] : [])
+          ]
+        }
+      });
+
+      if (orderItemIds.length > 0) {
+        await tx.orderItem.deleteMany({
+          where: { orderId: { in: orderIds } }
+        });
+      }
+
+      if (orderIds.length > 0) {
+        await tx.order.deleteMany({
+          where: { checkInId: checkIn.id }
+        });
+      }
+
+      await tx.couponRedemption.deleteMany({ where: { checkInId: checkIn.id } });
+
+      let deletedCheckoutsCount = 0;
+      const checkoutIds = [...new Set(checkIn.checkoutAccountRecords.map((a) => a.checkoutId))];
+
+      await tx.checkoutAccount.deleteMany({ where: { checkInId: checkIn.id } });
+
+      for (const checkoutId of checkoutIds) {
+        const remainingAccounts = await tx.checkoutAccount.count({
+          where: { checkoutId }
+        });
+        if (remainingAccounts === 0) {
+          await tx.couponRedemption.deleteMany({ where: { checkoutId } });
+          await tx.checkoutPayment.deleteMany({ where: { checkoutId } });
+          await tx.checkout.delete({ where: { id: checkoutId } });
+          deletedCheckoutsCount += 1;
+        }
+      }
+
+      await tx.checkInEvent.deleteMany({ where: { checkInId: checkIn.id } });
+      await tx.incident.deleteMany({ where: { checkInId: checkIn.id } });
+
+      const linkedCoupons = await tx.coupon.findMany({
+        where: { linkedCheckInId: checkIn.id },
+        select: { id: true }
+      });
+
+      if (linkedCoupons.length > 0) {
+        await tx.coupon.updateMany({
+          where: { id: { in: linkedCoupons.map((c) => c.id) } },
+          data: { linkedCheckInId: null, isUsed: false }
+        });
+      }
+
+      await tx.checkIn.delete({
+        where: { id: checkIn.id }
+      });
+
+      if (checkIn.lockerId) {
+        const stillInUse = await tx.checkIn.count({
+          where: { lockerId: checkIn.lockerId, status: 'OPEN' }
+        });
+        if (stillInUse === 0) {
+          await tx.locker.update({
+            where: { id: checkIn.lockerId },
+            data: { status: 'AVAILABLE' }
+          });
+        }
+      }
+
+      if (checkIn.wristbandId) {
+        const stillInUse = await tx.checkIn.count({
+          where: { wristbandId: checkIn.wristbandId, status: 'OPEN' }
+        });
+        if (stillInUse === 0) {
+          await tx.wristband.update({
+            where: { id: checkIn.wristbandId },
+            data: { status: 'AVAILABLE' }
+          });
+        }
+      }
+
+      let deletedTestPlayer = false;
+      if (checkIn.player?.isTest) {
+        const [otherCheckIns, otherIncidents] = await Promise.all([
+          tx.checkIn.count({ where: { playerId: checkIn.player.id } }),
+          tx.incident.count({ where: { playerId: checkIn.player.id } })
+        ]);
+        if (otherCheckIns === 0 && otherIncidents === 0) {
+          await tx.player.delete({ where: { id: checkIn.player.id } });
+          deletedTestPlayer = true;
+        }
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId: actor.id,
+          action: 'DEV_TEST_CHECKIN_DELETED',
+          entityType: 'CheckIn',
+          entityId: checkIn.id,
+          details: {
+            comandaCode: checkIn.comandaCode,
+            deletedOrders: orderIds.length,
+            deletedOrderItems: orderItemIds.length,
+            deletedCheckouts: deletedCheckoutsCount,
+            releasedReservations: stockStats.releasedReservationsCount,
+            restoredStockItems: stockStats.restoredStockItemsCount,
+            restoredLots: stockStats.restoredLotsCount,
+            deletedTestPlayer
+          }
+        }
+      });
+
+      return {
+        comandaCode: checkIn.comandaCode,
+        deletedOrders: orderIds.length,
+        deletedCheckoutsCount,
+        restoredStockItemsCount: stockStats.restoredStockItemsCount,
+        releasedReservationsCount: stockStats.releasedReservationsCount,
+        deletedTestPlayer
+      };
+    });
+
+    invalidatePublicSiteCache();
+
+    const io = req.app.get('io');
+    emitToUnit(io, unitId, 'new_checkin', { source: 'dev_test_cleanup' });
+    emitToUnit(io, unitId, 'bar_queue_updated', { source: 'dev_test_cleanup', stations: ['SOFT', 'PREP'] });
+    emitToUnit(io, unitId, 'stock_updated', { source: 'dev_test_cleanup' });
+    emitToUnit(io, unitId, 'lockers_updated', { source: 'dev_test_cleanup' });
+
+    return res.json({
+      success: true,
+      summary: `Comanda de teste ${result.comandaCode} removida sem sobras (${result.deletedOrders} pedido(s), ${result.deletedCheckoutsCount} checkout(s), ${result.restoredStockItemsCount} insumo(s) restaurado(s)${result.deletedTestPlayer ? ' e cliente descartável excluído' : ''}).`
+    });
+  } catch (error) {
+    if (error?.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('[Dev Delete Test CheckIn Error]', error);
+    return res.status(500).json({ error: 'Erro interno ao excluir comanda de teste.' });
+  }
+};
+
 export const previewCheckInDeletion = async (req, res) => {
   try {
     if (!assertDeveloper(req, res)) return;
@@ -169,7 +674,7 @@ export const previewCheckInDeletion = async (req, res) => {
 
     const allItems = checkIn.orders.flatMap((order) => order.items);
     const allMovements = allItems.flatMap((item) => item.stockMovementRecords);
-    const stockRestorations = computeStockRestorations(allMovements);
+    const { deltaByItem } = computeStockRestorations(allMovements);
 
     const blockers = [];
     if (checkIn.status !== 'OPEN') {
@@ -191,9 +696,10 @@ export const previewCheckInDeletion = async (req, res) => {
         comandaCode: checkIn.comandaCode,
         status: checkIn.status,
         type: checkIn.type,
+        isTest: Boolean(checkIn.isTest),
         createdAt: checkIn.createdAt,
         entryPrice: Number(parseFloat(checkIn.entryPrice || 0).toFixed(2)),
-        playerName: checkIn.player?.name || checkIn.player?.fullName || 'Cliente',
+        playerName: checkIn.player?.nickname || 'Cliente',
         lockerNumber: checkIn.locker?.number || null,
         wristbandNumber: checkIn.wristband?.number || null,
         shiftId: checkIn.shift?.id || checkIn.shiftId,
@@ -205,7 +711,7 @@ export const previewCheckInDeletion = async (req, res) => {
         ordersCount: checkIn._count.orders,
         orderItemsCount: allItems.length,
         stockMovementsCount: allMovements.length,
-        stockItemsToRestore: stockRestorations.size,
+        stockItemsToRestore: deltaByItem.size,
         eventsCount: checkIn._count.checkInEventRecords,
         incidentsCount: checkIn._count.incidents,
         couponRedemptionsCount: checkIn._count.couponRedemptionRecords,
@@ -253,6 +759,7 @@ export const deleteOpenCheckIn = async (req, res) => {
                     select: {
                       id: true,
                       inventoryItemId: true,
+                      inventoryLotId: true,
                       kind: true,
                       quantity: true
                     }
@@ -300,27 +807,23 @@ export const deleteOpenCheckIn = async (req, res) => {
       const orderItems = checkIn.orders.flatMap((o) => o.items);
       const orderItemIds = orderItems.map((i) => i.id);
       const stockMovements = orderItems.flatMap((i) => i.stockMovementRecords);
-      const stockRestorations = computeStockRestorations(stockMovements);
+
+      const stockStats = await restoreReservationsAndMovementsTx(tx, {
+        orderItemIds,
+        stockMovements
+      });
+
+      await tx.djQueueItem.deleteMany({
+        where: {
+          OR: [
+            { checkInId: checkIn.id },
+            ...(orderIds.length > 0 ? [{ orderId: { in: orderIds } }] : []),
+            ...(orderItemIds.length > 0 ? [{ orderItemId: { in: orderItemIds } }] : [])
+          ]
+        }
+      });
 
       if (orderItemIds.length > 0) {
-        await tx.stockMovement.deleteMany({
-          where: { orderItemId: { in: orderItemIds } }
-        });
-
-        for (const [inventoryItemId, delta] of stockRestorations.entries()) {
-          if (delta > 0.00001) {
-            await tx.inventoryItem.update({
-              where: { id: inventoryItemId },
-              data: { currentStock: { increment: delta } }
-            });
-          } else if (delta < -0.00001) {
-            await tx.inventoryItem.update({
-              where: { id: inventoryItemId },
-              data: { currentStock: { decrement: Math.abs(delta) } }
-            });
-          }
-        }
-
         await tx.orderItem.deleteMany({
           where: { orderId: { in: orderIds } }
         });
@@ -414,7 +917,9 @@ export const deleteOpenCheckIn = async (req, res) => {
             reason,
             deletedOrders: orderIds.length,
             deletedOrderItems: orderItemIds.length,
-            restoredStockItems: stockRestorations.size,
+            releasedReservations: stockStats.releasedReservationsCount,
+            restoredStockItems: stockStats.restoredStockItemsCount,
+            restoredLots: stockStats.restoredLotsCount,
             revertedCoupons: linkedCoupons.length,
             revertedClaims: revertedClaimsCount,
             releasedLocker,
@@ -426,7 +931,7 @@ export const deleteOpenCheckIn = async (req, res) => {
       return {
         checkInId: checkIn.id,
         comandaCode: checkIn.comandaCode,
-        hadStockChanges: stockRestorations.size > 0,
+        hadStockChanges: stockStats.restoredStockItemsCount > 0 || stockStats.releasedReservationsCount > 0,
         hadCouponChanges: linkedCoupons.length > 0 || revertedClaimsCount > 0,
         releasedLocker,
         releasedWristband
@@ -440,6 +945,7 @@ export const deleteOpenCheckIn = async (req, res) => {
     emitToUnit(io, unitId, 'lockers_updated', { source: 'dev_cleanup' });
     if (result.hadStockChanges) {
       emitToUnit(io, unitId, 'stock_updated', { source: 'dev_cleanup' });
+      emitToUnit(io, unitId, 'bar_queue_updated', { source: 'dev_cleanup', stations: ['SOFT', 'PREP'] });
     }
     if (result.hadCouponChanges) {
       emitToUnit(io, unitId, 'vouchers_updated', { source: 'dev_cleanup' });

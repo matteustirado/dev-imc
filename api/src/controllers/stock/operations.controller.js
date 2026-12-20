@@ -32,6 +32,7 @@ export const adjustStockCounts = async (req, res) => {
 
         const totalCounted = roundQty((packs * parseFloat(item.unitsPerPack)) + units);
         const previousStock = roundQty(parseFloat(item.currentStock));
+        const reservedStock = roundQty(Math.max(0, parseFloat(item.reservedStock || 0)));
         const difference = roundQty(totalCounted - previousStock);
 
         if (difference !== 0) {
@@ -39,6 +40,13 @@ export const adjustStockCounts = async (req, res) => {
             throw {
               status: 400,
               message: `O item "${item.name}" está salvo como rascunho sem conteúdo de embalagem confirmado. Corrija o cadastro antes de ajustar saldo.`
+            };
+          }
+
+          if (totalCounted + 0.0001 < reservedStock) {
+            throw {
+              status: 409,
+              message: `A contagem de "${item.name}" (${totalCounted} ${item.measureUnit}) está abaixo da quantidade reservada na fila do bar (${reservedStock} ${item.measureUnit}).`
             };
           }
 
@@ -112,10 +120,13 @@ export const registerStockLoss = async (req, res) => {
       }
 
       const previousStock = roundQty(parseFloat(item.currentStock || 0));
-      if (qty > previousStock) {
+      const reservedStock = roundQty(Math.max(0, parseFloat(item.reservedStock || 0)));
+      const freeStock = roundQty(Math.max(0, previousStock - reservedStock));
+
+      if (qty > freeStock + 0.0001) {
         throw {
           status: 400,
-          message: `Quantidade informada (${qty} ${item.measureUnit}) excede o saldo disponível em estoque (${previousStock} ${item.measureUnit}).`
+          message: `Quantidade informada (${qty} ${item.measureUnit}) excede o saldo livre disponível (${freeStock} ${item.measureUnit}; reservado na fila: ${reservedStock} ${item.measureUnit}).`
         };
       }
 
@@ -124,7 +135,7 @@ export const registerStockLoss = async (req, res) => {
           id: item.id,
           unitId,
           isActive: true,
-          currentStock: { gte: qty }
+          currentStock: { gte: roundQty(qty + reservedStock) }
         },
         data: {
           currentStock: { decrement: qty }
@@ -134,7 +145,7 @@ export const registerStockLoss = async (req, res) => {
       if (deductResult.count !== 1) {
         throw {
           status: 409,
-          message: 'Saldo insuficiente ou alterado em outra operação simultânea. Atualize e tente novamente.'
+          message: 'Saldo livre insuficiente ou alterado em outra operação simultânea. Atualize e tente novamente.'
         };
       }
 

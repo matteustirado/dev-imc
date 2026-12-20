@@ -362,6 +362,7 @@ export const saveInventoryItem = async (req, res) => {
           measureUnit: true,
           baseUnit: true,
           currentStock: true,
+          reservedStock: true,
           averageCost: true,
           imageBase64: true,
           isActive: true
@@ -373,6 +374,8 @@ export const saveInventoryItem = async (req, res) => {
     }
 
     const previousStock = existingItem ? roundQty(parseFloat(existingItem.currentStock || 0)) : 0;
+    const reservedStock = existingItem ? roundQty(Math.max(0, parseFloat(existingItem.reservedStock || 0))) : 0;
+    const previousAvgCost = existingItem ? roundQty(parseFloat(existingItem.averageCost || 0)) : 0;
     const currentStock = existingItem && !canAdjustBalance
       ? previousStock
       : (existingItem ? requestedStock : (canAdjustBalance && !isDraftRequested ? requestedStock : 0));
@@ -380,6 +383,12 @@ export const saveInventoryItem = async (req, res) => {
     if (existingItem && !canAdjustBalance && roundQty(requestedStock - previousStock) !== 0) {
       return res.status(403).json({
         error: 'Apenas Gerência ou DEV podem ajustar saldo manualmente. Use recebimento de NF-e ou solicite contagem física.'
+      });
+    }
+
+    if (existingItem && currentStock + 0.0001 < reservedStock) {
+      return res.status(409).json({
+        error: `Não é possível reduzir o saldo físico abaixo da quantidade reservada em pedidos na fila (${reservedStock} ${existingItem.measureUnit}).`
       });
     }
 
@@ -467,6 +476,22 @@ export const saveInventoryItem = async (req, res) => {
                 previousStock,
                 nextStock: currentStock,
                 difference: stockDiff,
+                unit: measureUnit
+              }
+            }
+          });
+        } else if (Math.abs(averageCost - previousAvgCost) > 0.0001) {
+          await tx.auditEvent.create({
+            data: {
+              unitId,
+              actorId,
+              action: 'STOCK_ITEM_COST_ADJUSTED',
+              entityType: 'InventoryItem',
+              entityId: savedRecord.id,
+              details: {
+                itemName: cleanName,
+                previousAverageCost: previousAvgCost,
+                nextAverageCost: averageCost,
                 unit: measureUnit
               }
             }

@@ -170,14 +170,42 @@ export function useDevCleanup() {
 
   const invalidateAfterCleanup = () => {
     queryClient.invalidateQueries({ queryKey: ['dev-overview'] });
+    queryClient.invalidateQueries({ queryKey: ['dev-test-checkins'] });
     queryClient.invalidateQueries({ queryKey: ['operational'] });
     queryClient.invalidateQueries({ queryKey: ['lockers'] });
     queryClient.invalidateQueries({ queryKey: ['shift'] });
     queryClient.invalidateQueries({ queryKey: ['active-shift'] });
     queryClient.invalidateQueries({ queryKey: ['current-shift'] });
     queryClient.invalidateQueries({ queryKey: ['stock'] });
+    queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+    queryClient.invalidateQueries({ queryKey: ['cmv-closing'] });
+    queryClient.invalidateQueries({ queryKey: ['cmv-engineering'] });
     queryClient.invalidateQueries({ queryKey: ['vouchers'] });
   };
+
+  const testCheckInsQuery = useQuery({
+    queryKey: ['dev-test-checkins'],
+    queryFn: async () => {
+      const response = await api.get('/support/dev/test-checkins');
+      return response.data;
+    }
+  });
+
+  const createTestCheckInMutation = useMutation({
+    mutationFn: async (payload = {}) => {
+      const response = await api.post('/support/dev/test-checkins', payload);
+      return response.data;
+    },
+    onSuccess: invalidateAfterCleanup
+  });
+
+  const deleteTestCheckInMutation = useMutation({
+    mutationFn: async (id) => {
+      const response = await api.delete(`/support/dev/test-checkins/${encodeURIComponent(id)}`);
+      return response.data;
+    },
+    onSuccess: invalidateAfterCleanup
+  });
 
   const previewCheckInMutation = useMutation({
     mutationFn: async (identifier) => {
@@ -218,6 +246,10 @@ export function useDevCleanup() {
   });
 
   return {
+    testCheckIns: testCheckInsQuery.data || [],
+    loadingTestCheckIns: testCheckInsQuery.isLoading,
+    createTestCheckInMutation,
+    deleteTestCheckInMutation,
     previewCheckInMutation,
     deleteCheckInMutation,
     previewShiftMutation,

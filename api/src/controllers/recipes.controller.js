@@ -7,9 +7,9 @@ import {
 } from '../services/procurementEngine.service.js';
 import {
   evaluateRecipeVersion,
-  explodeProductionPlan,
-  getItemCostPerBaseUnit
+  explodeProductionPlan
 } from '../services/recipeEngine.service.js';
+import { consumeIngredientsForProductionTx } from '../services/stockLedger.service.js';
 
 const ALLOWED_RECIPE_KINDS = new Set(['DRINK', 'SUB_RECIPE', 'FOOD']);
 const ALLOWED_STAGES = new Set(['PRE_BATCH', 'SERVICE', 'GARNISH', 'OPERATIONAL']);
@@ -516,28 +516,6 @@ export const produceRecipeBatch = async (req, res) => {
       const lotCode = buildLotCode('PR', now);
       const expiresAt = computeExpiresAt(now, shelfLifeDays);
 
-      let totalBatchCost = 0;
-      const rawDeductions = [];
-
-      for (const comp of version.components) {
-        if (!comp.inventoryItemId || !comp.inventoryItem) continue;
-        const neededBaseQty = roundQty(parseFloat(comp.quantity || 0) * mult);
-        if (neededBaseQty <= 0) continue;
-
-        const deductStockQty = baseQtyToStockQty(neededBaseQty, comp.inventoryItem);
-        const unitBaseCost = getItemCostPerBaseUnit(comp.inventoryItem) || 0;
-        const lineCost = roundMoney(neededBaseQty * unitBaseCost);
-        totalBatchCost = roundMoney(totalBatchCost + lineCost);
-
-        rawDeductions.push({
-          item: comp.inventoryItem,
-          deductStockQty,
-          unitCost: parseFloat(comp.inventoryItem.averageCost || 0)
-        });
-      }
-
-      const batchUnitCost = finalProducedQty > 0 ? roundQty(totalBatchCost / finalProducedQty) : 0;
-
       const batch = await tx.productionBatch.create({
         data: {
           unitId,
@@ -547,42 +525,42 @@ export const produceRecipeBatch = async (req, res) => {
           lotCode,
           multiplier: mult,
           producedQty: finalProducedQty,
-          unitCost: batchUnitCost,
-          totalCost: totalBatchCost,
+          unitCost: 0,
+          totalCost: 0,
           producedById: actorId,
           producedAt: now,
           notes: notes ? String(notes).trim().slice(0, 1000) : null
         }
       });
 
-      for (const ded of rawDeductions) {
-        if (ded.deductStockQty <= 0) continue;
+      const { totalBatchCost } = await consumeIngredientsForProductionTx(tx, {
+        unitId,
+        productionBatchId: batch.id,
+        actorId,
+        recipeName: recipe.name,
+        lotCode,
+        outputLabel: `${finalProducedQty} ${outputItem.measureUnit}`,
+        components: version.components,
+        multiplier: mult,
+        now
+      });
 
-        await tx.inventoryItem.update({
-          where: { id: ded.item.id },
-          data: {
-            currentStock: {
-              decrement: ded.deductStockQty
-            }
-          }
-        });
+      const batchUnitCost = finalProducedQty > 0 ? roundQty(totalBatchCost / finalProducedQty) : 0;
 
-        await tx.stockMovement.create({
-          data: {
-            inventoryItemId: ded.item.id,
-            actorId,
-            productionBatchId: batch.id,
-            kind: 'CONSUMPTION',
-            quantity: ded.deductStockQty,
-            unitCost: ded.unitCost,
-            reason: `Produção Lote ${lotCode}`,
-            notes: `Matéria-prima para ${recipe.name} (${finalProducedQty} ${outputItem.measureUnit})`
-          }
-        });
-      }
+      const updatedBatch = await tx.productionBatch.update({
+        where: { id: batch.id },
+        data: {
+          unitCost: batchUnitCost,
+          totalCost: totalBatchCost
+        }
+      });
 
-      const prevStock = roundQty(parseFloat(outputItem.currentStock || 0));
-      const prevAvg = parseFloat(outputItem.averageCost || 0);
+      const refreshedOutput = await tx.inventoryItem.findUnique({
+        where: { id: outputItem.id }
+      });
+
+      const prevStock = roundQty(parseFloat(refreshedOutput?.currentStock || 0));
+      const prevAvg = parseFloat(refreshedOutput?.averageCost || 0);
       const nextStock = roundQty(Math.max(0, prevStock) + finalProducedQty);
       const nextAvg =
         batchUnitCost > 0
@@ -631,11 +609,12 @@ export const produceRecipeBatch = async (req, res) => {
           actorId,
           productionBatchId: batch.id,
           inventoryLotId: createdLot.id,
-          kind: 'RECEIPT',
+          kind: 'PRODUCTION_IN',
           quantity: finalProducedQty,
           unitCost: batchUnitCost,
           reason: `Produção Interna Lote ${lotCode}`,
-          notes: `Validade ${shelfLifeDays}d · ${storageCondition}`
+          notes: `Validade ${shelfLifeDays}d · ${storageCondition}`,
+          occurredAt: now
         }
       });
 
@@ -656,7 +635,7 @@ export const produceRecipeBatch = async (req, res) => {
         }
       });
 
-      return { batch, lot: formatLotRecord(createdLot, unit?.name || '') };
+      return { batch: updatedBatch, lot: formatLotRecord(createdLot, unit?.name || '') };
     });
 
     const io = req.app.get('io');
