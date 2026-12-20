@@ -233,7 +233,7 @@ function computeOfferMetrics(offer, item, demandBaseQty, referenceDate) {
   };
 }
 
-function sortByV06Rule(a, b) {
+function sortByUnitBase(a, b) {
   if (a.unitBasePrice !== b.unitBasePrice) return a.unitBasePrice - b.unitBasePrice;
   const tA = a.createdAt ? Date.parse(a.createdAt) : 0;
   const tB = b.createdAt ? Date.parse(b.createdAt) : 0;
@@ -243,7 +243,15 @@ function sortByV06Rule(a, b) {
 
 function sortByEffectiveCost(a, b) {
   if (a.effectiveTotal !== b.effectiveTotal) return a.effectiveTotal - b.effectiveTotal;
-  return sortByV06Rule(a, b);
+  if (a.merchandiseTotal !== b.merchandiseTotal) return a.merchandiseTotal - b.merchandiseTotal;
+  if (a.surplusBaseQty !== b.surplusBaseQty) return a.surplusBaseQty - b.surplusBaseQty;
+  return sortByUnitBase(a, b);
+}
+
+export function normalizeRankingMode(raw) {
+  const clean = String(raw || '').trim().toUpperCase();
+  if (clean === 'V06_UNIT_BASE' || clean === 'UNIT_BASE') return 'V06_UNIT_BASE';
+  return 'EFFECTIVE_COST';
 }
 
 export function evaluateQuoteRound({
@@ -252,8 +260,9 @@ export function evaluateQuoteRound({
   offers = [],
   openOrderBaseByItemId = new Map(),
   planningMode = 'EXCEL_V06',
-  rankingMode = 'V06_UNIT_BASE'
+  rankingMode: rawRankingMode = 'EFFECTIVE_COST'
 }) {
+  const rankingMode = normalizeRankingMode(rawRankingMode);
   const referenceDate = round?.referenceDate ? new Date(round.referenceDate) : new Date();
   const sectorFallback = round?.requisition?.sector || 'Geral';
 
@@ -346,29 +355,43 @@ export function evaluateQuoteRound({
 
     const eligibleOffers = evaluatedOffers.filter((o) => o.eligible);
 
-    const bestPerSupplierMap = new Map();
+    const bestUnitBySupplier = new Map();
+    const bestEffectiveBySupplier = new Map();
+
     for (const offer of eligibleOffers) {
-      const currentBest = bestPerSupplierMap.get(offer.supplierId);
-      if (!currentBest || sortByV06Rule(offer, currentBest) < 0) {
-        bestPerSupplierMap.set(offer.supplierId, offer);
+      const currentUnitBest = bestUnitBySupplier.get(offer.supplierId);
+      if (!currentUnitBest || sortByUnitBase(offer, currentUnitBest) < 0) {
+        bestUnitBySupplier.set(offer.supplierId, offer);
+      }
+
+      const currentEffBest = bestEffectiveBySupplier.get(offer.supplierId);
+      if (!currentEffBest || sortByEffectiveCost(offer, currentEffBest) < 0) {
+        bestEffectiveBySupplier.set(offer.supplierId, offer);
       }
     }
 
-    const rankedV06 = Array.from(bestPerSupplierMap.values()).sort(sortByV06Rule);
-    const rankedEffective = Array.from(bestPerSupplierMap.values()).sort(sortByEffectiveCost);
+    const rankedUnitBase = Array.from(bestUnitBySupplier.values()).sort(sortByUnitBase);
+    const rankedEffective = Array.from(bestEffectiveBySupplier.values()).sort(sortByEffectiveCost);
 
-    const v06Winner = rankedV06[0] || null;
-    const v06RunnerUp = rankedV06[1] || null;
+    const v06Winner = rankedUnitBase[0] || null;
+    const v06RunnerUp = rankedUnitBase[1] || null;
     const effectiveWinner = rankedEffective[0] || null;
+    const effectiveRunnerUp = rankedEffective[1] || null;
 
-    const manualSelected = evaluatedOffers.find((o) => o.isSelected) || null;
+    const manualSelected = evaluatedOffers.find((o) => o.isSelected && o.eligible) || null;
     const automaticChoice = rankingMode === 'EFFECTIVE_COST' ? effectiveWinner : v06Winner;
     const chosenOffer = manualSelected || automaticChoice || null;
 
-    const savingsVsRunnerUpPct =
-      v06Winner && v06RunnerUp && v06RunnerUp.unitBasePrice > 0
-        ? roundMoney(((v06RunnerUp.unitBasePrice - v06Winner.unitBasePrice) / v06RunnerUp.unitBasePrice) * 100)
-        : null;
+    let savingsVsRunnerUpPct = null;
+    if (rankingMode === 'EFFECTIVE_COST' && effectiveWinner && effectiveRunnerUp && effectiveRunnerUp.effectiveTotal > 0) {
+      savingsVsRunnerUpPct = roundMoney(
+        ((effectiveRunnerUp.effectiveTotal - effectiveWinner.effectiveTotal) / effectiveRunnerUp.effectiveTotal) * 100
+      );
+    } else if (v06Winner && v06RunnerUp && v06RunnerUp.unitBasePrice > 0) {
+      savingsVsRunnerUpPct = roundMoney(
+        ((v06RunnerUp.unitBasePrice - v06Winner.unitBasePrice) / v06RunnerUp.unitBasePrice) * 100
+      );
+    }
 
     const savingsVsRunnerUpStandardPack =
       v06Winner && v06RunnerUp && v06RunnerUp.standardPackEquivalent !== null && v06Winner.standardPackEquivalent !== null
@@ -393,9 +416,7 @@ export function evaluateQuoteRound({
       !blockedByProvisional
     );
 
-    const lineTotal = chosenOffer
-      ? (rankingMode === 'EFFECTIVE_COST' ? chosenOffer.effectiveTotal : chosenOffer.merchandiseTotal)
-      : 0;
+    const lineTotal = chosenOffer ? chosenOffer.effectiveTotal : 0;
 
     return {
       id: line.id,
@@ -431,17 +452,18 @@ export function evaluateQuoteRound({
       activeDemandBase,
       offersCount: evaluatedOffers.length,
       eligibleOffersCount: eligibleOffers.length,
-      distinctSuppliersCount: rankedV06.length,
+      distinctSuppliersCount: bestEffectiveBySupplier.size,
       offers: evaluatedOffers.sort((a, b) => {
         if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
         if (a.eligible && b.eligible) {
-          return rankingMode === 'EFFECTIVE_COST' ? sortByEffectiveCost(a, b) : sortByV06Rule(a, b);
+          return rankingMode === 'EFFECTIVE_COST' ? sortByEffectiveCost(a, b) : sortByUnitBase(a, b);
         }
         return 0;
       }),
       v06Winner,
       v06RunnerUp,
       effectiveWinner,
+      effectiveRunnerUp,
       chosenOffer,
       isManualDecision: Boolean(manualSelected),
       savingsVsRunnerUpPct,
@@ -529,6 +551,10 @@ export function evaluateQuoteRound({
     estimatedTotal: roundMoney(evaluatedLines.reduce((sum, l) => sum + l.lineTotal, 0)),
     estimatedV06Savings: roundMoney(
       evaluatedLines.reduce((sum, l) => {
+        if (rankingMode === 'EFFECTIVE_COST') {
+          if (!l.effectiveWinner || !l.effectiveRunnerUp || l.activeDemandBase <= 0) return sum;
+          return sum + Math.max(0, l.effectiveRunnerUp.effectiveTotal - l.effectiveWinner.effectiveTotal);
+        }
         if (!l.v06Winner || !l.v06RunnerUp || l.activeDemandBase <= 0) return sum;
         const diffPerBase = Math.max(0, l.v06RunnerUp.unitBasePrice - l.v06Winner.unitBasePrice);
         return sum + diffPerBase * l.activeDemandBase;

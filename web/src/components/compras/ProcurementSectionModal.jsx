@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   X,
   ArrowLeft,
@@ -9,7 +9,8 @@ import {
   Scale,
   Truck,
   History,
-  CalendarClock
+  CalendarClock,
+  ClipboardCheck
 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import {
@@ -31,6 +32,7 @@ import { ProcurementSuppliersTab } from './ProcurementSuppliersTab';
 import { ProcurementRecipesTab } from './ProcurementRecipesTab';
 import { ValidityControlTab } from './ValidityControlTab';
 import { ProcurementReportsTab } from './ProcurementReportsTab';
+import { ProcurementCmvTab } from './ProcurementCmvTab';
 
 const SECTION_META = {
   orders: {
@@ -49,9 +51,13 @@ const SECTION_META = {
     title: 'Fichas Técnicas & Produção',
     subtitle: 'Receitas versionadas, diluição/ABV, produção de lotes (pré-batch) e plano por meta'
   },
+  cmv: {
+    title: 'CMV & Engenharia de Preços',
+    subtitle: 'Análise de custos, margem, simulador de precificação e fechamento por período'
+  },
   reports: {
-    title: 'Relatórios & CMV',
-    subtitle: 'CMV & Engenharia de Preços, compras/pagamentos, validades/perdas e picos de venda'
+    title: 'Relatórios do Setor',
+    subtitle: 'Compras e pagamentos, controle de validades e perdas, e picos de venda'
   }
 };
 
@@ -86,6 +92,12 @@ export function ProcurementSectionModal({
     loadingMovements
   } = state;
 
+  const stockListActionsRef = useRef(null);
+  const quotesActionsRef = useRef(null);
+  const suppliersActionsRef = useRef(null);
+  const recipesActionsRef = useRef(null);
+  const pendingHeaderActionRef = useRef(null);
+
   const [quotesSubTab, setQuotesSubTab] = useState(
     section === 'quotes' && initialSubTab ? initialSubTab : 'ROUNDS'
   );
@@ -101,6 +113,22 @@ export function ProcurementSectionModal({
     if (section === 'orders' && initialSubTab) setOrdersSubTab(initialSubTab);
     if (section === 'stock' && initialSubTab) setStockSubTab(initialSubTab);
   }, [section, initialSubTab]);
+
+  useEffect(() => {
+    const action = pendingHeaderActionRef.current;
+    if (!action) return;
+
+    if (action === 'START_COUNT' && section === 'stock' && stockSubTab === 'ITEMS' && stockListActionsRef.current) {
+      pendingHeaderActionRef.current = null;
+      stockListActionsRef.current.startCount();
+    } else if (action === 'NEW_QUOTE' && section === 'quotes' && quotesSubTab === 'ROUNDS' && quotesActionsRef.current) {
+      pendingHeaderActionRef.current = null;
+      quotesActionsRef.current.openNewRound();
+    } else if (action === 'NEW_SUPPLIER' && section === 'quotes' && quotesSubTab === 'SUPPLIERS' && suppliersActionsRef.current) {
+      pendingHeaderActionRef.current = null;
+      suppliersActionsRef.current.openNewSupplier();
+    }
+  }, [section, stockSubTab, quotesSubTab]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -151,6 +179,34 @@ export function ProcurementSectionModal({
       reasonFilter: 'ALL',
       includeInactive: candidate.isActive === false
     });
+  };
+
+  const handleTriggerCount = () => {
+    if (!canAdjustStock) return;
+    if (stockSubTab === 'ITEMS' && stockListActionsRef.current) {
+      stockListActionsRef.current.startCount();
+    } else {
+      pendingHeaderActionRef.current = 'START_COUNT';
+      setStockSubTab('ITEMS');
+    }
+  };
+
+  const handleTriggerNewQuote = () => {
+    if (quotesSubTab === 'ROUNDS' && quotesActionsRef.current) {
+      quotesActionsRef.current.openNewRound();
+    } else {
+      pendingHeaderActionRef.current = 'NEW_QUOTE';
+      setQuotesSubTab('ROUNDS');
+    }
+  };
+
+  const handleTriggerNewSupplier = () => {
+    if (quotesSubTab === 'SUPPLIERS' && suppliersActionsRef.current) {
+      suppliersActionsRef.current.openNewSupplier();
+    } else {
+      pendingHeaderActionRef.current = 'NEW_SUPPLIER';
+      setQuotesSubTab('SUPPLIERS');
+    }
   };
 
   const openLossForm = () => {
@@ -338,13 +394,23 @@ export function ProcurementSectionModal({
                 {section === 'stock' && (
                   <>
                     {canAdjustStock && (
-                      <button
-                        type="button"
-                        onClick={openLossForm}
-                        className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-danger hover:bg-danger-soft cursor-pointer flex items-center gap-1.5"
-                      >
-                        <AlertTriangle size={15} /> Avarias
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={isLoading || !stockItems.length}
+                          onClick={handleTriggerCount}
+                          className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-accent hover:bg-accent hover:text-white cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
+                        >
+                          <ClipboardCheck size={15} /> Lançar Contagem
+                        </button>
+                        <button
+                          type="button"
+                          onClick={openLossForm}
+                          className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-danger hover:bg-danger-soft cursor-pointer flex items-center gap-1.5"
+                        >
+                          <AlertTriangle size={15} /> Avarias
+                        </button>
+                      </>
                     )}
                     <button
                       type="button"
@@ -352,6 +418,44 @@ export function ProcurementSectionModal({
                       className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
                       <Plus size={15} /> Novo Insumo
+                    </button>
+                  </>
+                )}
+
+                {section === 'quotes' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleTriggerNewSupplier}
+                      className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Truck size={15} /> Novo Fornecedor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTriggerNewQuote}
+                      className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Plus size={15} /> Nova Cotação
+                    </button>
+                  </>
+                )}
+
+                {section === 'recipes' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => recipesActionsRef.current?.openNewRecipe('SUB_RECIPE')}
+                      className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Plus size={15} /> Novo Preparo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => recipesActionsRef.current?.openNewRecipe('DRINK')}
+                      className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Plus size={15} /> Nova Ficha de Drink
                     </button>
                   </>
                 )}
@@ -505,6 +609,7 @@ export function ProcurementSectionModal({
 
                 {stockSubTab === 'ITEMS' ? (
                   <StockList
+                    actionsRef={stockListActionsRef}
                     items={stockItems}
                     isLoading={isLoading}
                     filters={listFilters}
@@ -554,6 +659,7 @@ export function ProcurementSectionModal({
 
                 {quotesSubTab === 'ROUNDS' ? (
                   <ProcurementQuotesTab
+                    actionsRef={quotesActionsRef}
                     stockItems={stockItems}
                     suppliers={suppliers}
                     isManager={isManager}
@@ -564,6 +670,7 @@ export function ProcurementSectionModal({
                   />
                 ) : (
                   <ProcurementSuppliersTab
+                    actionsRef={suppliersActionsRef}
                     suppliers={suppliers}
                     isLoading={loadingSuppliers}
                     onSave={(payload, opts) => mutations.saveSupplierMutation.mutate(payload, opts)}
@@ -574,6 +681,7 @@ export function ProcurementSectionModal({
               </div>
             ) : section === 'recipes' ? (
               <ProcurementRecipesTab
+                actionsRef={recipesActionsRef}
                 stockItems={stockItems}
                 isManager={isManager}
                 onRequisitionCreated={() => {
@@ -581,10 +689,11 @@ export function ProcurementSectionModal({
                   onSwitchSection('quotes');
                 }}
               />
+            ) : section === 'cmv' ? (
+              <ProcurementCmvTab isManager={isManager} />
             ) : (
               <ProcurementReportsTab
-                initialTab={initialSubTab || 'CMV'}
-                isManager={isManager}
+                initialTab={initialSubTab || 'PURCHASES'}
                 overview={overview}
                 purchases={purchases}
                 invoices={invoices}

@@ -131,6 +131,9 @@ export function StockItemForm({
   setFormData,
   onSave,
   onUseExistingItem,
+  canReactivate = false,
+  onReactivateItem,
+  isReactivating = false,
   isPending,
   error,
   categories,
@@ -141,6 +144,7 @@ export function StockItemForm({
   const packsSectionRef = useRef(null);
   const formDrag = useDragToScroll('y');
   const [separateConfirmed, setSeparateConfirmed] = useState(false);
+  const [pendingsExpanded, setPendingsExpanded] = useState(false);
 
   const packsList = Array.isArray(formData.packs) ? formData.packs : [];
   const pendingsList = Array.isArray(formData.pendings) ? formData.pendings : [];
@@ -318,8 +322,11 @@ export function StockItemForm({
             <StockItemCandidateSearch
               formData={formData}
               separateConfirmed={separateConfirmed}
+              canReactivate={canReactivate}
+              isReactivating={isReactivating}
               onUseExisting={(candidate) => onUseExistingItem?.(candidate)}
               onAddPackToExisting={handleAddPackToExistingCandidate}
+              onReactivateExisting={onReactivateItem}
               onConfirmSeparate={() => setSeparateConfirmed(true)}
             />
           )}
@@ -453,7 +460,7 @@ export function StockItemForm({
                       type="text"
                       value={formData.family || ''}
                       onChange={(e) => setFormData({ ...formData, family: e.target.value })}
-                      placeholder="Ex: Destilados / Xaropes"
+                      placeholder="Ex: Destilados / Preparos"
                       className="pos-input font-semibold"
                     />
                   </div>
@@ -584,7 +591,7 @@ export function StockItemForm({
                         }`}
                         title="Definir como embalagem padrão"
                       >
-                        <Star size={12} /> {pack.isDefault ? 'Padrão' : 'Padrão'}
+                        <Star size={12} /> Padrão
                       </button>
 
                       <button
@@ -611,139 +618,169 @@ export function StockItemForm({
                 <AlertTriangle size={15} className="text-warning shrink-0 mt-0.5" />
                 <span>
                   {isEffectiveDraft
-                    ? 'Nenhuma embalagem tem conteúdo confirmado: o item será salvo como Rascunho (sem inventar fator). Pode entrar em listas de necessidade, mas fica bloqueado para recebimento, baixa ou pedido.'
+                    ? 'Nenhuma embalagem tem conteúdo confirmado: o item será salvo como Rascunho (sem inventar fator). Pode entrar em listas de cotação, mas fica bloqueado para recebimento, baixa ou pedido.'
                     : 'Há embalagem sem conteúdo confirmado: ela fica salva com pendência e bloqueada para recebimento até informar o fator.'}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm shrink-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-solid-border pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-ink flex items-center gap-2 pointer-events-none">
-                  <ClipboardList size={16} className="text-warning" /> Pendências do Cadastro
-                </h3>
-                <p className="text-[11.5px] text-ink-muted mt-0.5">
-                  Marque os motivos em aberto para voltar depois. A situação cadastral continua independente (ex.: Ativo · Sem cotação).
-                </p>
-              </div>
-              {formData.id && (
-                <span className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border ${
-                  formData.quoteStatus === 'QUOTED'
-                    ? 'bg-success-soft text-success border-success/30'
-                    : 'bg-warning-soft text-warning border-warning/30'
-                }`}>
-                  {formData.quoteStatus === 'QUOTED' && formData.bestOfferSummary
-                    ? `Cotado · ${formData.bestOfferSummary.supplierName} (${formatCurrency(formData.bestOfferSummary.packPrice)})`
-                    : formData.quoteStatus === 'PRICE_TO_CONFIRM'
-                      ? 'Oferta provisória · Preço a confirmar'
-                      : 'Sem oferta ativa · Sem cotação'}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-2.5">
-              {PENDING_REASONS.map((reasonObj) => {
-                const openRecord = openPendings.find((p) => p.reason === reasonObj.value);
-                const isChecked = Boolean(openRecord);
-
-                return (
-                  <div
-                    key={reasonObj.value}
-                    className={`rounded-2xl border p-3.5 transition-colors ${
-                      isChecked
-                        ? 'bg-warning-soft/20 border-warning/40'
-                        : 'bg-solid-panel/50 border-solid-border'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <label className="flex items-center gap-2.5 text-xs font-bold text-ink cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleTogglePendingReason(reasonObj.value)}
-                          className="w-4 h-4 accent-amber-500 cursor-pointer"
-                        />
-                        <span>{reasonObj.label}</span>
-                      </label>
-
-                      {isChecked && openRecord?.id && (
-                        <button
-                          type="button"
-                          onClick={() => handleTogglePendingReason(reasonObj.value)}
-                          className="h-7 px-2.5 rounded-lg bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                        >
-                          <CheckCircle2 size={12} /> Marcar resolvida
-                        </button>
-                      )}
-                    </div>
-
-                    {isChecked && (
-                      <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-2.5 mt-3">
-                        <input
-                          type="text"
-                          value={openRecord.note || ''}
-                          onChange={(e) => handlePendingFieldChange(reasonObj.value, 'note', e.target.value)}
-                          placeholder="Observação curta sobre o que falta confirmar..."
-                          maxLength={255}
-                          className="pos-input h-9 text-xs font-medium bg-solid-card"
-                        />
-                        <input
-                          type="text"
-                          value={openRecord.origin || ''}
-                          onChange={(e) => handlePendingFieldChange(reasonObj.value, 'origin', e.target.value)}
-                          placeholder="Origem da dúvida (ex: V06, aba 01 Cadastro)"
-                          maxLength={120}
-                          className="pos-input h-9 text-xs font-semibold bg-solid-card"
-                        />
-                      </div>
+          <div className="surface-solid rounded-3xl overflow-hidden shadow-sm shrink-0 border border-solid-border">
+            <button
+              type="button"
+              onClick={() => setPendingsExpanded((prev) => !prev)}
+              className="w-full px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-left hover:bg-solid-panel/50 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ClipboardList size={16} className="text-warning shrink-0" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-bold text-ink">Pendências do Cadastro</span>
+                    {openPendings.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-warning-soft text-warning border border-warning/30 text-[10.5px] font-bold">
+                        {openPendings.length} em aberto
+                      </span>
+                    )}
+                    {resolvedPendings.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-md bg-solid-panel border border-solid-border text-ink-muted text-[10.5px] font-semibold">
+                        {resolvedPendings.length} resolvida(s)
+                      </span>
                     )}
                   </div>
-                );
-              })}
-            </div>
+                  <span className="text-[11.5px] text-ink-muted block mt-0.5">
+                    {pendingsExpanded
+                      ? 'Marque os motivos em aberto para voltar depois. A situação cadastral continua independente.'
+                      : 'Clique para expandir e adicionar, editar ou resolver pendências deste insumo.'}
+                  </span>
+                </div>
+              </div>
 
-            {resolvedPendings.length > 0 && (
-              <div className="pt-3 border-t border-solid-border flex flex-col gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
-                  Histórico de pendências resolvidas ({resolvedPendings.length})
-                </span>
-                {resolvedPendings.map((rp) => (
-                  <div
-                    key={rp.id || `${rp.reason}-${rp.resolvedAt}`}
-                    className="px-3.5 py-2.5 rounded-xl bg-solid-panel border border-solid-border flex flex-wrap items-center justify-between gap-2 text-xs opacity-80"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <CheckCircle2 size={13} className="text-success shrink-0" />
-                        <strong className="text-ink">{PENDING_REASON_LABELS[rp.reason] || rp.reason}</strong>
-                        {rp.origin && (
-                          <span className="text-[10.5px] px-2 py-0.5 rounded bg-solid border border-solid-border text-ink-muted">
-                            {rp.origin}
-                          </span>
+              <div className="flex items-center gap-2.5 shrink-0">
+                {formData.id && (
+                  <span className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border ${
+                    formData.quoteStatus === 'QUOTED'
+                      ? 'bg-success-soft text-success border-success/30'
+                      : 'bg-warning-soft text-warning border-warning/30'
+                  }`}>
+                    {formData.quoteStatus === 'QUOTED' && formData.bestOfferSummary
+                      ? `Cotado · ${formData.bestOfferSummary.supplierName} (${formatCurrency(formData.bestOfferSummary.packPrice)})`
+                      : formData.quoteStatus === 'PRICE_TO_CONFIRM'
+                        ? 'Preço a confirmar'
+                        : 'Sem cotação'}
+                  </span>
+                )}
+                <ChevronDown
+                  size={17}
+                  className={`text-ink-muted transition-transform duration-200 ${pendingsExpanded ? 'rotate-180 text-accent' : ''}`}
+                />
+              </div>
+            </button>
+
+            {pendingsExpanded && (
+              <div className="px-6 pb-6 pt-3 border-t border-solid-border flex flex-col gap-4">
+                <div className="flex flex-col gap-2.5">
+                  {PENDING_REASONS.map((reasonObj) => {
+                    const openRecord = openPendings.find((p) => p.reason === reasonObj.value);
+                    const isChecked = Boolean(openRecord);
+
+                    return (
+                      <div
+                        key={reasonObj.value}
+                        className={`rounded-2xl border p-3.5 transition-colors ${
+                          isChecked
+                            ? 'bg-warning-soft/20 border-warning/40'
+                            : 'bg-solid-panel/50 border-solid-border'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <label className="flex items-center gap-2.5 text-xs font-bold text-ink cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleTogglePendingReason(reasonObj.value)}
+                              className="w-4 h-4 accent-amber-500 cursor-pointer"
+                            />
+                            <span>{reasonObj.label}</span>
+                          </label>
+
+                          {isChecked && openRecord?.id && (
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePendingReason(reasonObj.value)}
+                              className="h-7 px-2.5 rounded-lg bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                            >
+                              <CheckCircle2 size={12} /> Marcar resolvida
+                            </button>
+                          )}
+                        </div>
+
+                        {isChecked && (
+                          <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-2.5 mt-3">
+                            <input
+                              type="text"
+                              value={openRecord.note || ''}
+                              onChange={(e) => handlePendingFieldChange(reasonObj.value, 'note', e.target.value)}
+                              placeholder="Observação curta sobre o que falta confirmar..."
+                              maxLength={255}
+                              className="pos-input h-9 text-xs font-medium bg-solid-card"
+                            />
+                            <input
+                              type="text"
+                              value={openRecord.origin || ''}
+                              onChange={(e) => handlePendingFieldChange(reasonObj.value, 'origin', e.target.value)}
+                              placeholder="Origem da dúvida (ex: V06, aba 01 Cadastro)"
+                              maxLength={120}
+                              className="pos-input h-9 text-xs font-semibold bg-solid-card"
+                            />
+                          </div>
                         )}
                       </div>
-                      {(rp.note || rp.resolvedAt) && (
-                        <span className="text-[11px] text-ink-muted block mt-0.5">
-                          {rp.note ? `${rp.note} · ` : ''}
-                          {rp.resolvedAt
-                            ? `Resolvida em ${new Date(rp.resolvedAt).toLocaleDateString('pt-BR')}${rp.resolvedByName ? ` por ${rp.resolvedByName}` : ''}`
-                            : 'Marcada para resolver ao salvar'}
-                        </span>
-                      )}
-                    </div>
-                    {rp.id && (
-                      <button
-                        type="button"
-                        onClick={() => handleReopenResolvedPending(rp)}
-                        className="h-7 px-2.5 rounded-lg bg-solid hover:bg-warning-soft text-ink-muted hover:text-warning border border-solid-border text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                    );
+                  })}
+                </div>
+
+                {resolvedPendings.length > 0 && (
+                  <div className="pt-3 border-t border-solid-border flex flex-col gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                      Histórico de pendências resolvidas ({resolvedPendings.length})
+                    </span>
+                    {resolvedPendings.map((rp) => (
+                      <div
+                        key={rp.id || `${rp.reason}-${rp.resolvedAt}`}
+                        className="px-3.5 py-2.5 rounded-xl bg-solid-panel border border-solid-border flex flex-wrap items-center justify-between gap-2 text-xs opacity-80"
                       >
-                        <RotateCcw size={11} /> Reabrir
-                      </button>
-                    )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <CheckCircle2 size={13} className="text-success shrink-0" />
+                            <strong className="text-ink">{PENDING_REASON_LABELS[rp.reason] || rp.reason}</strong>
+                            {rp.origin && (
+                              <span className="text-[10.5px] px-2 py-0.5 rounded bg-solid border border-solid-border text-ink-muted">
+                                {rp.origin}
+                              </span>
+                            )}
+                          </div>
+                          {(rp.note || rp.resolvedAt) && (
+                            <span className="text-[11px] text-ink-muted block mt-0.5">
+                              {rp.note ? `${rp.note} · ` : ''}
+                              {rp.resolvedAt
+                                ? `Resolvida em ${new Date(rp.resolvedAt).toLocaleDateString('pt-BR')}${rp.resolvedByName ? ` por ${rp.resolvedByName}` : ''}`
+                                : 'Marcada para resolver ao salvar'}
+                            </span>
+                          )}
+                        </div>
+                        {rp.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleReopenResolvedPending(rp)}
+                            className="h-7 px-2.5 rounded-lg bg-solid hover:bg-warning-soft text-ink-muted hover:text-warning border border-solid-border text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                          >
+                            <RotateCcw size={11} /> Reabrir
+                          </button>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             )}
           </div>
@@ -775,7 +812,7 @@ export function StockItemForm({
                   }
                   className="w-4 h-4 accent-emerald-500 cursor-pointer"
                 />
-                <span>Item produzido na unidade (xarope, pré-batch, preparo)</span>
+                <span>Item produzido na unidade (preparo, pré-batch)</span>
               </label>
             </div>
 

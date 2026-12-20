@@ -1,10 +1,6 @@
 import { useState, useMemo } from 'react';
 import {
   TrendingUp,
-  Scale,
-  Wallet,
-  PackageCheck,
-  ShoppingCart,
   Calculator,
   Lock,
   Unlock,
@@ -12,11 +8,19 @@ import {
   AlertTriangle,
   SlidersHorizontal,
   CalendarRange,
+  Search,
   X
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { useCmv } from './useCmv';
+
+const COST_BASIS_OPTIONS = [
+  { key: 'recipe', label: 'Custo Ficha', short: 'Ficha' },
+  { key: 'quoted', label: 'Reposição Cotada', short: 'Cotado' },
+  { key: 'contracted', label: 'Último Pedido', short: 'Contratado' },
+  { key: 'physicalAvg', label: 'Médio Físico', short: 'Médio' }
+];
 
 function formatCostOrPending(value) {
   if (value === null || value === undefined) return 'Pend.';
@@ -35,6 +39,7 @@ export function ProcurementCmvTab({ isManager = false }) {
 
   const [subTab, setSubTab] = useState('ENGINEERING');
   const [costBasis, setCostBasis] = useState('recipe');
+  const [searchQuery, setSearchQuery] = useState('');
   const [simRow, setSimRow] = useState(null);
   const [simPrice, setSimPrice] = useState('');
   const [simTargetCmv, setSimTargetCmv] = useState('25');
@@ -43,9 +48,19 @@ export function ProcurementCmvTab({ isManager = false }) {
   const { state, actions, mutations } = useCmv();
   const { startDate, endDate, engineering, closing, loadingEngineering, loadingClosing, cmvError } = state;
 
-  const stages = engineering?.financialStages || {};
   const projected = engineering?.projectedSummary || {};
-  const rows = engineering?.rows || [];
+  const rows = useMemo(() => engineering?.rows || [], [engineering]);
+
+  const activeBasisMeta = COST_BASIS_OPTIONS.find((o) => o.key === costBasis) || COST_BASIS_OPTIONS[0];
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => {
+      const hay = `${r.name || ''} ${r.variantName || ''} ${r.productName || ''} ${r.category || ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [rows, searchQuery]);
 
   const openSimulator = (row) => {
     setSimRow(row);
@@ -79,44 +94,39 @@ export function ProcurementCmvTab({ isManager = false }) {
           <button
             type="button"
             onClick={() => setSubTab('ENGINEERING')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
+            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 transition-colors ${
               subTab === 'ENGINEERING'
                 ? 'bg-accent text-white border-accent shadow-sm'
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <TrendingUp size={13} /> Engenharia & 4 Custos ({rows.length})
+            <TrendingUp size={13} /> Engenharia de Preços ({rows.length})
           </button>
           <button
             type="button"
             onClick={() => setSubTab('CLOSING')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
+            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 transition-colors ${
               subTab === 'CLOSING'
                 ? 'bg-accent text-white border-accent shadow-sm'
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <CalendarRange size={13} /> Fechamento por Período (Apurado × Teórico)
+            <CalendarRange size={13} /> Fechamento por Período
           </button>
         </div>
 
         {subTab === 'ENGINEERING' && (
           <div className="flex items-center p-1 rounded-xl bg-solid-panel border border-solid-border text-[11px] font-bold">
-            {[
-              { key: 'recipe', label: 'Ficha' },
-              { key: 'quoted', label: 'Cotado' },
-              { key: 'contracted', label: 'Contratado' },
-              { key: 'physicalAvg', label: 'Médio Físico' }
-            ].map((opt) => (
+            {COST_BASIS_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setCostBasis(opt.key)}
-                className={`px-2.5 py-1 rounded-lg cursor-pointer ${
+                className={`px-3 py-1 rounded-lg cursor-pointer transition-colors ${
                   costBasis === opt.key ? 'bg-accent text-white' : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                {opt.label}
+                {opt.short}
               </button>
             ))}
           </div>
@@ -130,82 +140,66 @@ export function ProcurementCmvTab({ isManager = false }) {
       )}
 
       {subTab === 'ENGINEERING' ? (
-        <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
-            <div className="surface-solid rounded-2xl p-4 border border-solid-border flex flex-col gap-1">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted flex items-center justify-between">
-                <span>Orçamento Estimado</span>
-                <Scale size={13} className="text-accent" />
-              </span>
+        <div className="flex-1 min-h-0 flex flex-col gap-3.5 overflow-hidden">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
+            <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted">CMV Projetado · Média Simples</span>
               <strong className="text-xl font-black text-ink tabular-nums">
-                {formatCurrency(stages.budgetEstimatedTotal || 0)}
+                {formatCmvOrPending(projected.simpleAvgCmvPct)}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">Rodadas de cotação em aberto</span>
+              <span className="text-[10.5px] text-ink-muted">Projeção uniforme por ficha ativa</span>
             </div>
 
-            <div className="surface-solid rounded-2xl p-4 border border-solid-border flex flex-col gap-1">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted flex items-center justify-between">
-                <span>Pedido Comprometido</span>
-                <ShoppingCart size={13} className="text-warning" />
-              </span>
-              <strong className="text-xl font-black text-ink tabular-nums">
-                {formatCurrency(stages.committedOrdersTotal || 0)}
+            <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted">CMV Projetado · Ponderado</span>
+              <strong className="text-xl font-black text-accent tabular-nums">
+                {formatCmvOrPending(projected.weightedCmvPct)}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">Pedidos abertos/parciais</span>
+              <span className="text-[10.5px] text-ink-muted">{projected.weightBasis || 'Baseado no mix de vendas'}</span>
             </div>
 
-            <div className="surface-solid rounded-2xl p-4 border border-solid-border flex flex-col gap-1">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted flex items-center justify-between">
-                <span>Recebido (NF-e)</span>
-                <PackageCheck size={13} className="text-success" />
-              </span>
-              <strong className="text-xl font-black text-success tabular-nums">
-                {formatCurrency(stages.receivedTotal || 0)}
-              </strong>
-              <span className="text-[10.5px] text-ink-muted">Entradas confirmadas no físico</span>
-            </div>
-
-            <div className="surface-solid rounded-2xl p-4 border border-solid-border flex flex-col gap-1">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted flex items-center justify-between">
-                <span>Pago (Conciliado)</span>
-                <Wallet size={13} className="text-sky-400" />
-              </span>
+            <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted">Cobertura de Fichas</span>
               <strong className="text-xl font-black text-ink tabular-nums">
-                {formatCurrency(stages.paidTotal || 0)}
+                {projected.validForCmvCount || 0} / {projected.recipesEvaluated || 0}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">Desembolso financeiro separado</span>
+              <span className="text-[10.5px] text-ink-muted">
+                {projected.pendingCostOrPriceCount > 0
+                  ? `${projected.pendingCostOrPriceCount} pendente(s) de custo ou preço`
+                  : 'Todas com custo e preço configurados'}
+              </span>
             </div>
           </div>
 
-          <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-wrap items-center justify-between gap-4 shrink-0">
-            <div className="flex flex-wrap items-center gap-6">
-              <div>
-                <span className="text-[10.5px] font-bold uppercase text-ink-muted block">CMV Projetado · Média Simples</span>
-                <strong className="text-lg font-black text-ink tabular-nums">
-                  {formatCmvOrPending(projected.simpleAvgCmvPct)}
-                </strong>
-              </div>
-              <div className="h-8 w-px bg-solid-border hidden sm:block" />
-              <div>
-                <span className="text-[10.5px] font-bold uppercase text-ink-muted block">CMV Projetado · Ponderado</span>
-                <strong className="text-lg font-black text-accent tabular-nums">
-                  {formatCmvOrPending(projected.weightedCmvPct)}
-                </strong>
-                <span className="text-[10px] text-ink-muted block">{projected.weightBasis}</span>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            <div className="relative flex-1 max-w-md">
+              <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filtrar ficha, variante ou produto PDV..."
+                className="pos-input h-9 pl-9 pr-8 text-xs font-semibold w-full"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-solid-panel flex items-center justify-center text-ink-muted cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
             <span className="text-[11px] font-semibold text-ink-muted">
-              Indicadores projetados — nenhuma das duas médias representa CMV realizado.
+              Exibindo base: <strong className="text-ink">{activeBasisMeta.label}</strong> · Clique em <strong>4 Custos</strong> para comparar e simular.
             </span>
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="grid grid-cols-[1.8fr_0.9fr_0.9fr_0.9fr_0.9fr_0.9fr_1fr_1.1fr] gap-2.5 px-5 py-3 mb-2 text-[10.5px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
-              <span>Ficha / Produto</span>
-              <span className="text-right">Custo Ficha</span>
-              <span className="text-right">Cotado</span>
-              <span className="text-right">Contratado</span>
-              <span className="text-right">Médio Físico</span>
+            <div className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 px-5 py-3 mb-2 text-[10.5px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
+              <span>Ficha / Produto PDV</span>
+              <span className="text-right">{activeBasisMeta.label}</span>
               <span className="text-right">Preço PDV</span>
               <span className="text-right">CMV / Margem</span>
               <span className="text-right pr-1">Ações</span>
@@ -218,11 +212,13 @@ export function ProcurementCmvTab({ isManager = false }) {
               <div className="flex flex-col gap-2">
                 {loadingEngineering ? (
                   <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
-                ) : rows.length === 0 ? (
+                ) : filteredRows.length === 0 ? (
                   <div className="py-12 text-center surface-solid rounded-3xl border border-dashed border-solid-border-strong text-sm text-ink-muted">
-                    Cadastre fichas técnicas na aba <strong>Fichas & Produção</strong> para comparar os 4 custos e simular preços.
+                    {rows.length === 0
+                      ? 'Cadastre fichas técnicas em Fichas & Produção para acompanhar CMV e simular preços.'
+                      : 'Nenhuma ficha encontrada neste filtro.'}
                   </div>
-                ) : rows.map((row) => {
+                ) : filteredRows.map((row) => {
                   const activeCmv = row.cmvPct?.[costBasis];
                   const activeCost = row.costs?.[costBasis];
                   const activeMargin =
@@ -231,10 +227,22 @@ export function ProcurementCmvTab({ isManager = false }) {
                       : null;
                   const isAboveTarget = activeCmv !== null && activeCmv > row.targetCmvPct;
 
+                  let costSubtext = '';
+                  if (costBasis === 'recipe') {
+                    if (row.hasUnpricedComponents) costSubtext = 'Insumo sem custo';
+                    else if (row.costs.quoted !== null) costSubtext = `Cotado: ${formatCurrency(row.costs.quoted)}`;
+                  } else if (costBasis === 'quoted') {
+                    costSubtext = `${row.quotedCoveragePct}% cotado`;
+                  } else if (costBasis === 'contracted') {
+                    costSubtext = `${row.contractedCoveragePct}% em pedido`;
+                  } else if (costBasis === 'physicalAvg') {
+                    costSubtext = row.physicalComplete ? 'Estoque completo' : 'Custo incompleto';
+                  }
+
                   return (
                     <div
                       key={row.recipeId}
-                      className="list-card shrink-0 grid grid-cols-[1.8fr_0.9fr_0.9fr_0.9fr_0.9fr_0.9fr_1fr_1.1fr] gap-2.5 items-center px-5 py-3.5"
+                      className="list-card shrink-0 grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 items-center px-5 py-3.5"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -248,55 +256,36 @@ export function ProcurementCmvTab({ isManager = false }) {
                             </span>
                           )}
                         </div>
-                        <span className="text-[10.5px] text-ink-muted block truncate">
+                        <span className="text-[11px] text-ink-muted block truncate mt-0.5">
                           {row.productName || 'Sem vínculo PDV'}
-                          {row.soldQty30d > 0 ? ` · ${row.soldQty30d} un. (30d)` : ''}
+                          {row.soldQty30d > 0 ? ` · ${row.soldQty30d} un. vendidas (30d)` : ''}
                         </span>
                       </div>
 
                       <div className="text-right tabular-nums">
-                        <strong className={`text-xs font-bold block ${costBasis === 'recipe' ? 'text-accent' : 'text-ink'}`}>
-                          {formatCostOrPending(row.costs.recipe)}
+                        <strong className="text-sm font-bold text-ink block">
+                          {formatCostOrPending(activeCost)}
                         </strong>
-                        {row.hasUnpricedComponents && (
-                          <span className="text-[9.5px] font-bold text-warning">Insumo s/ custo</span>
+                        {costSubtext && (
+                          <span className={`text-[10.5px] block ${row.hasUnpricedComponents && costBasis === 'recipe' ? 'text-warning font-bold' : 'text-ink-muted'}`}>
+                            {costSubtext}
+                          </span>
                         )}
                       </div>
 
                       <div className="text-right tabular-nums">
-                        <strong className={`text-xs font-bold block ${costBasis === 'quoted' ? 'text-accent' : 'text-ink'}`}>
-                          {formatCostOrPending(row.costs.quoted)}
-                        </strong>
-                        <span className="text-[9.5px] text-ink-muted">{row.quotedCoveragePct}% cot.</span>
-                      </div>
-
-                      <div className="text-right tabular-nums">
-                        <strong className={`text-xs font-bold block ${costBasis === 'contracted' ? 'text-accent' : 'text-ink'}`}>
-                          {formatCostOrPending(row.costs.contracted)}
-                        </strong>
-                        <span className="text-[9.5px] text-ink-muted">{row.contractedCoveragePct}% ped.</span>
-                      </div>
-
-                      <div className="text-right tabular-nums">
-                        <strong className={`text-xs font-bold block ${costBasis === 'physicalAvg' ? 'text-accent' : 'text-ink'}`}>
-                          {formatCostOrPending(row.costs.physicalAvg)}
-                        </strong>
-                        {!row.physicalComplete && (
-                          <span className="text-[9.5px] text-ink-muted">Incompl.</span>
-                        )}
-                      </div>
-
-                      <div className="text-right tabular-nums">
-                        <strong className="text-xs font-bold text-ink block">
+                        <strong className="text-sm font-bold text-ink block">
                           {row.salePrice ? formatCurrency(row.salePrice) : 'Sem preço'}
                         </strong>
                         {row.suggestedPrice && (
-                          <span className="text-[9.5px] text-ink-muted">Sug. {formatCurrency(row.suggestedPrice)}</span>
+                          <span className="text-[10.5px] text-ink-muted block">
+                            Sug. {formatCurrency(row.suggestedPrice)} (alvo {row.targetCmvPct}%)
+                          </span>
                         )}
                       </div>
 
                       <div className="text-right tabular-nums">
-                        <strong className={`text-xs font-black block ${
+                        <strong className={`text-sm font-black block ${
                           activeCmv === null
                             ? 'text-warning'
                             : isAboveTarget
@@ -305,8 +294,8 @@ export function ProcurementCmvTab({ isManager = false }) {
                         }`}>
                           {formatCmvOrPending(activeCmv)}
                         </strong>
-                        <span className="text-[10px] text-ink-muted block">
-                          {activeMargin !== null ? `MB ${formatCurrency(activeMargin)}` : 'Indisponível'}
+                        <span className="text-[10.5px] text-ink-muted block">
+                          {activeMargin !== null ? `Margem ${formatCurrency(activeMargin)}` : 'Indisponível'}
                         </span>
                       </div>
 
@@ -314,10 +303,10 @@ export function ProcurementCmvTab({ isManager = false }) {
                         <button
                           type="button"
                           onClick={() => openSimulator(row)}
-                          className="h-8 px-2.5 rounded-lg bg-solid-panel hover:bg-accent hover:text-white border border-solid-border text-ink text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                          title="Simular preço e CMV"
+                          className="h-8 px-3 rounded-lg bg-solid-panel hover:bg-accent hover:text-white border border-solid-border text-ink text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                          title="Comparar os 4 custos e simular preço"
                         >
-                          <SlidersHorizontal size={12} /> Simular
+                          <SlidersHorizontal size={12} /> 4 Custos
                         </button>
 
                         {isManager && row.versionId && (
@@ -507,7 +496,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                   ) : (
                     <div className="flex flex-col gap-1.5">
                       {closing.productSales.map((p) => (
-                        <div key={p.productId} className="list-card shrink-0 px-4 py-2.5 grid grid-cols-[2fr_0.8fr_1fr_1fr_1fr] gap-3 items-center text-xs">
+                        <div key={p.productId} className="list-card shrink-0 px-4 py-2.5 grid grid-cols-[minmax(0,2fr)_0.7fr_1fr_1fr_0.9fr] gap-3 items-center text-xs">
                           <div className="min-w-0">
                             <strong className="font-bold text-ink block truncate">{p.productName}</strong>
                             <span className="text-[10.5px] text-ink-muted">{p.category} · {p.costSource}</span>
@@ -544,7 +533,7 @@ export function ProcurementCmvTab({ isManager = false }) {
             <div className="flex items-center justify-between border-b border-solid-border pb-3">
               <div>
                 <h3 className="text-base font-black text-ink flex items-center gap-2">
-                  <Calculator size={16} className="text-accent" /> Simulador de Preço & CMV
+                  <Calculator size={16} className="text-accent" /> 4 Custos & Simulador de Preço
                 </h3>
                 <p className="text-xs text-ink-muted">
                   {simRow.name}{simRow.variantName ? ` · ${simRow.variantName}` : ''} (simulação não altera custo físico nem histórico)
@@ -557,10 +546,10 @@ export function ProcurementCmvTab({ isManager = false }) {
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
-                { key: 'recipe', label: 'Ficha', val: simRow.costs.recipe },
-                { key: 'quoted', label: 'Cotado', val: simRow.costs.quoted },
-                { key: 'contracted', label: 'Contratado', val: simRow.costs.contracted },
-                { key: 'physicalAvg', label: 'Médio Físico', val: simRow.costs.physicalAvg }
+                { key: 'recipe', label: 'Ficha', val: simRow.costs.recipe, sub: simRow.hasUnpricedComponents ? 'Incompleto' : 'Base ativa' },
+                { key: 'quoted', label: 'Cotado', val: simRow.costs.quoted, sub: `${simRow.quotedCoveragePct}% cot.` },
+                { key: 'contracted', label: 'Contratado', val: simRow.costs.contracted, sub: `${simRow.contractedCoveragePct}% ped.` },
+                { key: 'physicalAvg', label: 'Médio Físico', val: simRow.costs.physicalAvg, sub: simRow.physicalComplete ? 'Completo' : 'Parcial' }
               ].map((b) => (
                 <button
                   key={b.key}
@@ -573,9 +562,10 @@ export function ProcurementCmvTab({ isManager = false }) {
                   }`}
                 >
                   <span className="text-[10px] font-bold uppercase text-ink-muted block">{b.label}</span>
-                  <strong className="text-sm font-black text-ink tabular-nums">
+                  <strong className="text-sm font-black text-ink tabular-nums block mt-0.5">
                     {formatCostOrPending(b.val)}
                   </strong>
+                  <span className="text-[10px] text-ink-muted">{b.sub}</span>
                 </button>
               ))}
             </div>
@@ -630,9 +620,15 @@ export function ProcurementCmvTab({ isManager = false }) {
 
             {simRow.components?.length > 0 && (
               <div className="flex flex-col gap-1.5 border-t border-solid-border pt-3">
-                <span className="text-xs font-bold text-ink-muted uppercase">Composição Comparada por Componente</span>
+                <div className="grid grid-cols-[minmax(0,1.8fr)_0.8fr_0.8fr_0.8fr_0.8fr] gap-2 px-3 text-[10px] font-bold text-ink-muted uppercase">
+                  <span>Componente</span>
+                  <span className="text-right">Ficha</span>
+                  <span className="text-right">Cotado</span>
+                  <span className="text-right">Pedido</span>
+                  <span className="text-right">Médio</span>
+                </div>
                 {simRow.components.map((c) => (
-                  <div key={c.id} className="grid grid-cols-[1.8fr_0.8fr_0.8fr_0.8fr_0.8fr] gap-2 text-[11px] px-3 py-2 rounded-xl bg-solid-panel border border-solid-border tabular-nums">
+                  <div key={c.id} className="grid grid-cols-[minmax(0,1.8fr)_0.8fr_0.8fr_0.8fr_0.8fr] gap-2 text-[11px] px-3 py-2 rounded-xl bg-solid-panel border border-solid-border tabular-nums">
                     <span className="font-bold text-ink truncate">{c.quantity}{c.baseUnit} {c.itemName}</span>
                     <span className="text-right text-ink-muted">{formatCurrency(c.recipeLineCost)}</span>
                     <span className="text-right text-accent">{c.hasQuote ? formatCurrency(c.quotedLineCost) : '—'}</span>

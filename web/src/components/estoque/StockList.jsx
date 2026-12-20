@@ -1,10 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useImperativeHandle } from 'react';
 import {
   Loader2,
   Edit2,
   AlertTriangle,
   Barcode,
-  ClipboardCheck,
   Search,
   ClipboardList,
   CheckCircle2,
@@ -75,7 +74,8 @@ export function StockList({
   isSavingCount,
   onAddPending,
   onUpdatePending,
-  isUpdatingPending = false
+  isUpdatingPending = false,
+  actionsRef
 }) {
   const listDrag = useDragToScroll('y');
   const modalDrag = useDragToScroll('y');
@@ -96,49 +96,44 @@ export function StockList({
   const [editingNotes, setEditingNotes] = useState({});
   const [newPendingForm, setNewPendingForm] = useState({ reason: 'NO_QUOTE', note: '', origin: '' });
 
+  useImperativeHandle(
+    actionsRef,
+    () => ({
+      startCount: () => {
+        if (!items.length) return;
+        const initialCounts = {};
+        items
+          .filter((i) => i.isActive)
+          .forEach((i) => {
+            const packs = i.unitsPerPack > 1 ? Math.floor(i.currentStock / i.unitsPerPack) : 0;
+            const units = i.unitsPerPack > 1 ? roundQty(i.currentStock - (packs * i.unitsPerPack)) : roundQty(i.currentStock);
+            initialCounts[i.id] = { packs, units };
+          });
+        setCounts(initialCounts);
+        setIsCounting(true);
+      }
+    }),
+    [items]
+  );
+
   const pendingModalItem = useMemo(
     () => items.find((i) => i.id === pendingModalItemId) || null,
     [items, pendingModalItemId]
   );
 
-  const stats = useMemo(() => {
-    const withPendingCount = items.filter((i) => i.isActive && i.hasPending).length;
-    const draftCount = items.filter((i) => i.isActive && i.isDraft).length;
-    return { withPendingCount, draftCount };
-  }, [items]);
-
   const filteredItems = useMemo(() => {
     const q = String(activeFilters.searchQuery || '').trim().toLowerCase();
+    if (!q) return items;
     return items.filter((item) => {
-      if (activeFilters.pendingFilter === 'WITH_PENDING' && !item.hasPending) return false;
-      if (activeFilters.pendingFilter === 'DRAFT' && !item.isDraft) return false;
-      if (
-        activeFilters.reasonFilter !== 'ALL' &&
-        !(item.activePendingReasons || []).includes(activeFilters.reasonFilter)
-      ) {
-        return false;
-      }
-      if (q) {
-        const packText = (item.packs || []).map((p) => `${p.packName} ${p.barcode}`).join(' ');
-        const hay = `${item.sku || ''} ${item.name || ''} ${item.brand || ''} ${item.variant || ''} ${item.barcode || ''} ${item.supplier || ''} ${item.category || ''} ${packText}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      const packText = (item.packs || []).map((p) => `${p.packName} ${p.barcode}`).join(' ');
+      const pendingText = (item.activePendingReasons || [])
+        .map((r) => PENDING_REASON_LABELS[r] || r)
+        .join(' ');
+      const statusText = CATALOG_STATUS_LABELS[item.catalogStatus] || item.catalogStatus || '';
+      const hay = `${item.sku || ''} ${item.name || ''} ${item.brand || ''} ${item.variant || ''} ${item.barcode || ''} ${item.supplier || ''} ${item.category || ''} ${packText} ${pendingText} ${statusText}`.toLowerCase();
+      return hay.includes(q);
     });
-  }, [items, activeFilters]);
-
-  const handleStartCount = () => {
-    const initialCounts = {};
-    items
-      .filter((i) => i.isActive)
-      .forEach((i) => {
-        const packs = i.unitsPerPack > 1 ? Math.floor(i.currentStock / i.unitsPerPack) : 0;
-        const units = i.unitsPerPack > 1 ? roundQty(i.currentStock - (packs * i.unitsPerPack)) : roundQty(i.currentStock);
-        initialCounts[i.id] = { packs, units };
-      });
-    setCounts(initialCounts);
-    setIsCounting(true);
-  };
+  }, [items, activeFilters.searchQuery]);
 
   const handleCountChange = (id, field, value) => {
     const num = value === '' ? 0 : Math.max(0, Number(value));
@@ -208,107 +203,46 @@ export function StockList({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-2 mb-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-60">
-          <div className="relative flex-1 min-w-44 max-w-xs">
+        <div className="flex items-center gap-2.5 flex-1 min-w-60">
+          <div className="relative flex-1 max-w-md">
             <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
             <input
               type="text"
               value={activeFilters.searchQuery}
               onChange={(e) => updateFilters({ searchQuery: e.target.value })}
-              placeholder="Buscar nome, marca, variante, EAN..."
-              className="pos-input h-9 pl-9 text-xs font-semibold w-full"
+              placeholder="Buscar por nome, marca, variante, SKU, EAN ou pendência..."
+              className="pos-input h-9 pl-9 pr-8 text-xs font-semibold w-full"
             />
+            {activeFilters.searchQuery && (
+              <button
+                type="button"
+                onClick={() => updateFilters({ searchQuery: '' })}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full hover:bg-solid-panel flex items-center justify-center text-ink-muted cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => updateFilters({ pendingFilter: 'ALL', reasonFilter: 'ALL' })}
-            className={`h-9 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-              activeFilters.pendingFilter === 'ALL' && activeFilters.reasonFilter === 'ALL'
-                ? 'bg-accent text-white border-accent'
-                : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            Todos ({items.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              updateFilters({
-                pendingFilter: activeFilters.pendingFilter === 'WITH_PENDING' ? 'ALL' : 'WITH_PENDING'
-              })
-            }
-            className={`h-9 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors flex items-center gap-1.5 ${
-              activeFilters.pendingFilter === 'WITH_PENDING'
-                ? 'bg-warning text-white border-warning'
-                : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            <ClipboardList size={13} /> Com pendência ({stats.withPendingCount})
-          </button>
-
-          {stats.draftCount > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                updateFilters({
-                  pendingFilter: activeFilters.pendingFilter === 'DRAFT' ? 'ALL' : 'DRAFT'
-                })
-              }
-              className={`h-9 px-3 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                activeFilters.pendingFilter === 'DRAFT'
-                  ? 'bg-danger text-white border-danger'
-                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-              }`}
-            >
-              Rascunhos ({stats.draftCount})
-            </button>
-          )}
-
-          <select
-            value={activeFilters.reasonFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              updateFilters({
-                reasonFilter: val,
-                ...(val !== 'ALL' ? { pendingFilter: 'WITH_PENDING' } : {})
-              });
-            }}
-            className="pos-input h-9 text-xs font-bold w-48"
-          >
-            <option value="ALL">Motivo da pendência...</option>
-            {PENDING_REASONS.map((r) => (
-              <option key={r.value} value={r.value}>{r.label}</option>
-            ))}
-          </select>
-
-          <label className="flex items-center gap-1.5 px-2.5 h-9 rounded-xl bg-solid-card border border-solid-border-strong text-xs font-bold text-ink-muted cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(activeFilters.includeInactive)}
-              onChange={(e) => updateFilters({ includeInactive: e.target.checked })}
-              className="accent-sky-500 cursor-pointer"
-            />
-            <span>Inativos</span>
-          </label>
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-solid-panel border border-solid-border text-ink-muted shrink-0 tabular-nums">
+            {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'itens'}
+          </span>
         </div>
 
-        {!isCounting ? (
-          <button
-            type="button"
-            onClick={handleStartCount}
-            disabled={isLoading || !items.length}
-            className="btn-secondary h-9! text-[12.5px]! font-bold bg-solid-card border border-accent/30 text-accent hover:bg-accent hover:text-white cursor-pointer transition-colors shadow-sm shrink-0"
-          >
-            <ClipboardCheck size={15} strokeWidth={2.5} /> Lançar Contagem
-          </button>
-        ) : (
+        {isCounting && (
           <div className="flex items-center gap-2 shrink-0">
-            <button type="button" onClick={() => setIsCounting(false)} className="btn-secondary h-9! px-4! text-xs! bg-transparent hover:bg-solid-border border-none cursor-pointer">
-              Cancelar
+            <button
+              type="button"
+              onClick={() => setIsCounting(false)}
+              className="btn-secondary h-9! px-4! text-xs! bg-transparent hover:bg-solid-border border-none cursor-pointer"
+            >
+              Cancelar Contagem
             </button>
-            <button type="button" onClick={confirmCount} disabled={isSavingCount} className="btn-primary h-9! px-4! text-xs! rounded-xl! shadow-md cursor-pointer">
+            <button
+              type="button"
+              onClick={confirmCount}
+              disabled={isSavingCount}
+              className="btn-primary h-9! px-4! text-xs! rounded-xl! shadow-md cursor-pointer"
+            >
               {isSavingCount ? <Loader2 size={15} className="animate-spin" /> : 'Confirmar Estoque Físico'}
             </button>
           </div>
@@ -316,7 +250,7 @@ export function StockList({
       </div>
 
       <div className={`grid gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0 ${isCounting ? 'grid-cols-[2.5fr_1fr_2fr_1.5fr]' : 'grid-cols-[2.8fr_0.9fr_1.3fr_0.9fr_1.1fr]'}`}>
-        <span>Insumo / Embalagens / Pendências</span>
+        <span>Insumo / Situação & Pendências</span>
         <span>Categoria</span>
         {isCounting ? (
           <>
@@ -343,7 +277,7 @@ export function StockList({
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="py-12 text-center text-ink-muted text-sm border border-dashed border-solid-border-strong rounded-2xl">
-              Nenhum produto encontrado neste filtro.
+              Nenhum produto encontrado.
             </div>
           ) : filteredItems.map((item) => {
             const isLowStock = item.isActive && !item.isDraft && item.minStock > 0 && item.currentStock <= item.minStock;
@@ -375,14 +309,17 @@ export function StockList({
                       )}
                       <strong className="text-sm font-semibold text-ink truncate">{item.name}</strong>
                       {item.brand && (
-                        <span className="text-[10px] font-semibold text-ink-muted">· {item.brand}</span>
+                        <span className="text-[10.5px] font-semibold text-ink-muted">· {item.brand}</span>
                       )}
                       {item.variant && (
                         <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-accent-soft/50 text-accent">
                           {item.variant}
                         </span>
                       )}
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
                         !item.isActive
                           ? 'bg-danger-soft text-danger border-danger/30'
                           : item.catalogStatus === 'ACTIVE'
@@ -391,28 +328,25 @@ export function StockList({
                       }`}>
                         {!item.isActive ? 'Inativo' : catalogLabel}
                       </span>
+
                       {item.isDraft && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-danger-soft text-danger border border-danger/30">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-danger-soft text-danger border border-danger/30">
                           Rascunho
                         </span>
                       )}
-                    </div>
 
-                    {activeReasons.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {activeReasons.map((reason) => (
-                          <button
-                            key={reason}
-                            type="button"
-                            onClick={() => openPendingModal(item)}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-warning-soft text-warning border border-warning/30 hover:bg-warning hover:text-white transition-colors cursor-pointer"
-                            title="Clique para ver detalhes e resolver pendências"
-                          >
-                            {PENDING_REASON_LABELS[reason] || reason}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                      {activeReasons.map((reason) => (
+                        <button
+                          key={reason}
+                          type="button"
+                          onClick={() => openPendingModal(item)}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-warning-soft text-warning border border-warning/30 hover:bg-warning hover:text-white transition-colors cursor-pointer"
+                          title="Clique para ver detalhes e resolver pendências"
+                        >
+                          {PENDING_REASON_LABELS[reason] || reason}
+                        </button>
+                      ))}
+                    </div>
 
                     <div className="flex items-center gap-2 text-[10.5px] text-ink-muted flex-wrap">
                       {item.barcode && (

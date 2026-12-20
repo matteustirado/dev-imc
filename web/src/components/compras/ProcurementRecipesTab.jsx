@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useImperativeHandle } from 'react';
 import {
   FlaskConical,
   Plus,
@@ -11,7 +11,8 @@ import {
   History,
   Printer,
   AlertTriangle,
-  Sparkles
+  Sparkles,
+  FileEdit
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -22,7 +23,7 @@ import { formatLabelDateOnly } from '../common/validityLabelPrinter';
 
 const KIND_LABELS = {
   DRINK: 'Drink / Coquetel',
-  SUB_RECIPE: 'Preparado / Pré-batch',
+  SUB_RECIPE: 'Preparo / Pré-batch',
   FOOD: 'Alimentação'
 };
 
@@ -39,6 +40,7 @@ const INITIAL_RECIPE_FORM = {
   variantName: '',
   kind: 'DRINK',
   category: 'Drinks',
+  isDraft: false,
   productId: '',
   outputInventoryItemId: '',
   yieldQty: '1',
@@ -54,7 +56,12 @@ const INITIAL_RECIPE_FORM = {
   components: []
 };
 
-export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRequisitionCreated }) {
+export function ProcurementRecipesTab({
+  stockItems = [],
+  isManager = false,
+  onRequisitionCreated,
+  actionsRef
+}) {
   const recipesDrag = useDragToScroll('y');
   const batchesDrag = useDragToScroll('y');
   const planLeftDrag = useDragToScroll('y');
@@ -90,6 +97,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
     setEditingRecipe({
       ...INITIAL_RECIPE_FORM,
       kind,
+      isDraft: false,
       yieldQty: kind === 'SUB_RECIPE' ? '1000' : '1',
       yieldUnit: kind === 'SUB_RECIPE' ? 'ml' : 'dose',
       dilutionPct: kind === 'SUB_RECIPE' ? '0' : '20',
@@ -110,6 +118,15 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
     });
   };
 
+  useImperativeHandle(
+    actionsRef,
+    () => ({
+      openNewRecipe
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const openEditRecipe = (r) => {
     actions.setActionError('');
     const cv = r.currentVersion || {};
@@ -119,6 +136,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
       variantName: r.variantName || '',
       kind: r.kind,
       category: r.category || '',
+      isDraft: Boolean(r.isDraft),
       productId: r.productId || '',
       outputInventoryItemId: r.outputInventoryItemId || '',
       yieldQty: String(cv.yieldQty ?? 1),
@@ -204,6 +222,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
   };
 
   const openProduceModal = (recipe) => {
+    if (recipe.isDraft || recipe.outputInventoryItemIsDraft) return;
     actions.setActionError('');
     setProduceModalRecipe(recipe);
     setProduceForm({
@@ -263,53 +282,34 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSubTab('RECIPES')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
-              subTab === 'RECIPES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            <FlaskConical size={13} /> Fichas ({recipes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('BATCHES')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
-              subTab === 'BATCHES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            <History size={13} /> Lotes Produzidos ({batches.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('PLAN')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
-              subTab === 'PLAN' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            <Calculator size={13} /> Plano por Meta
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openNewRecipe('SUB_RECIPE')}
-            className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={14} /> Novo Preparado / Xarope
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewRecipe('DRINK')}
-            className="btn-primary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus size={14} /> Nova Ficha de Drink
-          </button>
-        </div>
+      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setSubTab('RECIPES')}
+          className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
+            subTab === 'RECIPES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+          }`}
+        >
+          <FlaskConical size={13} /> Fichas ({recipes.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('BATCHES')}
+          className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
+            subTab === 'BATCHES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+          }`}
+        >
+          <History size={13} /> Lotes Produzidos ({batches.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('PLAN')}
+          className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 ${
+            subTab === 'PLAN' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
+          }`}
+        >
+          <Calculator size={13} /> Plano por Meta
+        </button>
       </div>
 
       {actionError && (
@@ -330,7 +330,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               <FlaskConical size={34} className="text-accent opacity-70" />
               <span className="text-sm font-bold text-ink">Nenhuma ficha técnica cadastrada ainda.</span>
               <span className="text-xs text-ink-muted max-w-md">
-                Cadastre preparados internos (como Xarope de Açúcar ou pré-batches) e fichas de drinks com cálculo automático de volume líquido, diluição, ABV estimado e custo/dose.
+                Use <strong>Novo Preparo</strong> ou <strong>Nova Ficha de Drink</strong> no topo para cadastrar receitas com cálculo automático de volume, diluição, ABV e custo/dose.
               </span>
             </div>
           ) : (
@@ -339,9 +339,16 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                 const ev = r.evaluation || {};
                 const cv = r.currentVersion || {};
                 const isSub = r.kind === 'SUB_RECIPE';
+                const isDraft = Boolean(r.isDraft);
+                const productionBlocked = isDraft || Boolean(r.outputInventoryItemIsDraft);
 
                 return (
-                  <div key={r.id} className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-3.5">
+                  <div
+                    key={r.id}
+                    className={`surface-solid rounded-3xl p-5 border flex flex-col gap-3.5 ${
+                      isDraft ? 'border-warning/40 bg-warning-soft/5' : 'border-solid-border'
+                    }`}
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -351,6 +358,11 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                           <span className="px-2 py-0.5 rounded-md bg-accent-soft text-accent text-[10px] font-bold uppercase">
                             {KIND_LABELS[r.kind] || r.kind}
                           </span>
+                          {isDraft && (
+                            <span className="px-2 py-0.5 rounded-md bg-danger-soft text-danger border border-danger/30 text-[10px] font-bold uppercase flex items-center gap-1">
+                              <FileEdit size={10} /> Rascunho
+                            </span>
+                          )}
                           <span className="text-[10.5px] font-bold text-ink-muted">v{cv.versionNumber || 1}</span>
                         </div>
                         <span className="text-xs text-ink-muted block mt-0.5">
@@ -364,9 +376,20 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                         {r.outputInventoryItemId && (
                           <button
                             type="button"
+                            disabled={productionBlocked}
                             onClick={() => openProduceModal(r)}
-                            className="h-8 px-3 rounded-xl bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                            title="Produzir lote e gerar etiqueta de validade 8x5cm"
+                            className={`h-8 px-3 rounded-xl border text-[11px] font-bold flex items-center gap-1 transition-colors ${
+                              productionBlocked
+                                ? 'bg-solid-panel border-solid-border text-ink-muted opacity-45 cursor-not-allowed'
+                                : 'bg-success-soft hover:bg-success text-success hover:text-white border-success/30 cursor-pointer'
+                            }`}
+                            title={
+                              isDraft
+                                ? 'Ficha em rascunho — finalize para liberar produção de lotes'
+                                : r.outputInventoryItemIsDraft
+                                  ? 'Item de saída em rascunho no estoque — confirme embalagem antes de produzir'
+                                  : 'Produzir lote e gerar etiqueta de validade 8x5cm'
+                            }
                           >
                             <Play size={12} /> Produzir
                           </button>
@@ -404,7 +427,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                       <div className="p-2.5 rounded-2xl bg-solid-panel border border-solid-border">
                         <span className="text-[10px] font-bold text-ink-muted block uppercase">Custo/{cv.yieldUnit}</span>
                         <strong className="text-xs font-black text-accent tabular-nums">
-                          {ev.hasUnpricedComponents ? 'Pendente' : formatCurrency(ev.costPerYield)}
+                          {ev.hasUnpricedComponents || (ev.components || []).length === 0 ? 'Pendente' : formatCurrency(ev.costPerYield)}
                         </strong>
                       </div>
                       <div className="p-2.5 rounded-2xl bg-solid-panel border border-solid-border">
@@ -419,14 +442,22 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                       </div>
                     </div>
 
-                    {ev.hasUnpricedComponents && (
+                    {isDraft && (
+                      <div className="text-[11px] font-semibold text-warning flex items-center gap-1.5">
+                        <AlertTriangle size={12} /> Ficha salva como rascunho — bloqueada para produção e plano de compras até finalizar.
+                      </div>
+                    )}
+
+                    {!isDraft && ev.hasUnpricedComponents && (
                       <div className="text-[11px] font-semibold text-warning flex items-center gap-1.5">
                         <AlertTriangle size={12} /> Um ou mais insumos estão sem custo médio cadastrado (CMV não simulado como 0%).
                       </div>
                     )}
 
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-solid-border">
-                      {(ev.components || []).map((c) => (
+                      {(ev.components || []).length === 0 ? (
+                        <span className="text-[11px] text-ink-muted">Sem componentes cadastrados ainda.</span>
+                      ) : (ev.components || []).map((c) => (
                         <span key={c.id} className="px-2.5 py-1 rounded-lg bg-solid/70 border border-solid-border text-[11px] font-semibold text-ink">
                           {c.quantity} {c.baseUnit} {c.itemName}
                         </span>
@@ -479,7 +510,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-solid-border pb-3 shrink-0">
               <div>
                 <h3 className="text-sm font-bold text-ink">Metas de Doses por Ficha</h3>
-                <p className="text-[11px] text-ink-muted">Explode fichas e sub-receitas aplicando a quebra uma única vez.</p>
+                <p className="text-[11px] text-ink-muted">Explode fichas finalizadas e sub-receitas aplicando a quebra uma única vez.</p>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -507,7 +538,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               className="flex-1 min-h-0 overflow-y-auto no-scrollbar cursor-grab active:cursor-grabbing"
             >
               <div className="flex flex-col gap-2">
-                {recipes.filter((r) => r.kind !== 'SUB_RECIPE').map((r) => (
+                {recipes.filter((r) => r.kind !== 'SUB_RECIPE' && !r.isDraft).map((r) => (
                   <div key={r.id} className="list-card shrink-0 px-4 py-2.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <strong className="text-xs font-bold text-ink block truncate">
@@ -602,18 +633,29 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
             onSubmit={handleSubmitRecipe}
             className="surface-solid border border-solid-border-strong rounded-3xl p-6 w-full max-w-4xl max-h-[90vh] flex flex-col gap-4 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between border-b border-solid-border pb-3 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-solid-border pb-3 shrink-0">
               <div>
                 <h3 className="text-base font-black text-ink">
-                  {editingRecipe.id ? 'Nova Versão da Ficha Técnica' : 'Nova Ficha Técnica'}
+                  {editingRecipe.id ? 'Nova Versão da Ficha Técnica' : editingRecipe.kind === 'SUB_RECIPE' ? 'Novo Preparo' : 'Nova Ficha Técnica'}
                 </h3>
                 <p className="text-xs text-ink-muted">
-                  Volume líquido soma apenas componentes em ml com "Entra no volume" marcado.
+                  Volume líquido soma apenas componentes em ml com "Vol." marcado.
                 </p>
               </div>
-              <button type="button" onClick={() => setEditingRecipe(null)} className="w-8 h-8 rounded-full bg-solid-panel text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer">
-                <X size={15} />
-              </button>
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-2 text-xs font-bold text-warning cursor-pointer px-3 py-1.5 rounded-xl bg-warning-soft/35 border border-warning/35">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingRecipe.isDraft)}
+                    onChange={(e) => setEditingRecipe({ ...editingRecipe, isDraft: e.target.checked })}
+                    className="w-4 h-4 accent-amber-500 cursor-pointer"
+                  />
+                  <span>Salvar como rascunho (bloqueia produção)</span>
+                </label>
+                <button type="button" onClick={() => setEditingRecipe(null)} className="w-8 h-8 rounded-full bg-solid-panel text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer">
+                  <X size={15} />
+                </button>
+              </div>
             </div>
 
             <div
@@ -621,10 +663,19 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
               className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 cursor-grab active:cursor-grabbing"
             >
               <div className="flex flex-col gap-4">
+                {editingRecipe.isDraft && (
+                  <div className="px-4 py-3 rounded-2xl bg-warning-soft/45 border border-warning/35 text-xs font-semibold text-ink flex items-start gap-2.5">
+                    <AlertTriangle size={15} className="text-warning shrink-0 mt-0.5" />
+                    <span>
+                      Em modo <strong>Rascunho</strong>, você pode salvar mesmo sem todos os componentes ou validações finalizadas. A produção de lotes e o plano por meta ficam bloqueados até desmarcar esta opção.
+                    </span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                   <div className="flex flex-col gap-1 md:col-span-2">
                     <label className="text-xs font-semibold text-ink-muted">Nome da Ficha *</label>
-                    <input required type="text" value={editingRecipe.name} onChange={(e) => setEditingRecipe({ ...editingRecipe, name: e.target.value })} placeholder="Ex: Gin Tropical ou Xarope de Açúcar" className="pos-input font-semibold" />
+                    <input required type="text" value={editingRecipe.name} onChange={(e) => setEditingRecipe({ ...editingRecipe, name: e.target.value })} placeholder="Ex: Gin Tropical ou Base Cítrica" className="pos-input font-semibold" />
                   </div>
                   <div className="flex flex-col gap-1">
                     <label className="text-xs font-semibold text-ink-muted">Variante (Opcional)</label>
@@ -634,7 +685,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                     <label className="text-xs font-semibold text-ink-muted">Tipo</label>
                     <select value={editingRecipe.kind} onChange={(e) => setEditingRecipe({ ...editingRecipe, kind: e.target.value })} className="pos-input font-semibold">
                       <option value="DRINK">Drink / Coquetel</option>
-                      <option value="SUB_RECIPE">Preparado / Pré-batch</option>
+                      <option value="SUB_RECIPE">Preparo / Pré-batch</option>
                       <option value="FOOD">Alimentação</option>
                     </select>
                   </div>
@@ -646,7 +697,9 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                     <select value={editingRecipe.productId} onChange={(e) => setEditingRecipe({ ...editingRecipe, productId: e.target.value })} className="pos-input font-semibold">
                       <option value="">Sem vínculo direto com PDV</option>
                       {menuProducts.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name} ({formatCurrency(p.price)})</option>
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.price !== null && p.price !== undefined ? formatCurrency(p.price) : 'Sem preço'}{p.isDraft ? ' · Rascunho' : ''})
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -655,7 +708,9 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                     <select value={editingRecipe.outputInventoryItemId} onChange={(e) => setEditingRecipe({ ...editingRecipe, outputInventoryItemId: e.target.value })} className="pos-input font-semibold">
                       <option value="">Nenhum (preparo na hora)</option>
                       {activeStockItems.map((i) => (
-                        <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name} ({i.unit})</option>
+                        <option key={i.id} value={i.id}>
+                          {i.sku ? `[${i.sku}] ` : ''}{i.name} ({i.unit}){i.isDraft ? ' · Rascunho' : ''}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -707,7 +762,9 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                       >
                         <option value="">Insumo do estoque...</option>
                         {activeStockItems.map((i) => (
-                          <option key={i.id} value={i.id}>{i.sku ? `[${i.sku}] ` : ''}{i.name}</option>
+                          <option key={i.id} value={i.id}>
+                            {i.sku ? `[${i.sku}] ` : ''}{i.name}{i.isDraft ? ' · Rascunho' : ''}
+                          </option>
                         ))}
                       </select>
 
@@ -772,7 +829,7 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
 
                   {subRecipesList.length > 0 && (
                     <span className="text-[10.5px] text-ink-muted">
-                      Dica: para usar um pré-batch ou xarope como ingrediente de um drink, selecione o próprio item preparado no campo "Insumo do estoque" acima.
+                      Dica: para usar um pré-batch ou preparo interno como ingrediente de um drink, selecione o próprio item preparado no campo "Insumo do estoque" acima.
                     </span>
                   )}
                 </div>
@@ -795,7 +852,11 @@ export function ProcurementRecipesTab({ stockItems = [], isManager = false, onRe
                 Cancelar
               </button>
               <button type="submit" disabled={mutations.saveRecipeMutation.isPending} className="flex-1 btn-primary h-11! rounded-xl! text-xs! font-bold cursor-pointer">
-                {mutations.saveRecipeMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : 'Salvar Ficha Técnica'}
+                {mutations.saveRecipeMutation.isPending
+                  ? <Loader2 size={15} className="animate-spin" />
+                  : editingRecipe.isDraft
+                    ? 'Salvar Rascunho'
+                    : 'Salvar Ficha Técnica'}
               </button>
             </div>
           </form>

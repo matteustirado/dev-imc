@@ -82,6 +82,9 @@ export const getCatalog = async (req, res) => {
         }
       }
 
+      const parsedPrice = p.price !== null && p.price !== undefined ? parseFloat(p.price) : null;
+      const isDraft = Boolean(p.isDraft || (!p.isFree && parsedPrice === null));
+
       return {
         id: p.id,
         name: p.name,
@@ -89,10 +92,12 @@ export const getCatalog = async (req, res) => {
         allergyAlert: p.allergyAlert,
         group: p.category?.group || 'Outros',
         category: p.category?.name || 'Geral',
-        price: parseFloat(p.price),
-        vipPrice: p.vipPrice ? parseFloat(p.vipPrice) : null,
-        costPrice: p.costPrice ? parseFloat(p.costPrice) : null,
-        isAvailable: p.isAvailable,
+        price: parsedPrice,
+        vipPrice: p.vipPrice !== null && p.vipPrice !== undefined ? parseFloat(p.vipPrice) : null,
+        costPrice: p.costPrice !== null && p.costPrice !== undefined ? parseFloat(p.costPrice) : null,
+        isFree: Boolean(p.isFree),
+        isDraft,
+        isAvailable: isDraft ? false : Boolean(p.isAvailable),
         isActive: p.isActive,
         imageBase64: p.imageBase64,
         kind: p.kind,
@@ -125,14 +130,23 @@ export const saveProduct = async (req, res) => {
       return res.status(400).json({ error: 'Informe um nome válido para o produto (até 120 caracteres).' });
     }
 
-    const price = parseMoney(data.price, { required: true });
+    const isFree = Boolean(data.isFree);
+    const rawPriceEmpty = data.price === null || data.price === undefined || String(data.price).trim() === '';
+    const isDraft = Boolean(data.isDraft) || (!isFree && rawPriceEmpty);
+    const price = rawPriceEmpty ? null : parseMoney(data.price, { required: false });
     const vipPrice = parseMoney(data.vipPrice, { required: false });
+
+    if (!isDraft && !isFree && (price === null || price <= 0)) {
+      return res.status(400).json({
+        error: 'Informe um preço maior que zero ou salve o produto como rascunho.'
+      });
+    }
 
     let existingProduct = null;
     if (data.id) {
       existingProduct = await prisma.product.findFirst({
         where: { id: String(data.id), unitId },
-        select: { id: true, imageBase64: true }
+        select: { id: true, imageBase64: true, isDraft: true, isAvailable: true }
       });
       if (!existingProduct) {
         return res.status(404).json({ error: 'Produto não encontrado nesta unidade.' });
@@ -212,6 +226,12 @@ export const saveProduct = async (req, res) => {
         ? data.preparationMethod.trim().slice(0, 4000)
         : null;
 
+    const nextAvailable = isDraft
+      ? false
+      : data.isAvailable !== undefined
+        ? Boolean(data.isAvailable)
+        : (existingProduct ? (existingProduct.isDraft ? true : existingProduct.isAvailable) : true);
+
     const payload = {
       unitId,
       name: cleanName,
@@ -224,7 +244,10 @@ export const saveProduct = async (req, res) => {
       imageBase64: imageSync.value,
       kind: isAdditionalOrService ? 'ADDITIONAL' : 'MENU',
       fulfillmentStation,
-      preparationMethod
+      preparationMethod,
+      isFree,
+      isDraft,
+      isAvailable: nextAvailable
     };
 
     let product;
@@ -281,7 +304,7 @@ export const saveProduct = async (req, res) => {
           action: data.id ? 'CATALOG_PRODUCT_UPDATED' : 'CATALOG_PRODUCT_CREATED',
           entityType: 'Product',
           entityId: product.id,
-          details: { name: cleanName, price, vipPrice }
+          details: { name: cleanName, price, vipPrice, isDraft, isAvailable: nextAvailable }
         }
       });
     });
@@ -317,6 +340,13 @@ export const toggleProductAvailability = async (req, res) => {
     }
 
     const nextAvailable = !product.isAvailable;
+    const hasValidPrice = product.price !== null && product.price !== undefined && parseFloat(product.price) > 0;
+
+    if (nextAvailable && (product.isDraft || (!product.isFree && !hasValidPrice))) {
+      return res.status(400).json({
+        error: 'Produto em rascunho ou sem preço definido não pode ser disponibilizado no PDV. Edite o produto para definir o preço e finalizar o rascunho.'
+      });
+    }
 
     await prisma.product.updateMany({
       where: { id, unitId },

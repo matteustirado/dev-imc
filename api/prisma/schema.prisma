@@ -301,7 +301,7 @@ model Product {
   categoryId                   String?
   unitId                       String?
   description                  String?
-  price                        Decimal                 @db.Decimal(10, 2)
+  price                        Decimal?                @db.Decimal(10, 2)
   vipPrice                     Decimal?                @db.Decimal(10, 2)
   costPrice                    Decimal?                @db.Decimal(10, 2)
   allergyAlert                 String?
@@ -309,6 +309,7 @@ model Product {
   fulfillmentStation           FulfillmentStation      @default(NONE)
   preparationMethod            String?                 @db.Text
   isFree                       Boolean                 @default(false)
+  isDraft                      Boolean                 @default(false)
   isAvailable                  Boolean                 @default(true)
   isActive                     Boolean                 @default(true)
   imageBase64                  String?                 @db.LongText
@@ -323,6 +324,7 @@ model Product {
   jukeboxDjSettings            DjSettings[]            @relation("JukeboxProduct")
 
   @@index([unitId])
+  @@index([unitId, isDraft])
 }
 
 model Order {
@@ -963,6 +965,7 @@ model Recipe {
   variantName           String?           @db.VarChar(120)
   kind                  RecipeKind        @default(DRINK)
   category              String?           @db.VarChar(60)
+  isDraft               Boolean           @default(false)
   isActive              Boolean           @default(true)
   createdAt             DateTime          @default(now())
   updatedAt             DateTime          @updatedAt
@@ -975,6 +978,7 @@ model Recipe {
   productionBatches     ProductionBatch[]
 
   @@index([unitId, isActive, kind])
+  @@index([unitId, isDraft])
   @@index([productId])
   @@index([outputInventoryItemId])
 }

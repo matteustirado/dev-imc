@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Search,
   Loader2,
@@ -8,10 +9,13 @@ import {
   PlusCircle,
   X,
   Barcode,
-  Box
+  Box,
+  RefreshCw
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
+import { useAuth } from '../../contexts/AuthContext';
+import { resolveEffectiveRole } from '../../utils/rbac';
 import {
   mapApiInventoryItem,
   CATALOG_STATUS_LABELS,
@@ -25,11 +29,37 @@ export function StockItemCandidateSearch({
   onAddPackToExisting,
   onConfirmSeparate
 }) {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const effectiveRole = resolveEffectiveRole(user);
+  const canReactivate = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
+
   const [manualQuery, setManualQuery] = useState('');
   const [results, setResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [inspectedItem, setInspectedItem] = useState(null);
   const resultsDrag = useDragToScroll('y');
+
+  const reactivateMutation = useMutation({
+    mutationFn: async (itemId) => {
+      await api.patch(`/stock/inventory/${itemId}/reactivate`);
+      return itemId;
+    },
+    onSuccess: (reactivatedId) => {
+      setResults((prev) =>
+        prev.map((item) =>
+          item.id === reactivatedId ? { ...item, isActive: true, catalogStatus: 'ACTIVE' } : item
+        )
+      );
+      setInspectedItem((prev) =>
+        prev && prev.id === reactivatedId
+          ? { ...prev, isActive: true, catalogStatus: 'ACTIVE' }
+          : prev
+      );
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
+    }
+  });
 
   const derivedQuery = manualQuery.trim()
     ? manualQuery.trim()
@@ -231,13 +261,30 @@ export function StockItemCandidateSearch({
                   UUID: {inspectedItem.id}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setInspectedItem(null)}
-                className="w-8 h-8 rounded-full bg-solid-panel text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer"
-              >
-                <X size={15} />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {canReactivate && !inspectedItem.isActive && (
+                  <button
+                    type="button"
+                    disabled={reactivateMutation.isPending}
+                    onClick={() => reactivateMutation.mutate(inspectedItem.id)}
+                    className="h-8 px-3 rounded-xl bg-success-soft hover:bg-success text-success hover:text-white border border-success/30 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {reactivateMutation.isPending ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={12} />
+                    )}
+                    Reativar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setInspectedItem(null)}
+                  className="w-8 h-8 rounded-full bg-solid-panel text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useImperativeHandle } from 'react';
 import {
   Scale,
   Plus,
@@ -14,7 +14,8 @@ import {
   Layers,
   ListChecks,
   ShieldAlert,
-  Check
+  Check,
+  Ban
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -40,11 +41,13 @@ export function ProcurementQuotesTab({
   stockItems = [],
   suppliers = [],
   isManager = false,
-  onOrdersGenerated
+  onOrdersGenerated,
+  actionsRef
 }) {
   const quotes = useProcurementQuotes();
   const {
     selectedRoundId,
+    rankingMode,
     rounds,
     roundDetail,
     loadingRounds,
@@ -61,6 +64,8 @@ export function ProcurementQuotesTab({
   const [showNewRoundModal, setShowNewRoundModal] = useState(false);
   const [offerModalLine, setOfferModalLine] = useState(null);
   const [allowProvisionalOrder, setAllowProvisionalOrder] = useState(false);
+  const [cancelModalRound, setCancelModalRound] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
 
   const [reqForm, setReqForm] = useState({
     sector: 'Bar',
@@ -107,6 +112,7 @@ export function ProcurementQuotesTab({
   }, [activeCatalogItems, itemPickerQuery]);
 
   const handleOpenNewRound = () => {
+    quotes.actions.setSelectedRoundId(null);
     setReqForm({
       sector: 'Bar',
       eventLabel: '',
@@ -119,6 +125,15 @@ export function ProcurementQuotesTab({
     quotes.actions.setQuoteError('');
     setShowNewRoundModal(true);
   };
+
+  useImperativeHandle(
+    actionsRef,
+    () => ({
+      openNewRound: handleOpenNewRound
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
 
   const handleAddShortagesToReq = () => {
     const shortages = activeCatalogItems.filter(
@@ -278,6 +293,7 @@ export function ProcurementQuotesTab({
         roundId: selectedRoundId,
         payload: {
           supplierIds,
+          rankingMode,
           allowProvisional: isManager && allowProvisionalOrder
         }
       },
@@ -289,17 +305,35 @@ export function ProcurementQuotesTab({
     );
   };
 
+  const handleConfirmCancelRound = () => {
+    if (!cancelModalRound) return;
+    quotes.mutations.cancelRoundMutation.mutate(
+      {
+        roundId: cancelModalRound.id,
+        reason: cancelReason.trim()
+      },
+      {
+        onSuccess: () => {
+          setCancelModalRound(null);
+          setCancelReason('');
+        }
+      }
+    );
+  };
+
   const offerConversionPreview = useMemo(() => {
     if (!offerModalLine) return null;
     const content = parseFloat(offerForm.offeredPackContent);
     const price = parseFloat(offerForm.packPrice);
+    const freight = parseFloat(offerForm.freightCost) || 0;
+    const discount = parseFloat(offerForm.discountAmount) || 0;
     const demand = Number(offerModalLine.activeDemandBase || 0);
     if (!(content > 0)) return null;
 
     const packsNeeded = demand > 0 ? Math.ceil(demand / content) : 1;
     const totalBaseDelivered = Number((packsNeeded * content).toFixed(4));
     const unitBasePrice = price > 0 ? price / content : null;
-    const totalEstimated = price > 0 ? Number((packsNeeded * price).toFixed(2)) : null;
+    const totalEstimated = price > 0 ? Number(Math.max(0, packsNeeded * price + freight - discount).toFixed(2)) : null;
 
     return {
       packsNeeded,
@@ -309,26 +343,59 @@ export function ProcurementQuotesTab({
       packName: offerForm.offeredPackName || 'embalagem',
       baseUnit: offerModalLine.baseUnit || 'un'
     };
-  }, [offerModalLine, offerForm.offeredPackContent, offerForm.packPrice, offerForm.offeredPackName]);
+  }, [offerModalLine, offerForm.offeredPackContent, offerForm.packPrice, offerForm.freightCost, offerForm.discountAmount, offerForm.offeredPackName]);
+
+  const cancelConfirmModal = cancelModalRound ? (
+    <div
+      className="fixed inset-0 z-80 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => setCancelModalRound(null)}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="surface-solid border border-solid-border-strong rounded-3xl p-6 w-full max-w-md flex flex-col gap-4 shadow-2xl"
+      >
+        <div>
+          <h3 className="text-base font-bold text-ink">Cancelar Rodada de Cotação?</h3>
+          <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+            <strong>{cancelModalRound.title}</strong> ({cancelModalRound.shortCode}) será marcada como cancelada e sairá do orçamento aberto, mantendo todo o histórico preservado.
+          </p>
+        </div>
+        <input
+          type="text"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+          placeholder="Motivo (ex: teste de cadastro, demanda suspensa)..."
+          className="pos-input text-xs font-semibold"
+        />
+        <div className="flex items-center gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setCancelModalRound(null)}
+            className="flex-1 h-10 rounded-xl bg-solid-panel border border-solid-border text-ink text-xs font-bold cursor-pointer"
+          >
+            Voltar
+          </button>
+          <button
+            type="button"
+            disabled={quotes.mutations.cancelRoundMutation.isPending}
+            onClick={handleConfirmCancelRound}
+            className="flex-1 h-10 rounded-xl bg-danger hover:brightness-110 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            {quotes.mutations.cancelRoundMutation.isPending ? 'Cancelando...' : 'Confirmar Cancelamento'}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   if (!selectedRoundId) {
     return (
       <div className="flex-1 flex flex-col min-h-0 gap-4">
-        <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-wrap items-center justify-between gap-4 shrink-0">
-          <div>
-            <h3 className="text-sm font-bold text-ink">Rodadas de Cotação</h3>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Compare ofertas na mesma unidade-base (un, ml ou g), valide disponibilidade e gere pedidos por fornecedor.
-            </p>
+        {quoteError && (
+          <div className="px-4 py-2.5 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
+            {quoteError}
           </div>
-          <button
-            type="button"
-            onClick={handleOpenNewRound}
-            className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <Plus size={15} /> Nova Necessidade / Cotação
-          </button>
-        </div>
+        )}
 
         <div
           {...roundsDrag.dragProps}
@@ -342,56 +409,73 @@ export function ProcurementQuotesTab({
                 <Scale size={32} className="text-accent opacity-70" />
                 <span className="text-sm font-bold text-ink">Nenhuma rodada de cotação aberta ainda.</span>
                 <span className="text-xs text-ink-muted max-w-md">
-                  Crie uma lista de necessidade por setor/evento para lançar ofertas de fornecedores e comparar automaticamente.
+                  Clique em <strong>Nova Cotação</strong> no topo para montar uma rodada, lançar ofertas e comparar automaticamente.
                 </span>
-                <button
-                  type="button"
-                  onClick={handleOpenNewRound}
-                  className="btn-primary h-10! px-5! rounded-xl! text-xs! font-bold mt-1 cursor-pointer"
-                >
-                  Iniciar Primeira Cotação
-                </button>
               </div>
-            ) : rounds.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => quotes.actions.setSelectedRoundId(r.id)}
-                className="list-card shrink-0 px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-left hover:border-accent transition-all cursor-pointer"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                    <Scale size={18} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <strong className="text-sm font-bold text-ink truncate">{r.title}</strong>
-                      <span className="text-[11px] font-bold text-ink-muted tabular-nums">{r.shortCode}</span>
-                    </div>
-                    <span className="text-xs text-ink-muted block mt-0.5">
-                      Setor: <strong>{r.sector}</strong>
-                      {r.eventLabel ? ` · ${r.eventLabel}` : ''}
-                      {` · ${r.itemsCount} item(ns) · ${r.offersCount} oferta(s)`}
-                    </span>
-                  </div>
-                </div>
+            ) : rounds.map((r) => {
+              const isCancelled = r.status === 'CANCELLED';
+              const canCancel = !isCancelled && r.ordersCount === 0;
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  {r.ordersCount > 0 && (
-                    <span className="px-2.5 py-1 rounded-lg bg-success-soft text-success border border-success/30 text-[10.5px] font-bold">
-                      {r.ordersCount} pedido(s) gerado(s)
+              return (
+                <div
+                  key={r.id}
+                  onClick={() => quotes.actions.setSelectedRoundId(r.id)}
+                  className={`list-card shrink-0 px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-left hover:border-accent transition-all cursor-pointer ${isCancelled ? 'opacity-55' : ''}`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                      <Scale size={18} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <strong className={`text-sm font-bold text-ink truncate ${isCancelled ? 'line-through' : ''}`}>
+                          {r.title}
+                        </strong>
+                        <span className="text-[11px] font-bold text-ink-muted tabular-nums">{r.shortCode}</span>
+                      </div>
+                      <span className="text-xs text-ink-muted block mt-0.5">
+                        Setor: <strong>{r.sector}</strong>
+                        {r.eventLabel ? ` · ${r.eventLabel}` : ''}
+                        {` · ${r.itemsCount} item(ns) · ${r.offersCount} oferta(s)`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {r.ordersCount > 0 && (
+                      <span className="px-2.5 py-1 rounded-lg bg-success-soft text-success border border-success/30 text-[10.5px] font-bold">
+                        {r.ordersCount} pedido(s) gerado(s)
+                      </span>
+                    )}
+                    <span className={`px-3 py-1 rounded-lg text-[10.5px] font-bold uppercase tracking-wider border ${
+                      r.status === 'ORDERED'
+                        ? 'bg-success-soft text-success border-success/30'
+                        : isCancelled
+                          ? 'bg-danger-soft text-danger border-danger/30'
+                          : 'bg-accent-soft text-accent border-accent/30'
+                    }`}>
+                      {r.status === 'ORDERED' ? 'Pedidos Gerados' : isCancelled ? 'Cancelada' : 'Em Cotação'}
                     </span>
-                  )}
-                  <span className={`px-3 py-1 rounded-lg text-[10.5px] font-bold uppercase tracking-wider border ${
-                    r.status === 'ORDERED'
-                      ? 'bg-success-soft text-success border-success/30'
-                      : 'bg-accent-soft text-accent border-accent/30'
-                  }`}>
-                    {r.status === 'ORDERED' ? 'Pedidos Gerados' : 'Em Cotação'}
-                  </span>
+
+                    {canCancel && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          quotes.actions.setQuoteError('');
+                          setCancelReason('');
+                          setCancelModalRound(r);
+                        }}
+                        className="w-8 h-8 rounded-lg bg-solid-panel hover:bg-danger hover:text-white border border-solid-border text-ink-muted flex items-center justify-center transition-colors cursor-pointer"
+                        title="Cancelar rodada sem apagar histórico"
+                      >
+                        <Ban size={13} />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </button>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -407,8 +491,8 @@ export function ProcurementQuotesTab({
             >
               <div className="flex items-center justify-between border-b border-solid-border pb-3 shrink-0">
                 <div>
-                  <h3 className="text-base font-bold text-ink">Nova Lista de Necessidade & Rodada de Cotação</h3>
-                  <p className="text-xs text-ink-muted">Quantidades em unidade-base (un, ml ou g). Itens com pendência ou rascunho podem entrar na necessidade.</p>
+                  <h3 className="text-base font-bold text-ink">Nova Cotação</h3>
+                  <p className="text-xs text-ink-muted">Quantidades em unidade-base (un, ml ou g). Itens com pendência ou rascunho podem entrar na rodada.</p>
                 </div>
                 <button type="button" onClick={() => setShowNewRoundModal(false)} className="w-8 h-8 rounded-full bg-solid-panel text-ink-muted hover:text-ink flex items-center justify-center cursor-pointer">
                   <X size={15} />
@@ -447,7 +531,7 @@ export function ProcurementQuotesTab({
 
                   <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-ink">Adicionar Insumos à Necessidade</span>
+                      <span className="text-xs font-bold text-ink">Adicionar Insumos à Cotação</span>
                       <button
                         type="button"
                         onClick={handleAddShortagesToReq}
@@ -568,6 +652,8 @@ export function ProcurementQuotesTab({
             </form>
           </div>
         )}
+
+        {cancelConfirmModal}
       </div>
     );
   }
@@ -575,6 +661,8 @@ export function ProcurementQuotesTab({
   const round = roundDetail?.round;
   const evaluation = roundDetail?.evaluation;
   const summary = evaluation?.summary || {};
+  const isRoundCancelled = round?.status === 'CANCELLED';
+  const hasActiveOrders = (round?.purchaseOrders || []).some((po) => po.status !== 'CANCELLED');
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-4">
@@ -589,8 +677,15 @@ export function ProcurementQuotesTab({
           </button>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <strong className="text-base font-black text-ink truncate">{round?.title || 'Rodada de Cotação'}</strong>
+              <strong className={`text-base font-black text-ink truncate ${isRoundCancelled ? 'line-through opacity-60' : ''}`}>
+                {round?.title || 'Rodada de Cotação'}
+              </strong>
               <span className="text-xs font-bold text-accent">{round?.shortCode}</span>
+              {isRoundCancelled && (
+                <span className="px-2 py-0.5 rounded-md bg-danger-soft text-danger border border-danger/30 text-[10px] font-bold uppercase">
+                  Cancelada
+                </span>
+              )}
             </div>
             <span className="text-xs text-ink-muted">
               Setor: {round?.sector || 'Geral'} · Ref.: {evaluation?.referenceDate || '—'} · Estimado: <strong className="text-ink">{formatCurrency(summary.estimatedTotal || 0)}</strong>
@@ -600,7 +695,21 @@ export function ProcurementQuotesTab({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {isManager && summary.provisionalLines > 0 && (
+          {!isRoundCancelled && !hasActiveOrders && round && (
+            <button
+              type="button"
+              onClick={() => {
+                quotes.actions.setQuoteError('');
+                setCancelReason('');
+                setCancelModalRound(round);
+              }}
+              className="btn-secondary h-10! px-3.5! rounded-xl! text-xs! font-bold text-danger hover:bg-danger-soft flex items-center gap-1.5 cursor-pointer"
+            >
+              <Ban size={14} /> Cancelar Rodada
+            </button>
+          )}
+
+          {!isRoundCancelled && isManager && summary.provisionalLines > 0 && (
             <label className="flex items-center gap-1.5 px-3 h-9 rounded-xl bg-warning-soft/50 border border-warning/35 text-[11px] font-bold text-ink cursor-pointer">
               <input
                 type="checkbox"
@@ -611,19 +720,22 @@ export function ProcurementQuotesTab({
               <span>Incluir provisórias</span>
             </label>
           )}
-          <button
-            type="button"
-            disabled={quotes.mutations.generateOrdersMutation.isPending || (summary.readyToOrderLines === 0 && !(isManager && allowProvisionalOrder))}
-            onClick={() => handleGenerateOrders(null)}
-            className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
-          >
-            {quotes.mutations.generateOrdersMutation.isPending ? (
-              <Loader2 size={14} className="animate-spin" />
-            ) : (
-              <ShoppingCart size={14} />
-            )}
-            <span>Gerar Pedidos ({summary.readyToOrderLines || 0} prontas)</span>
-          </button>
+
+          {!isRoundCancelled && (
+            <button
+              type="button"
+              disabled={quotes.mutations.generateOrdersMutation.isPending || (summary.readyToOrderLines === 0 && !(isManager && allowProvisionalOrder))}
+              onClick={() => handleGenerateOrders(null)}
+              className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+            >
+              {quotes.mutations.generateOrdersMutation.isPending ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <ShoppingCart size={14} />
+              )}
+              <span>Gerar Pedidos ({summary.readyToOrderLines || 0} prontas)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -652,19 +764,42 @@ export function ProcurementQuotesTab({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-ink-muted">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center p-1 rounded-xl bg-solid-panel border border-solid-border text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => quotes.actions.setRankingMode('EFFECTIVE_COST')}
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                rankingMode === 'EFFECTIVE_COST' ? 'bg-accent text-white' : 'text-ink-muted hover:text-ink'
+              }`}
+              title="Escolhe a embalagem/oferta com menor desembolso total no pedido"
+            >
+              Menor Desembolso
+            </button>
+            <button
+              type="button"
+              onClick={() => quotes.actions.setRankingMode('V06_UNIT_BASE')}
+              className={`px-2.5 py-1 rounded-lg cursor-pointer transition-colors ${
+                rankingMode === 'V06_UNIT_BASE' ? 'bg-accent text-white' : 'text-ink-muted hover:text-ink'
+              }`}
+              title="Escolhe a oferta com menor preço por unidade-base"
+            >
+              Menor Preço/Unid.
+            </button>
+          </div>
+
           {summary.uncoveredLines > 0 && (
-            <span className="px-2.5 py-1 rounded-lg bg-warning-soft text-warning border border-warning/30 font-bold">
+            <span className="px-2.5 py-1 rounded-lg bg-warning-soft text-warning border border-warning/30 text-[11px] font-bold">
               {summary.uncoveredLines} sem cotação
             </span>
           )}
           {summary.provisionalLines > 0 && (
-            <span className="px-2.5 py-1 rounded-lg bg-warning-soft text-warning border border-warning/30 font-bold">
+            <span className="px-2.5 py-1 rounded-lg bg-warning-soft text-warning border border-warning/30 text-[11px] font-bold">
               {summary.provisionalLines} preço a confirmar
             </span>
           )}
           {summary.draftLines > 0 && (
-            <span className="px-2.5 py-1 rounded-lg bg-danger-soft text-danger border border-danger/30 font-bold">
+            <span className="px-2.5 py-1 rounded-lg bg-danger-soft text-danger border border-danger/30 text-[11px] font-bold">
               {summary.draftLines} rascunho(s)
             </span>
           )}
@@ -705,7 +840,7 @@ export function ProcurementQuotesTab({
                     </div>
                     <div className="flex items-center gap-3">
                       <strong className="text-base font-black text-accent tabular-nums">{formatCurrency(group.effectiveTotal)}</strong>
-                      {group.supplierId && (
+                      {!isRoundCancelled && group.supplierId && (
                         <button
                           type="button"
                           onClick={() => handleGenerateOrders([group.supplierId])}
@@ -835,16 +970,18 @@ export function ProcurementQuotesTab({
                           {formatCurrency(line.lineTotal)}
                         </strong>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openOfferModal(line);
-                          }}
-                          className="btn-secondary h-9! px-3! rounded-xl! text-xs! font-bold flex items-center gap-1 cursor-pointer"
-                        >
-                          <Plus size={13} /> Oferta
-                        </button>
+                        {!isRoundCancelled && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openOfferModal(line);
+                            }}
+                            className="btn-secondary h-9! px-3! rounded-xl! text-xs! font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            <Plus size={13} /> Oferta
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -880,13 +1017,13 @@ export function ProcurementQuotesTab({
                                   )}
                                   {isChosen && (
                                     <span className="px-2 py-0.5 rounded bg-success text-white text-[10px] font-bold flex items-center gap-1">
-                                      <CheckCircle2 size={10} /> Selecionada
+                                      <CheckCircle2 size={10} /> {offer.isSelected ? 'Aprovada (Manual)' : 'Selecionada'}
                                     </span>
                                   )}
                                 </div>
                                 <span className="text-[11px] text-ink-muted tabular-nums mt-0.5">
                                   {offer.eligible
-                                    ? `${formatUnitBasePrice(offer.unitBasePrice, offer.baseUnit)} · ${offer.packsToOrder}× ${offer.offeredPackName} = ${offer.deliveredBaseQty} ${offer.baseUnit} (${formatCurrency(offer.merchandiseTotal)})${offer.freightCost > 0 ? ` + frete ${formatCurrency(offer.freightCost)}` : ''}`
+                                    ? `Desembolso: ${formatCurrency(offer.effectiveTotal)} · ${offer.packsToOrder}× ${offer.offeredPackName} = ${offer.deliveredBaseQty} ${offer.baseUnit} · ${formatUnitBasePrice(offer.unitBasePrice, offer.baseUnit)}${offer.freightCost > 0 ? ` (incl. frete ${formatCurrency(offer.freightCost)})` : ''}`
                                     : `Inelegível: ${offer.ineligibleReasons.join(' · ')}`}
                                 </span>
                                 {offer.selectionReason && (
@@ -896,39 +1033,41 @@ export function ProcurementQuotesTab({
                                 )}
                               </div>
 
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                {offer.eligible && (
+                              {!isRoundCancelled && (
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {offer.eligible && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        quotes.mutations.selectOfferMutation.mutate({
+                                          offerId: offer.id,
+                                          payload: {
+                                            clearSelection: offer.isSelected,
+                                            confirmAvailability: offer.isProvisional,
+                                            selectionReason: offer.isSelected ? '' : 'Aprovada no comparador de cotações'
+                                          }
+                                        })
+                                      }
+                                      className={`h-8 px-3 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer border ${
+                                        offer.isSelected
+                                          ? 'bg-solid-panel border-solid-border text-ink-muted'
+                                          : 'bg-success-soft hover:bg-success text-success hover:text-white border-success/30'
+                                      }`}
+                                    >
+                                      <Check size={12} />
+                                      {offer.isSelected ? 'Voltar ao Auto' : offer.isProvisional ? 'Confirmar & Escolher' : 'Escolher'}
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      quotes.mutations.selectOfferMutation.mutate({
-                                        offerId: offer.id,
-                                        payload: {
-                                          clearSelection: offer.isSelected,
-                                          confirmAvailability: offer.isProvisional,
-                                          selectionReason: offer.isSelected ? '' : 'Aprovada no comparador de cotações'
-                                        }
-                                      })
-                                    }
-                                    className={`h-8 px-3 rounded-xl text-[11px] font-bold flex items-center gap-1 cursor-pointer border ${
-                                      offer.isSelected
-                                        ? 'bg-solid-panel border-solid-border text-ink-muted'
-                                        : 'bg-success-soft hover:bg-success text-success hover:text-white border-success/30'
-                                    }`}
+                                    onClick={() => quotes.mutations.deleteOfferMutation.mutate(offer.id)}
+                                    className="w-8 h-8 rounded-xl bg-solid-panel hover:bg-danger hover:text-white text-ink-muted flex items-center justify-center cursor-pointer"
+                                    title="Remover oferta"
                                   >
-                                    <Check size={12} />
-                                    {offer.isSelected ? 'Voltar ao Auto' : offer.isProvisional ? 'Confirmar & Escolher' : 'Escolher'}
+                                    <Trash2 size={13} />
                                   </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => quotes.mutations.deleteOfferMutation.mutate(offer.id)}
-                                  className="w-8 h-8 rounded-xl bg-solid-panel hover:bg-danger hover:text-white text-ink-muted flex items-center justify-center cursor-pointer"
-                                  title="Remover oferta"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1048,7 +1187,7 @@ export function ProcurementQuotesTab({
                 {offerConversionPreview.unitBasePrice !== null && (
                   <span className="font-bold text-accent tabular-nums">
                     {formatUnitBasePrice(offerConversionPreview.unitBasePrice, offerConversionPreview.baseUnit)}
-                    {offerConversionPreview.totalEstimated !== null ? ` · Total: ${formatCurrency(offerConversionPreview.totalEstimated)}` : ''}
+                    {offerConversionPreview.totalEstimated !== null ? ` · Desembolso: ${formatCurrency(offerConversionPreview.totalEstimated)}` : ''}
                   </span>
                 )}
               </div>
@@ -1071,6 +1210,8 @@ export function ProcurementQuotesTab({
           </form>
         </div>
       )}
+
+      {cancelConfirmModal}
     </div>
   );
 }

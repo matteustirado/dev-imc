@@ -4,7 +4,8 @@ import {
   Boxes,
   Scale,
   FlaskConical,
-  PieChart
+  TrendingUp,
+  FileBarChart2
 } from 'lucide-react';
 
 const PROCUREMENT_NAV_ITEMS = [
@@ -12,7 +13,8 @@ const PROCUREMENT_NAV_ITEMS = [
   { id: 'stock', label: 'Estoque & Validade', icon: Boxes },
   { id: 'quotes', label: 'Cotações & Fornecedores', icon: Scale },
   { id: 'recipes', label: 'Fichas & Produção', icon: FlaskConical },
-  { id: 'reports', label: 'Relatórios & CMV', icon: PieChart }
+  { id: 'cmv', label: 'CMV & Preços', icon: TrendingUp },
+  { id: 'reports', label: 'Relatórios', icon: FileBarChart2 }
 ];
 
 export function ProcurementQuickNav({ activeSection, onSwitch, expiredLotsCount = 0 }) {

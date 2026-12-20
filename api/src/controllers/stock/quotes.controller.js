@@ -1,6 +1,7 @@
 import prisma from '../../config/db.js';
 import {
   normalizeBaseUnit,
+  normalizeRankingMode,
   baseQtyToStockQty,
   evaluateQuoteRound
 } from '../../services/procurementEngine.service.js';
@@ -129,6 +130,7 @@ export const getQuoteRoundDetail = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const { id } = req.params;
+    const rankingMode = normalizeRankingMode(req.query.rankingMode);
 
     const round = await prisma.quoteRound.findFirst({
       where: { id, unitId },
@@ -185,7 +187,7 @@ export const getQuoteRoundDetail = async (req, res) => {
       offers: round.offers || [],
       openOrderBaseByItemId,
       planningMode: 'EXCEL_V06',
-      rankingMode: 'V06_UNIT_BASE'
+      rankingMode
     });
 
     const itemMetaMap = new Map();
@@ -242,6 +244,90 @@ export const getQuoteRoundDetail = async (req, res) => {
   } catch (error) {
     console.error('Erro ao carregar detalhes da cotação:', error);
     return res.status(500).json({ error: 'Erro interno ao avaliar rodada de cotação.' });
+  }
+};
+
+export const cancelQuoteRound = async (req, res) => {
+  try {
+    const unitId = req.user.unitId;
+    const actorId = req.user.id;
+    const { id } = req.params;
+    const reason = String(req.body?.reason || '').trim().slice(0, 255);
+
+    const round = await prisma.quoteRound.findFirst({
+      where: { id, unitId },
+      include: {
+        purchaseOrders: {
+          where: { status: { not: 'CANCELLED' } },
+          select: { id: true }
+        }
+      }
+    });
+
+    if (!round) {
+      return res.status(404).json({ error: 'Rodada de cotação não encontrada nesta unidade.' });
+    }
+    if (round.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Esta rodada de cotação já está cancelada.' });
+    }
+    if (round.purchaseOrders.length > 0) {
+      return res.status(409).json({
+        error: 'Esta rodada já possui pedido(s) de compra ativos vinculados. Cancele os pedidos antes de cancelar a rodada.'
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const nextNotes = reason
+        ? [round.notes, `Cancelada: ${reason}`].filter(Boolean).join('\n').slice(0, 1000)
+        : round.notes;
+
+      await tx.quoteRound.update({
+        where: { id: round.id },
+        data: {
+          status: 'CANCELLED',
+          notes: nextNotes
+        }
+      });
+
+      if (round.requisitionId) {
+        const otherActiveRounds = await tx.quoteRound.count({
+          where: {
+            requisitionId: round.requisitionId,
+            id: { not: round.id },
+            status: { not: 'CANCELLED' }
+          }
+        });
+
+        if (otherActiveRounds === 0) {
+          await tx.purchaseRequisition.update({
+            where: { id: round.requisitionId },
+            data: { status: 'CANCELLED' }
+          });
+        }
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          unitId,
+          actorId,
+          action: 'PROCUREMENT_QUOTE_ROUND_CANCELLED',
+          entityType: 'QuoteRound',
+          entityId: round.id,
+          details: {
+            title: round.title,
+            reason: reason || null
+          }
+        }
+      });
+    });
+
+    const io = req.app.get('io');
+    if (io) io.emit('stock_updated', { unitId });
+
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Erro ao cancelar rodada de cotação:', error);
+    return res.status(500).json({ error: 'Erro interno ao cancelar rodada de cotação.' });
   }
 };
 
@@ -533,8 +619,11 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
     const {
       supplierIds = null,
       allowProvisional = false,
-      expectedDate = null
+      expectedDate = null,
+      rankingMode: rawRankingMode = 'EFFECTIVE_COST'
     } = req.body || {};
+
+    const rankingMode = normalizeRankingMode(rawRankingMode);
 
     const round = await prisma.quoteRound.findFirst({
       where: { id: quoteRoundId, unitId },
@@ -570,7 +659,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
       offers: round.offers || [],
       openOrderBaseByItemId,
       planningMode: 'EXCEL_V06',
-      rankingMode: 'V06_UNIT_BASE'
+      rankingMode
     });
 
     const offerById = new Map((round.offers || []).map((o) => [o.id, o]));
@@ -637,7 +726,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
             packPrice: offer.packPrice,
             notes: line.isManualDecision && offer.selectionReason
               ? `Decisão manual: ${offer.selectionReason}`
-              : `Cotação ${round.title}`
+              : `Cotação ${round.title} (${rankingMode === 'EFFECTIVE_COST' ? 'Menor Desembolso' : 'Menor Preço/Base'})`
           });
 
           if (!line.isSynthetic) {
@@ -667,6 +756,7 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
               quoteRoundId: round.id,
               quoteRoundTitle: round.title,
               referenceDate: evaluation.referenceDate,
+              rankingMode,
               allowProvisional: Boolean(allowProvisional && isManager)
             },
             notes: `Gerado a partir da rodada ${round.title}`,
@@ -709,7 +799,8 @@ export const generateOrdersFromQuoteRound = async (req, res) => {
           entityId: round.id,
           details: {
             ordersCount: ordersCreated.length,
-            linesCount: linesToOrder.length
+            linesCount: linesToOrder.length,
+            rankingMode
           }
         }
       });

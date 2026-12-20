@@ -49,8 +49,7 @@ function buildLotCode(prefix = 'LT', date = new Date()) {
 
 function computeExpiresAt(manufacturedAt, shelfLifeDays) {
   const base = new Date(manufacturedAt);
-  const exp = new Date(base.getTime() + shelfLifeDays * 24 * 60 * 60 * 1000);
-  return exp;
+  return new Date(base.getTime() + shelfLifeDays * 24 * 60 * 60 * 1000);
 }
 
 function classifyLotUrgency(lot, now = new Date()) {
@@ -107,13 +106,17 @@ export const getMenuProductsForRecipes = async (req, res) => {
     });
 
     return res.json(
-      products.map((p) => ({
-        id: p.id,
-        name: p.name,
-        category: p.category?.name || 'Geral',
-        group: p.category?.group || '',
-        price: roundMoney(parseFloat(p.price || 0))
-      }))
+      products.map((p) => {
+        const parsedPrice = p.price !== null && p.price !== undefined ? roundMoney(parseFloat(p.price)) : null;
+        return {
+          id: p.id,
+          name: p.name,
+          category: p.category?.name || 'Geral',
+          group: p.category?.group || '',
+          price: parsedPrice,
+          isDraft: Boolean(p.isDraft || (!p.isFree && parsedPrice === null))
+        };
+      })
     );
   } catch (error) {
     console.error('Erro ao listar produtos do cardápio para fichas:', error);
@@ -128,7 +131,7 @@ export const getRecipes = async (req, res) => {
     const recipes = await prisma.recipe.findMany({
       where: { unitId, isActive: true },
       include: {
-        product: { select: { id: true, name: true, price: true } },
+        product: { select: { id: true, name: true, price: true, isDraft: true } },
         outputInventoryItem: true,
         versions: {
           orderBy: { versionNumber: 'desc' },
@@ -152,6 +155,10 @@ export const getRecipes = async (req, res) => {
     const formatted = recipes.map((r) => {
       const currentVersion = r.versions.find((v) => v.isCurrent) || r.versions[0] || null;
       const evaluation = evaluateRecipeVersion(r, currentVersion, { recipeMapById });
+      const productPrice =
+        r.product?.price !== null && r.product?.price !== undefined
+          ? roundMoney(parseFloat(r.product.price))
+          : null;
 
       return {
         id: r.id,
@@ -159,11 +166,14 @@ export const getRecipes = async (req, res) => {
         variantName: r.variantName || '',
         kind: r.kind,
         category: r.category || '',
+        isDraft: Boolean(r.isDraft),
         productId: r.productId || null,
         productName: r.product?.name || null,
-        productPrice: r.product ? roundMoney(parseFloat(r.product.price || 0)) : null,
+        productPrice,
+        productIsDraft: Boolean(r.product?.isDraft),
         outputInventoryItemId: r.outputInventoryItemId || null,
         outputInventoryItemName: r.outputInventoryItem?.name || null,
+        outputInventoryItemIsDraft: Boolean(r.outputInventoryItem?.isDraft),
         outputInventoryUnit: r.outputInventoryItem?.measureUnit || null,
         outputInventoryBaseUnit: r.outputInventoryItem?.baseUnit || null,
         versionsCount: r.versions.length,
@@ -262,8 +272,12 @@ export const saveRecipe = async (req, res) => {
       });
     }
 
-    if (normalizedComponents.length === 0) {
-      return res.status(400).json({ error: 'Adicione ao menos um componente válido à ficha técnica.' });
+    const isDraft = Boolean(data.isDraft);
+
+    if (!isDraft && normalizedComponents.length === 0) {
+      return res.status(400).json({
+        error: 'Adicione ao menos um componente válido ou salve a ficha como rascunho.'
+      });
     }
 
     const saved = await prisma.$transaction(async (tx) => {
@@ -293,6 +307,7 @@ export const saveRecipe = async (req, res) => {
             variantName: data.variantName ? String(data.variantName).trim().slice(0, 120) : null,
             kind,
             category: data.category ? String(data.category).trim().slice(0, 60) : null,
+            isDraft,
             productId: data.productId ? String(data.productId).trim() : null,
             outputInventoryItemId: data.outputInventoryItemId ? String(data.outputInventoryItemId).trim() : null
           }
@@ -310,6 +325,7 @@ export const saveRecipe = async (req, res) => {
             variantName: data.variantName ? String(data.variantName).trim().slice(0, 120) : null,
             kind,
             category: data.category ? String(data.category).trim().slice(0, 60) : null,
+            isDraft,
             productId: data.productId ? String(data.productId).trim() : null,
             outputInventoryItemId: data.outputInventoryItemId ? String(data.outputInventoryItemId).trim() : null
           }
@@ -339,8 +355,7 @@ export const saveRecipe = async (req, res) => {
         }
       });
 
-      // Se a sub-receita produz um item preparado, sincroniza validade/conservação padrão nele
-      if (recipe.outputInventoryItemId) {
+      if (!isDraft && recipe.outputInventoryItemId) {
         await tx.inventoryItem.updateMany({
           where: { id: recipe.outputInventoryItemId, unitId },
           data: {
@@ -362,6 +377,7 @@ export const saveRecipe = async (req, res) => {
           details: {
             name: cleanName,
             kind,
+            isDraft,
             versionNumber: nextVersionNumber,
             componentsCount: normalizedComponents.length
           }
@@ -443,19 +459,45 @@ export const produceRecipeBatch = async (req, res) => {
         throw { status: 404, message: 'Ficha técnica não encontrada.' };
       }
 
+      if (recipe.isDraft) {
+        throw {
+          status: 400,
+          message: 'Esta ficha técnica está salva como rascunho e bloqueada para produção. Finalize o rascunho antes de produzir lotes.'
+        };
+      }
+
       const version = recipe.versions[0];
       if (!version) {
         throw { status: 400, message: 'Esta ficha não possui versão ativa.' };
       }
 
+      if (!version.components || version.components.length === 0) {
+        throw { status: 400, message: 'Esta ficha não possui componentes cadastrados para produzir lote.' };
+      }
+
       if (!recipe.outputInventoryItem) {
         throw {
           status: 400,
-          message: 'Vincule um "Item Preparado de Saída" na ficha técnica antes de produzir um lote (ex: Xarope de Açúcar ou Base Pele Dourada).'
+          message: 'Vincule um "Item Preparado de Saída" na ficha técnica antes de produzir um lote.'
         };
       }
 
       const outputItem = recipe.outputInventoryItem;
+      if (outputItem.isDraft) {
+        throw {
+          status: 400,
+          message: `O item preparado "${outputItem.name}" ainda está em rascunho no estoque. Confirme sua embalagem antes de produzir.`
+        };
+      }
+
+      const draftComponent = version.components.find((c) => c.inventoryItem?.isDraft);
+      if (draftComponent) {
+        throw {
+          status: 400,
+          message: `O insumo "${draftComponent.inventoryItem.name}" está em rascunho sem embalagem confirmada e bloqueia a produção do lote.`
+        };
+      }
+
       const shelfLifeDays =
         parseShelfLifeDays(overrideShelfLife) ??
         version.shelfLifeDays ??
@@ -474,7 +516,6 @@ export const produceRecipeBatch = async (req, res) => {
       const lotCode = buildLotCode('PR', now);
       const expiresAt = computeExpiresAt(now, shelfLifeDays);
 
-      // 1. Calcula consumo de matérias-primas e custo total real do lote
       let totalBatchCost = 0;
       const rawDeductions = [];
 
@@ -514,7 +555,6 @@ export const produceRecipeBatch = async (req, res) => {
         }
       });
 
-      // 2. Deduz matérias-primas (sem nunca mexer em vendas passadas)
       for (const ded of rawDeductions) {
         if (ded.deductStockQty <= 0) continue;
 
@@ -541,7 +581,6 @@ export const produceRecipeBatch = async (req, res) => {
         });
       }
 
-      // 3. Injeta saldo do preparado e atualiza custo médio móvel do preparado
       const prevStock = roundQty(parseFloat(outputItem.currentStock || 0));
       const prevAvg = parseFloat(outputItem.averageCost || 0);
       const nextStock = roundQty(Math.max(0, prevStock) + finalProducedQty);
@@ -562,7 +601,6 @@ export const produceRecipeBatch = async (req, res) => {
         }
       });
 
-      // 4. Cria o lote de validade pronto para etiqueta 8x5cm
       const createdLot = await tx.inventoryLot.create({
         data: {
           unitId,
@@ -646,7 +684,7 @@ export const previewProductionPlan = async (req, res) => {
     }
 
     const recipes = await prisma.recipe.findMany({
-      where: { unitId, isActive: true },
+      where: { unitId, isActive: true, isDraft: false },
       include: {
         versions: {
           where: { isCurrent: true },

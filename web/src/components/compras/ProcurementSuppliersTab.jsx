@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Truck, Plus, Edit2, MapPin, Phone, Clock, Wallet, X, Loader2 } from 'lucide-react';
+import { useState, useImperativeHandle } from 'react';
+import { Truck, Edit2, MapPin, Phone, Clock, Wallet, X, Loader2 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 
@@ -18,12 +18,25 @@ const INITIAL_SUPPLIER = {
   notes: ''
 };
 
-export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isSaving, error }) {
+export function ProcurementSuppliersTab({
+  suppliers = [],
+  isLoading,
+  onSave,
+  isSaving,
+  error,
+  actionsRef
+}) {
   const [editing, setEditing] = useState(null);
   const listDrag = useDragToScroll('y');
   const modalDrag = useDragToScroll('y');
 
-  const handleOpenNew = () => setEditing(INITIAL_SUPPLIER);
+  useImperativeHandle(
+    actionsRef,
+    () => ({
+      openNewSupplier: () => setEditing(INITIAL_SUPPLIER)
+    }),
+    []
+  );
 
   const handleOpenEdit = (sup) => {
     setEditing({
@@ -52,22 +65,6 @@ export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isS
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-4">
-      <div className="flex items-center justify-between gap-3 shrink-0">
-        <div>
-          <h3 className="text-sm font-bold text-ink">Fornecedores & Filiais de Retirada</h3>
-          <p className="text-xs text-ink-muted">
-            Condições comerciais, pedido mínimo, prazo de entrega e endereço de retirada utilizados no comparador.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleOpenNew}
-          className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <Plus size={15} /> Novo Fornecedor
-        </button>
-      </div>
-
       <div
         {...listDrag.dragProps}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-8 cursor-grab active:cursor-grabbing"
@@ -76,7 +73,7 @@ export function ProcurementSuppliersTab({ suppliers = [], isLoading, onSave, isS
           <div className="py-12 flex justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
         ) : suppliers.length === 0 ? (
           <div className="py-12 text-center text-sm text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
-            Nenhum fornecedor cadastrado ainda.
+            Nenhum fornecedor cadastrado ainda. Clique em <strong>Novo Fornecedor</strong> no topo para cadastrar.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">

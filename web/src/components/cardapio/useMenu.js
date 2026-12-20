@@ -15,6 +15,7 @@ export const INITIAL_FORM = {
   preparationMethod: '',
   price: '',
   vipPrice: '',
+  isDraft: false,
   isAvailable: true,
   isActive: true,
   imageBase64: null,
@@ -73,9 +74,13 @@ export function useMenu() {
       const isServiceOrAdd = item.group === 'Adicionais' || item.group === 'Serviços';
       const fulfillmentStation = isServiceOrAdd ? 'NONE' : (item.fulfillmentStation || 'SOFT');
       const preparationMethod = fulfillmentStation === 'PREP' ? (item.preparationMethod || '').trim() : '';
+      const rawPriceEmpty = item.price === '' || item.price === null || item.price === undefined;
+      const isDraft = Boolean(item.isDraft) || rawPriceEmpty;
 
       const payload = {
         ...item,
+        isDraft,
+        isAvailable: isDraft ? false : Boolean(item.isAvailable),
         fulfillmentStation,
         preparationMethod,
         ingredients: cleanedIngredients,
@@ -98,7 +103,11 @@ export function useMenu() {
     mutationFn: async (id) => {
       await api.patch(`/catalog/${id}/availability`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['menuItems'] })
+    onSuccess: () => {
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+    },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao alterar disponibilidade.')
   });
 
   const deleteMutation = useMutation({

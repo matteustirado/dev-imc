@@ -7,6 +7,8 @@ import {
   Boxes,
   FlaskConical,
   PieChart,
+  TrendingUp,
+  FileBarChart2,
   CalendarClock,
   ShoppingCart,
   FileText,
@@ -402,7 +404,7 @@ export function Procurement() {
                       <span className="text-[13px] font-bold tabular">{recipes.length}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-semibold opacity-65">Preparados / Lotes</span>
+                      <span className="text-[12.5px] font-semibold opacity-65">Preparos / Lotes</span>
                       <span className="text-[13px] font-bold tabular">{subRecipesCount}</span>
                     </div>
                   </div>
@@ -484,11 +486,19 @@ export function Procurement() {
                 <div className="flex h-12 border-t border-current/10 bg-current/5 shrink-0">
                   <button
                     type="button"
-                    onClick={(e) => handleOpenSection('reports', e, { subTab: 'CMV' })}
-                    className="flex-1 flex items-center justify-between px-6 text-[12.5px] font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer"
+                    onClick={(e) => handleOpenSection('cmv', e)}
+                    className="flex-1 flex items-center justify-center gap-2 px-4 text-[12.5px] font-bold opacity-80 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
                   >
-                    <span>Abrir Relatórios (CMV, Compras, Perdas & Picos)</span>
-                    <ArrowUpRight size={15} className="text-accent shrink-0" />
+                    <TrendingUp size={14} className="text-accent shrink-0" />
+                    <span>CMV & Preços</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => handleOpenSection('reports', e, { subTab: 'PURCHASES' })}
+                    className="flex-1 flex items-center justify-center gap-2 px-4 text-[12.5px] font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer"
+                  >
+                    <FileBarChart2 size={14} className="text-accent shrink-0" />
+                    <span>Relatórios</span>
                   </button>
                 </div>
               </div>

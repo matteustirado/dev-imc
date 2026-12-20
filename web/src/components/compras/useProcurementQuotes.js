@@ -5,6 +5,7 @@ import { api } from '../../services/api';
 export function useProcurementQuotes() {
   const queryClient = useQueryClient();
   const [selectedRoundId, setSelectedRoundId] = useState(null);
+  const [rankingMode, setRankingMode] = useState('EFFECTIVE_COST');
   const [quoteError, setQuoteError] = useState('');
 
   const invalidateQuotes = () => {
@@ -15,6 +16,7 @@ export function useProcurementQuotes() {
     queryClient.invalidateQueries({ queryKey: ['purchases'] });
     queryClient.invalidateQueries({ queryKey: ['suppliers'] });
     queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+    queryClient.invalidateQueries({ queryKey: ['cmv-engineering'] });
   };
 
   const { data: rounds = [], isLoading: loadingRounds } = useQuery({
@@ -26,9 +28,9 @@ export function useProcurementQuotes() {
   });
 
   const { data: roundDetail, isLoading: loadingDetail } = useQuery({
-    queryKey: ['quote-round-detail', selectedRoundId],
+    queryKey: ['quote-round-detail', selectedRoundId, rankingMode],
     queryFn: async () => {
-      const res = await api.get(`/stock/quotes/${selectedRoundId}`);
+      const res = await api.get(`/stock/quotes/${selectedRoundId}?rankingMode=${rankingMode}`);
       return res.data;
     },
     enabled: Boolean(selectedRoundId)
@@ -47,7 +49,21 @@ export function useProcurementQuotes() {
       }
     },
     onError: (err) => {
-      setQuoteError(err.response?.data?.error || 'Erro ao criar lista de necessidade e cotação.');
+      setQuoteError(err.response?.data?.error || 'Erro ao criar rodada de cotação.');
+    }
+  });
+
+  const cancelRoundMutation = useMutation({
+    mutationFn: async ({ roundId, reason }) => {
+      const res = await api.patch(`/stock/quotes/${roundId}/cancel`, { reason });
+      return res.data;
+    },
+    onSuccess: () => {
+      setQuoteError('');
+      invalidateQuotes();
+    },
+    onError: (err) => {
+      setQuoteError(err.response?.data?.error || 'Erro ao cancelar rodada de cotação.');
     }
   });
 
@@ -110,6 +126,7 @@ export function useProcurementQuotes() {
   return {
     state: {
       selectedRoundId,
+      rankingMode,
       rounds,
       roundDetail,
       loadingRounds,
@@ -118,10 +135,12 @@ export function useProcurementQuotes() {
     },
     actions: {
       setSelectedRoundId,
+      setRankingMode,
       setQuoteError
     },
     mutations: {
       createRequisitionMutation,
+      cancelRoundMutation,
       saveOfferMutation,
       deleteOfferMutation,
       selectOfferMutation,

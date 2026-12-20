@@ -1,6 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  TrendingUp,
   ShoppingCart,
   CalendarClock,
   Flame,
@@ -11,7 +10,8 @@ import {
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
 import { formatLabelDateOnly } from '../common/validityLabelPrinter';
-import { ProcurementCmvTab } from './ProcurementCmvTab';
+
+const VALID_REPORT_TABS = new Set(['PURCHASES', 'VALIDITY', 'SPIKES']);
 
 function downloadCsv(filename, headers, rows) {
   const escapeCell = (val) => {
@@ -32,8 +32,7 @@ function downloadCsv(filename, headers, rows) {
 }
 
 export function ProcurementReportsTab({
-  initialTab = 'CMV',
-  isManager = false,
+  initialTab = 'PURCHASES',
   overview,
   purchases = [],
   invoices = [],
@@ -41,11 +40,18 @@ export function ProcurementReportsTab({
   onOpenOrderReceipt,
   onOpenValidity
 }) {
-  const [reportTab, setReportTab] = useState(initialTab || 'CMV');
+  const safeInitial = VALID_REPORT_TABS.has(initialTab) ? initialTab : 'PURCHASES';
+  const [reportTab, setReportTab] = useState(safeInitial);
   const purchasesDrag = useDragToScroll('y');
   const lotsDrag = useDragToScroll('y');
   const lossesDrag = useDragToScroll('y');
   const spikesDrag = useDragToScroll('y');
+
+  useEffect(() => {
+    if (VALID_REPORT_TABS.has(initialTab)) {
+      setReportTab(initialTab);
+    }
+  }, [initialTab]);
 
   const queues = overview?.queues || {};
   const salesSpikes = queues.salesSpikes || [];
@@ -114,18 +120,6 @@ export function ProcurementReportsTab({
     <div className="flex-1 flex flex-col min-h-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setReportTab('CMV')}
-            className={`h-9 px-4 rounded-xl text-xs font-bold border cursor-pointer flex items-center gap-1.5 transition-colors ${
-              reportTab === 'CMV'
-                ? 'bg-accent text-white border-accent shadow-sm'
-                : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
-            }`}
-          >
-            <TrendingUp size={13} /> CMV & Preços
-          </button>
-
           <button
             type="button"
             onClick={() => setReportTab('PURCHASES')}
@@ -197,9 +191,7 @@ export function ProcurementReportsTab({
         )}
       </div>
 
-      {reportTab === 'CMV' ? (
-        <ProcurementCmvTab isManager={isManager} />
-      ) : reportTab === 'PURCHASES' ? (
+      {reportTab === 'PURCHASES' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
             <div className="surface-solid rounded-2xl p-4 border border-solid-border">

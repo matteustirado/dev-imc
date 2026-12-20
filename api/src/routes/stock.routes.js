@@ -40,6 +40,7 @@ import {
   getQuoteRounds,
   createQuoteRound,
   getQuoteRoundDetail,
+  cancelQuoteRound,
   saveQuoteOffer,
   deleteQuoteOffer,
   selectQuoteOffer,
@@ -81,6 +82,7 @@ router.post('/requisitions', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 
 router.get('/quotes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getQuoteRounds);
 router.post('/quotes', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), createQuoteRound);
 router.get('/quotes/:id', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), getQuoteRoundDetail);
+router.patch('/quotes/:id/cancel', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), cancelQuoteRound);
 router.post('/quotes/:id/offers', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveQuoteOffer);
 router.delete('/quotes/offers/:offerId', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), deleteQuoteOffer);
 router.patch('/quotes/offers/:offerId/select', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), selectQuoteOffer);
