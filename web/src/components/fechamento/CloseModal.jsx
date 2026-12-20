@@ -1,27 +1,73 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { useClose } from './useClose';
 import { CloseCanvas } from './CloseCanvas';
-import { CloseCommand } from './CloseCommand';
+import { CloseCommand, CloseFooter } from './CloseCommand';
 import { CloseConfirmation } from './CloseConfirmation';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 
-export function CloseModal({ unitId, originRect, initialTab, onClose }) {
-  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
+export function CloseModal({ unitId, initialTab, onClose }) {
+  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(null, onClose, { verticalInset: 0 });
   const closeLogic = useClose(unitId, triggerClose);
-  const { state } = closeLogic;
+  const { state, actions, mutations } = closeLogic;
+  const titleId = useId();
+  const dismissRef = useRef(null);
+  const confirmationRef = useRef(null);
+  const reviewTriggerRef = useRef(null);
+  const showingConfirmation = Boolean(state.showCloseConfirm || state.confirmationData);
+  const completed = Boolean(state.confirmationData);
 
   useEffect(() => {
-    const handleEsc = (e) => {
+    const opener = document.activeElement;
+    dismissRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    if (showingConfirmation) {
+      confirmationRef.current?.querySelector('[data-initial-focus]')?.focus({ preventScroll: true });
+    } else if (reviewTriggerRef.current) {
+      reviewTriggerRef.current.focus({ preventScroll: true });
+      reviewTriggerRef.current = null;
+    }
+  }, [showingConfirmation, completed]);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
-        if (state.showCloseConfirm || state.confirmationData) return;
+        if (!showingConfirmation && modalRef.current?.querySelector('[data-close-subpanel="true"]')) return;
+        e.preventDefault();
         e.stopPropagation();
-        triggerClose();
+        if (showingConfirmation) {
+          if (!completed && !mutations.closeMutation.isPending) actions.setShowCloseConfirm(false);
+        } else {
+          triggerClose();
+        }
+        return;
+      }
+
+      if (e.key !== 'Tab') return;
+      const dialog = showingConfirmation ? confirmationRef.current : modalRef.current;
+      if (!dialog) return;
+      const controls = Array.from(dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]'))
+        .filter((element) => element.tabIndex >= 0 && element.getClientRects().length && !element.closest('[inert]'));
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      const current = document.activeElement;
+      if (!first) {
+        e.preventDefault();
+        dialog.focus();
+      } else if (!controls.includes(current) || (e.shiftKey ? current === first : current === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
       }
     };
-    document.addEventListener('keydown', handleEsc, true);
-    return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [state.showCloseConfirm, state.confirmationData, triggerClose]);
+
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [actions.setShowCloseConfirm, completed, modalRef, mutations.closeMutation.isPending, showingConfirmation, triggerClose]);
 
   const companyName = state.company?.name || state.unitSettings?.companyName || 'Unidade Ativa';
   const shiftLabel = state.shift?.shortCode ? `Turno #${state.shift.shortCode}` : 'Turno Atual';
@@ -29,46 +75,45 @@ export function CloseModal({ unitId, originRect, initialTab, onClose }) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 grid place-items-center p-3 md:p-6 bg-black/70 backdrop-blur-md"
+      className="close-viewport fixed inset-0 z-50 grid min-w-0 place-items-center bg-black/70 backdrop-blur-md"
       onClick={(e) => {
-        if (e.target === backdropRef.current && !state.confirmationData) triggerClose();
+        if (e.target === backdropRef.current && !showingConfirmation) triggerClose();
       }}
     >
-      <CloseConfirmation closeLogic={closeLogic} />
-
       <div
         ref={modalRef}
-        onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-6xl h-[92vh] md:h-[90vh] rounded-3xl md:rounded-4xl flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal={showingConfirmation ? undefined : true}
+        aria-labelledby={titleId}
+        inert={showingConfirmation ? '' : undefined}
+        tabIndex={-1}
+        className="surface-glass-dense close-window relative w-full max-w-6xl min-w-0 rounded-3xl md:rounded-4xl overflow-hidden"
       >
-        <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0" style={{ opacity: 0 }}>
+        <div ref={contentRef} className="close-shell h-full min-h-0 min-w-0" style={{ opacity: 0 }}>
+          <header className="close-header flex items-center gap-3 border-b border-solid-border px-3 py-3 sm:px-6 md:py-4">
+            <button ref={dismissRef} type="button" onClick={triggerClose} aria-label="Fechar fechamento de caixa" className="btn-secondary close-secondary size-11! p-0! shrink-0">
+              <X size={18} strokeWidth={2.5} />
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 id={titleId} className="text-base sm:text-xl font-bold tracking-tight leading-tight">Fechamento de Caixa</h1>
+              <p className="text-xs sm:text-sm text-work-muted mt-0.5 wrap-anywhere">{shiftLabel} · {companyName}</p>
+            </div>
+            <span className="hidden sm:inline text-xs font-semibold text-work-muted shrink-0">Em andamento</span>
+          </header>
 
-          <div className="flex justify-between items-center px-4 md:px-8 py-4 md:py-5 border-b border-current/10 bg-current/5 shrink-0 gap-3">
-            <div className="flex items-center gap-3 md:gap-5 min-w-0">
-              <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0">
-                <X size={18} strokeWidth={2.5} />
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-lg md:text-xl font-bold tracking-tight leading-tight truncate">Fechamento de Caixa</h1>
-                <p className="text-xs opacity-60 mt-0.5 truncate">
-                  Declare os valores físicos e retiradas do {shiftLabel} · {companyName}
-                </p>
+          <div className="close-body surface-work min-h-0 min-w-0">
+            <div className="close-scroll min-h-0 min-w-0">
+              <div className="close-grid min-w-0 gap-4 p-3 sm:p-5 lg:p-6" data-close-scroll>
+                <CloseCanvas closeLogic={closeLogic} initialTab={initialTab} />
+                <CloseCommand closeLogic={closeLogic} />
               </div>
             </div>
-
-            <div className="hidden md:flex flex-col items-end shrink-0">
-              <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Status</span>
-              <span className="text-sm font-bold text-warning tabular">Em Andamento</span>
-            </div>
+            <CloseFooter closeLogic={closeLogic} reviewTriggerRef={reviewTriggerRef} />
           </div>
-
-          <div className="flex-1 min-h-0 p-4 md:p-8 flex flex-col lg:grid lg:grid-cols-[1fr_380px] gap-5 lg:gap-8 overflow-y-auto lg:overflow-hidden no-scrollbar">
-            <CloseCanvas closeLogic={closeLogic} initialTab={initialTab} />
-            <CloseCommand closeLogic={closeLogic} />
-          </div>
-
         </div>
       </div>
+
+      <CloseConfirmation closeLogic={closeLogic} dialogRef={confirmationRef} />
     </div>
   );
 }

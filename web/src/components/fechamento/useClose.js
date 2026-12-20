@@ -3,7 +3,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveEffectiveRole } from '../../utils/rbac';
-import { useDragScroll } from '../checkin/useCheckIn';
 import { useSystem } from '../sistemas/useSystem';
 import {
   getSavedThermalPaperWidth,
@@ -64,8 +63,6 @@ export function useClose(unitId, onShiftClosed) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
-  const canvasScrollDrag = useDragScroll('y');
-  const commandScrollDrag = useDragScroll('y');
 
   const shift = closeData?.shift || null;
   const company = closeData?.company || null;
@@ -522,7 +519,6 @@ export function useClose(unitId, onShiftClosed) {
       finishAndReloadShift,
       clearApprovalFeedback: () => setApprovalFeedback('')
     },
-    drags: { canvasScrollDrag, commandScrollDrag },
     mutations: { closeMutation, addMovementMutation, removeMovementMutation }
   };
 }

@@ -8,6 +8,7 @@ O Vórtice é a plataforma operacional e administrativa do Ipanema Men’s Club,
 | --- | --- |
 | Instalar, configurar e abrir a aplicação em um banco local | [Desenvolvimento local](docs/DESENVOLVIMENTO.md) |
 | Navegar pelo código e entender como os dados e integrações circulam | [Arquitetura](docs/ARQUITETURA.md) |
+| Criar ou revisar telas, componentes, comportamento responsivo e materiais visuais | [Design e interface](docs/DESIGN.md) |
 | Localizar rotas internas, públicas e do portal de clientes (Nível 0) | [API e eventos](docs/API.md) |
 | Publicar uma versão, configurar CORS/R2, migrar ou resetar o banco | [Implantação](docs/IMPLANTACAO.md) |
 | Consultar níveis RBAC 0–7, preparar a unidade e homologar os fluxos | [Operação e homologação](docs/OPERACAO.md) |
