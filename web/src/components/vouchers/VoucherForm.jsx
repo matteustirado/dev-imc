@@ -31,6 +31,10 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
   const formGrab = useScrollGrab({ inner: '.voucher-form-scroll' });
   const rules = formData.rules || {};
   const criteriaType = rules.clientCriteriaType || 'NONE';
+  const percentDiscount = formData.benefitType === 'percent';
+  const amountLabel = percentDiscount ? 'Desconto (%)'
+    : formData.benefitType === 'fixed' ? 'Desconto (R$)'
+    : formData.benefitType === 'fixed_price' ? 'Preço final (R$)' : '';
   const descriptionValue = formData.description ?? rules.description ?? '';
 
   const updateRule = (field, value) => {
@@ -342,23 +346,30 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           )}
 
           {(formData.type === 'pontual' || formData.type === 'periodo') && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in zoom-in-95 duration-200 relative z-10">
-              <GlassDatePicker label="Data inicial" value={formData.dateStart}
-                onChange={(value) => setFormData((previous) => ({ ...previous, dateStart: value }))} />
-              {formData.type === 'periodo' && (
-                <GlassDatePicker label="Data final" value={formData.dateEnd}
-                  onChange={(value) => setFormData((previous) => ({ ...previous, dateEnd: value }))} />
-              )}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Hora Início (Opc.)</label>
-                <input type="time" value={formData.timeStart} onChange={(e) => setFormData({ ...formData, timeStart: e.target.value })} className="pos-input h-10 text-[13px] font-bold tabular-nums" />
+            <div className="grid gap-4">
+              <div className={formData.type === 'periodo' ? 'grid grid-cols-2 gap-3 sm:gap-4' : 'min-w-0'}>
+                <GlassDatePicker label={formData.type === 'pontual' ? 'Data' : 'Data inicial'} value={formData.dateStart}
+                  onChange={(value) => setFormData((previous) => ({ ...previous, dateStart: value }))} />
+                {formData.type === 'periodo' && (
+                  <GlassDatePicker label="Data final" value={formData.dateEnd}
+                    onChange={(value) => setFormData((previous) => ({ ...previous, dateEnd: value }))} />
+                )}
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Hora Fim (Opc.)</label>
-                <input type="time" value={formData.timeEnd} onChange={(e) => setFormData({ ...formData, timeEnd: e.target.value })} className="pos-input h-10 text-[13px] font-bold tabular-nums" />
+              <div className="grid grid-cols-2 items-end gap-3 sm:gap-4">
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-work-muted">Hora de início</span>
+                  <input type="time" value={formData.timeStart} onChange={(e) => setFormData({ ...formData, timeStart: e.target.value })}
+                    className="pos-input h-11 w-full tabular-nums" />
+                </label>
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-work-muted">Hora de fim</span>
+                  <input type="time" value={formData.timeEnd} onChange={(e) => setFormData({ ...formData, timeEnd: e.target.value })}
+                    className="pos-input h-11 w-full tabular-nums" />
+                </label>
               </div>
             </div>
           )}
+
 
           {formData.type === 'semanal' && (
             <div className="flex flex-col gap-4 animate-in fade-in zoom-in-95 duration-200 relative z-10">
@@ -408,44 +419,37 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           </div>
 
           <div className="p-3 sm:p-5 flex flex-col gap-5">
-            <div className="w-full md:w-2/3 relative z-50">
+            <div className={amountLabel
+              ? 'relative z-50 grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-end gap-3 sm:gap-4'
+              : 'relative z-50 w-full md:w-2/3'}
+            >
               <VoucherCustomSelect
                 label="Tipo de Benefício"
                 value={formData.benefitType}
                 options={BENEFIT_TYPES}
                 onChange={handleBenefitChange}
               />
+
+              {amountLabel && (
+                <label className="flex min-w-0 flex-col gap-1.5">
+                  <span className="text-xs font-semibold text-work-muted">{amountLabel}</span>
+                  <input
+                    type={percentDiscount ? 'number' : 'text'}
+                    inputMode={percentDiscount ? 'numeric' : 'decimal'}
+                    min={percentDiscount ? 1 : undefined}
+                    max={percentDiscount ? 100 : undefined}
+                    value={formData.benefitValue}
+                    onChange={(event) => setFormData({
+                      ...formData,
+                      benefitValue: event.target.value.replace(percentDiscount ? /[^0-9]/g : /[^0-9.,]/g, '')
+                    })}
+                    placeholder={percentDiscount ? '50' : '25,00'}
+                    className="pos-input h-11 w-full tabular-nums"
+                  />
+                </label>
+              )}
             </div>
 
-            {formData.benefitType === 'percent' && (
-              <div className="flex flex-col gap-1.5 w-full md:w-1/3 animate-in fade-in slide-in-from-top-2 relative z-40">
-                <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Desconto (%)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={formData.benefitValue}
-                  onChange={(e) => setFormData({ ...formData, benefitValue: e.target.value.replace(/[^0-9]/g, '') })}
-                  placeholder="Ex: 50"
-                  className="pos-input text-lg font-bold tabular-nums relative z-10"
-                />
-              </div>
-            )}
-
-            {(formData.benefitType === 'fixed' || formData.benefitType === 'fixed_price') && (
-              <div className="flex flex-col gap-1.5 w-full md:w-1/3 animate-in fade-in slide-in-from-top-2 relative z-40">
-                <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">
-                  {formData.benefitType === 'fixed_price' ? 'Valor Final Fixo (R$)' : 'Desconto Fixo (R$)'}
-                </label>
-                <input
-                  type="text"
-                  value={formData.benefitValue}
-                  onChange={(e) => setFormData({ ...formData, benefitValue: e.target.value.replace(/[^0-9.,]/g, '') })}
-                  placeholder="Ex: 25.00"
-                  className="pos-input text-lg font-bold tabular-nums relative z-10"
-                />
-              </div>
-            )}
 
             {formData.benefitType === 'companion_entry' && (
               <div className="flex flex-col gap-4 p-5 bg-accent-soft/20 border border-accent/30 rounded-2xl animate-in fade-in slide-in-from-top-2 relative z-40">
