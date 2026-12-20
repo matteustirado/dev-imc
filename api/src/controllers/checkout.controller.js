@@ -779,7 +779,10 @@ export const processCheckout = async (req, res) => {
               id: { in: ci.orders.map((o) => o.id) },
               status: 'UNPAID'
             },
-            data: { status: 'PAID' }
+            data: {
+              status: 'PAID',
+              checkoutId: checkout.id
+            }
           });
         }
 

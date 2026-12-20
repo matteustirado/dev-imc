@@ -337,6 +337,7 @@ model Order {
   id            String        @id @default(uuid())
   checkInId     String
   shiftId       String
+  checkoutId    String?
   userId        String?
   totalAmount   Decimal       @db.Decimal(10, 2)
   paymentMethod PaymentType?
@@ -346,9 +347,12 @@ model Order {
 
   checkIn       CheckIn       @relation(fields: [checkInId], references: [id], onDelete: Restrict)
   shift         Shift         @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  checkout      Checkout?     @relation(fields: [checkoutId], references: [id], onDelete: SetNull)
   user          User?         @relation(fields: [userId], references: [id])
   items         OrderItem[]
   djQueueItems  DjQueueItem[]
+
+  @@index([checkoutId])
 }
 
 model OrderItem {
@@ -589,6 +593,7 @@ model Checkout {
 
   shift                   Shift              @relation(fields: [shiftId], references: [id], onDelete: Restrict)
   actor                   User?              @relation(fields: [actorId], references: [id])
+  orders                  Order[]
   checkoutAccountRecords  CheckoutAccount[]
   checkoutPaymentRecords  CheckoutPayment[]
   couponRedemptionRecords CouponRedemption[]

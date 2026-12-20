@@ -348,7 +348,7 @@ export function buildCmvEngineeringRows({
     const weightedCostSum = withSalesWeight.reduce((sum, r) => sum + r.costs.recipe * r.soldQty30d, 0);
     const weightedRevSum = withSalesWeight.reduce((sum, r) => sum + r.salePrice * r.soldQty30d, 0);
     weightedCmvPct = weightedRevSum > 0 ? roundMoney((weightedCostSum / weightedRevSum) * 100) : null;
-    weightBasis = 'Mix de vendas fechadas (últimos 30 dias)';
+    weightBasis = 'Mix de vendas liquidadas (últimos 30 dias)';
   } else if (validForSimple.length > 0) {
     const totalCost = validForSimple.reduce((sum, r) => sum + r.costs.recipe, 0);
     const totalPrice = validForSimple.reduce((sum, r) => sum + r.salePrice, 0);
@@ -471,6 +471,9 @@ export function buildPeriodClosingReport({
   recipes = [],
   startDate,
   endDate,
+  startDateLabel = null,
+  endDateLabel = null,
+  timeZone = 'America/Sao_Paulo',
   openTabsExcluded = { count: 0, revenueBrl: 0 }
 }) {
   const startMs = startDate.getTime();
@@ -703,9 +706,10 @@ export function buildPeriodClosingReport({
 
   return {
     period: {
-      startDate: startDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-      valuationPolicy: 'Competência por data de checkout (comandas fechadas no período); snapshots congelados na baixa + custo médio histórico da data; produção interna separada de compras externas; sem rascunhos/testes.',
+      startDate: startDateLabel || startDate.toISOString().split('T')[0],
+      endDate: endDateLabel || endDate.toISOString().split('T')[0],
+      timeZone,
+      valuationPolicy: `Competência pelo checkout liquidante (${timeZone}); snapshots congelados na baixa + custo médio histórico da data; produção interna separada de compras externas; sem rascunhos/testes.`,
       frozenSnapshotLinesCount,
       openTabsExcludedCount: openTabsExcluded.count || 0,
       openTabsExcludedRevenueBrl: roundMoney(openTabsExcluded.revenueBrl || 0)

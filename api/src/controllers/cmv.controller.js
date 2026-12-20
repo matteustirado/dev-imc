@@ -10,13 +10,87 @@ import {
   buildPeriodClosingReport
 } from '../services/cmvEngine.service.js';
 
-function parseDateBoundary(raw, isEnd = false) {
+const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
+
+function resolveValidTimeZone(rawTz) {
+  const candidate = String(rawTz || '').trim() || DEFAULT_TIMEZONE;
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+}
+
+function getTimeZoneDateParts(date, timeZone) {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  });
+
+  const parts = {};
+  for (const p of formatter.formatToParts(date)) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+
+  let hour = Number(parts.hour);
+  if (hour === 24) hour = 0;
+
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour,
+    minute: Number(parts.minute),
+    second: Number(parts.second)
+  };
+}
+
+function formatDateKeyInTimeZone(date, timeZone) {
+  const p = getTimeZoneDateParts(date, timeZone);
+  return `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
+function shiftDateKey(dateKey, deltaDays) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+function parseDateKey(raw) {
   if (!raw) return null;
   const str = String(raw).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
-  const suffix = isEnd ? 'T23:59:59.999Z' : 'T00:00:00.000Z';
-  const parsed = new Date(`${str}${suffix}`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  return /^\d{4}-\d{2}-\d{2}$/.test(str) ? str : null;
+}
+
+function zonedDateBoundaryToUtc(dateKey, timeZone, isEnd = false) {
+  const clean = parseDateKey(dateKey);
+  if (!clean) return null;
+
+  const [year, month, day] = clean.split('-').map(Number);
+  const hour = isEnd ? 23 : 0;
+  const minute = isEnd ? 59 : 0;
+  const second = isEnd ? 59 : 0;
+  const ms = isEnd ? 999 : 0;
+
+  const desiredWallMs = Date.UTC(year, month - 1, day, hour, minute, second, 0);
+  let utcMs = desiredWallMs;
+
+  for (let i = 0; i < 2; i++) {
+    const p = getTimeZoneDateParts(new Date(utcMs), timeZone);
+    const actualWallMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second, 0);
+    const diff = desiredWallMs - actualWallMs;
+    if (diff === 0) break;
+    utcMs += diff;
+  }
+
+  return new Date(utcMs + ms);
 }
 
 export const getCmvEngineering = async (req, res) => {
@@ -81,11 +155,23 @@ export const getCmvEngineering = async (req, res) => {
           order: {
             status: { not: 'CANCELLED' },
             shift: { unitId },
-            checkIn: {
-              status: 'CLOSED',
-              isTest: false,
-              checkoutAt: { gte: thirtyDaysAgo }
-            }
+            checkIn: { isTest: false },
+            OR: [
+              {
+                checkoutId: { not: null },
+                checkout: {
+                  createdAt: { gte: thirtyDaysAgo }
+                }
+              },
+              {
+                checkoutId: null,
+                status: { in: ['PAID', 'COMPLETED'] },
+                checkIn: {
+                  status: 'CLOSED',
+                  checkoutAt: { gte: thirtyDaysAgo }
+                }
+              }
+            ]
           }
         },
         select: {
@@ -199,13 +285,23 @@ export const getCmvPeriodClosing = async (req, res) => {
   try {
     const unitId = req.user.unitId;
     const now = new Date();
-    const defaultStart = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
-    defaultStart.setUTCHours(0, 0, 0, 0);
 
-    const startDate = parseDateBoundary(req.query.startDate, false) || defaultStart;
-    const endDate = parseDateBoundary(req.query.endDate, true) || now;
+    const unit = await prisma.unit.findUnique({
+      where: { id: unitId },
+      select: { timezone: true }
+    });
+    const timeZone = resolveValidTimeZone(unit?.timezone);
 
-    if (startDate > endDate) {
+    const todayKey = formatDateKeyInTimeZone(now, timeZone);
+    const defaultStartKey = shiftDateKey(todayKey, -29);
+
+    const startDateKey = parseDateKey(req.query.startDate) || defaultStartKey;
+    const endDateKey = parseDateKey(req.query.endDate) || todayKey;
+
+    const startDate = zonedDateBoundaryToUtc(startDateKey, timeZone, false);
+    const endDate = zonedDateBoundaryToUtc(endDateKey, timeZone, true);
+
+    if (!startDate || !endDate || startDate > endDate) {
       return res.status(400).json({ error: 'A data inicial deve ser menor ou igual à data final.' });
     }
 
@@ -246,11 +342,23 @@ export const getCmvPeriodClosing = async (req, res) => {
           order: {
             status: { not: 'CANCELLED' },
             shift: { unitId },
-            checkIn: {
-              status: 'CLOSED',
-              isTest: false,
-              checkoutAt: { gte: startDate, lte: endDate }
-            }
+            checkIn: { isTest: false },
+            OR: [
+              {
+                checkoutId: { not: null },
+                checkout: {
+                  createdAt: { gte: startDate, lte: endDate }
+                }
+              },
+              {
+                checkoutId: null,
+                status: { in: ['PAID', 'COMPLETED'] },
+                checkIn: {
+                  status: 'CLOSED',
+                  checkoutAt: { gte: startDate, lte: endDate }
+                }
+              }
+            ]
           }
         },
         include: {
@@ -279,13 +387,11 @@ export const getCmvPeriodClosing = async (req, res) => {
         where: {
           voidedAt: null,
           order: {
-            status: { not: 'CANCELLED' },
+            status: 'UNPAID',
+            checkoutId: null,
             createdAt: { gte: startDate, lte: endDate },
             shift: { unitId },
-            checkIn: {
-              status: 'OPEN',
-              isTest: false
-            }
+            checkIn: { isTest: false }
           }
         },
         select: {
@@ -322,6 +428,9 @@ export const getCmvPeriodClosing = async (req, res) => {
       recipes,
       startDate,
       endDate,
+      startDateLabel: startDateKey,
+      endDateLabel: endDateKey,
+      timeZone,
       openTabsExcluded: {
         count: openCheckInIds.size,
         revenueBrl: roundMoney(openTabsRevenueBrl)
