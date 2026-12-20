@@ -1,8 +1,9 @@
+import { OperationAction } from '../common/OperationLayout';
 import { useState } from 'react';
 import { RotateCcw, Loader2, Ticket, X, Fingerprint, Lock, Gift } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
-export function ReturnCommand({ retorno }) {
+export function ReturnCommand({ retorno, actionDock }) {
   const { state, actions, drags, mutations } = retorno;
 
   const [isEditingVoucher, setIsEditingVoucher] = useState(false);
@@ -36,7 +37,7 @@ export function ReturnCommand({ retorno }) {
   const btnState = getButtonState();
 
   return (
-    <div className="surface-solid rounded-3xl p-6 border border-current/10 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
+    <div className="operation-command">
       <div className="flex items-start justify-between mb-4 shrink-0">
         <div>
           <h2 className="text-lg font-bold tracking-tight">Comanda</h2>
@@ -117,7 +118,7 @@ export function ReturnCommand({ retorno }) {
         </div>
       )}
 
-      <div {...drags.comandaScrollDrag.scrollProps} className="flex-1 min-h-0 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-3 py-4 border-t border-b border-current/10 text-sm pr-0.5">
+      <div {...drags.comandaScrollDrag.scrollProps} className="operation-command-list flex-1 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-3 py-4 border-t border-b border-current/10 text-sm pr-0.5">
 
         {state.selectedComanda ? (
           <>
@@ -196,21 +197,23 @@ export function ReturnCommand({ retorno }) {
             {state.apiError}
           </div>
         )}
-        <div className="pb-5 flex items-end justify-between">
-          <span className="text-sm font-bold">Cobrança de Reabertura</span>
-          <span className="text-2xl font-black text-accent tabular leading-none tracking-tight">
+        <div className="operation-total pb-3">
+          <h3>Total do retorno</h3>
+          <span className="text-xl font-black tabular tracking-tight">
             {state.selectedComanda ? formatCurrency(state.grandTotal) : 'R$ 0,00'}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={actions.handleLaunchReturn}
-          disabled={!state.canLaunch}
-          className="btn-primary w-full h-14! text-base! disabled:opacity-50"
-        >
-          {btnState.icon}
-          {btnState.label}
-        </button>
+        <OperationAction dock={actionDock}>
+          <button
+            type="button"
+            onClick={actions.handleLaunchReturn}
+            disabled={!state.canLaunch}
+            className="btn-primary operation-primary w-full h-14! text-base! disabled:opacity-50"
+          >
+            {btnState.icon}
+            {btnState.label}
+          </button>
+        </OperationAction>
       </div>
     </div>
   );

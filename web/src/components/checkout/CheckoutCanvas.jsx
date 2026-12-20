@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import {
   Fingerprint,
   CreditCard,
@@ -38,8 +38,7 @@ export function CheckoutCanvas({ checkout }) {
   const paymentOptions = ['PIX', 'Crédito', 'Débito', 'Dinheiro', 'Desconto'];
 
   const dropdownRef = useRef(null);
-  const listRef = useRef(null);
-  const drag = useRef({ isDown: false, startY: 0, scrollTop: 0, dragged: false });
+  const dropdownId = useId();
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -86,37 +85,7 @@ export function CheckoutCanvas({ checkout }) {
     return 'grid-cols-1';
   };
 
-  const handlePointerDown = (e) => {
-    if (e.button !== 0) return;
-    drag.current.isDown = true;
-    drag.current.dragged = false;
-    drag.current.startY = e.pageY - listRef.current.offsetTop;
-    drag.current.scrollTop = listRef.current.scrollTop;
-    if (listRef.current) listRef.current.style.cursor = 'grabbing';
-  };
-  const handlePointerLeave = () => {
-    drag.current.isDown = false;
-    if (listRef.current) listRef.current.style.cursor = 'auto';
-  };
-  const handlePointerUp = () => {
-    drag.current.isDown = false;
-    if (listRef.current) listRef.current.style.cursor = 'auto';
-  };
-  const handlePointerMove = (e) => {
-    if (!drag.current.isDown) return;
-    e.preventDefault();
-    const y = e.pageY - listRef.current.offsetTop;
-    const walk = (y - drag.current.startY) * 1.5;
-    if (Math.abs(walk) > 5) drag.current.dragged = true;
-    if (listRef.current) listRef.current.scrollTop = drag.current.scrollTop - walk;
-  };
-
-  const handleOptionClick = (method, e) => {
-    if (drag.current.dragged) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
+  const handleOptionClick = (method) => {
     setMixedMethod(method);
     setIsDropdownOpen(false);
   };
@@ -124,7 +93,7 @@ export function CheckoutCanvas({ checkout }) {
   const isDiscountMode = mixedMethod === 'Desconto';
 
   return (
-    <div className="flex flex-col gap-4 min-h-0 overflow-y-auto no-scrollbar pr-1">
+    <div className="flex flex-col gap-4 min-h-0 min-w-0">
 
       <div className="flex flex-col gap-2 shrink-0">
         <div className="grid grid-cols-2 gap-3">
@@ -275,30 +244,30 @@ export function CheckoutCanvas({ checkout }) {
               <button type="button" onClick={() => setShowMixed(false)} className="opacity-40 hover:opacity-100 cursor-pointer"><X size={16} /></button>
             </div>
 
-            <div className="flex gap-2 relative">
-              <div className="relative" ref={dropdownRef}>
-                <button type="button" onClick={() => setIsDropdownOpen(!isDropdownOpen)} className={`w-32 h-12 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors ${isDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}>
+            <div className="operation-mixed-row">
+              <div className="operation-methods" ref={dropdownRef}>
+                <button
+                  type="button"
+                  aria-label={`Forma de pagamento: ${mixedMethod}`}
+                  aria-expanded={isDropdownOpen}
+                  aria-controls={dropdownId}
+                  onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+                  className="operation-method-trigger"
+                >
                   <span>{mixedMethod}</span>
-                  <ChevronDown size={14} className={`transition-transform duration-200 ${isDropdownOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
+                  <ChevronDown size={15} aria-hidden="true" />
                 </button>
-
                 {isDropdownOpen && (
-                  <div
-                    ref={listRef}
-                    onPointerDown={handlePointerDown}
-                    onPointerLeave={handlePointerLeave}
-                    onPointerUp={handlePointerUp}
-                    onPointerMove={handlePointerMove}
-                    className="dropdown-content no-scrollbar"
-                  >
-                    {paymentOptions.map((m) => (
+                  <div id={dropdownId} className="operation-method-list" role="group" aria-label="Formas de pagamento">
+                    {paymentOptions.map((method) => (
                       <button
-                        key={m}
+                        key={method}
                         type="button"
-                        onClick={(e) => handleOptionClick(m, e)}
-                        className={`dropdown-item ${mixedMethod === m ? 'active' : ''}`}
+                        onClick={() => handleOptionClick(method)}
+                        aria-pressed={mixedMethod === method}
+                        className="operation-method-option"
                       >
-                        {m}
+                        {method}
                       </button>
                     ))}
                   </div>
@@ -312,7 +281,7 @@ export function CheckoutCanvas({ checkout }) {
                 onChange={(e) => setMixedAmount(sanitizeNonNegativeDecimal(e.target.value))}
                 onKeyDown={(e) => e.key === 'Enter' && handleMixedSubmit()}
                 placeholder={isDiscountMode ? 'Desconto (R$)' : 'Valor (R$)'}
-                className="pos-input flex-1 h-12! rounded-xl! px-4 text-[13px] font-bold tabular-nums"
+                className="pos-input min-w-0 h-12! rounded-xl! px-4 text-[13px] font-bold tabular-nums"
               />
 
               <button

@@ -140,19 +140,19 @@ export function CloseCanvas({ closeLogic, initialTab }) {
 
             <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
               <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
-                <label htmlFor={`${fieldId}-cash`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><Banknote size={14} /> Dinheiro</label>
+                <label htmlFor={`${fieldId}-cash`} className="text-xs font-bold flex items-center gap-1.5 mb-2 uppercase"><Banknote size={14} /> Dinheiro</label>
                 <input id={`${fieldId}-cash`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
               <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
-                <label htmlFor={`${fieldId}-debit`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Débito</label>
+                <label htmlFor={`${fieldId}-debit`} className="text-xs font-bold flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Débito</label>
                 <input id={`${fieldId}-debit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.debit} onChange={(e) => actions.handleCountChange('debit', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
               <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
-                <label htmlFor={`${fieldId}-credit`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Crédito</label>
+                <label htmlFor={`${fieldId}-credit`} className="text-xs font-bold flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Crédito</label>
                 <input id={`${fieldId}-credit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.credit} onChange={(e) => actions.handleCountChange('credit', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
               <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
-                <label htmlFor={`${fieldId}-pix`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><QrCode size={14} /> Total PIX</label>
+                <label htmlFor={`${fieldId}-pix`} className="text-xs font-bold flex items-center gap-1.5 mb-2 uppercase"><QrCode size={14} /> Total PIX</label>
                 <input id={`${fieldId}-pix`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.pix} onChange={(e) => actions.handleCountChange('pix', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
             </div>

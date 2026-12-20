@@ -1,3 +1,4 @@
+import { OperationAction } from '../common/OperationLayout';
 import { useEffect, useState } from 'react';
 import {
   Ticket,
@@ -22,7 +23,7 @@ const APPLIES_TO_LABEL = {
   TOTAL: 'Conta Total'
 };
 
-export function CheckInCommand({ checkIn }) {
+export function CheckInCommand({ checkIn, actionDock }) {
   const { state, actions, drags, mutations } = checkIn;
 
   const [isEditingVoucher, setIsEditingVoucher] = useState(false);
@@ -90,7 +91,7 @@ export function CheckInCommand({ checkIn }) {
   const voucherAppliesLabel = APPLIES_TO_LABEL[state.appliedVoucher?.voucher?.appliesTo] || 'Entrada';
 
   return (
-    <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
+    <div className="operation-command">
       <div className="flex items-start justify-between mb-4 shrink-0">
         <div>
           <h2 className="text-lg font-bold tracking-tight">Comanda</h2>
@@ -234,7 +235,7 @@ export function CheckInCommand({ checkIn }) {
         </div>
       )}
 
-      <div {...drags.comandaScrollDrag.scrollProps} className="flex-1 min-h-0 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-2 py-4 border-t border-b border-current/10 text-sm pr-0.5">
+      <div {...drags.comandaScrollDrag.scrollProps} className="operation-command-list flex-1 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-2 py-4 border-t border-b border-current/10 text-sm pr-0.5">
         {totalItemsCount === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center opacity-40 px-4">
             <span className="text-sm font-semibold">Comanda zerada</span>
@@ -319,21 +320,23 @@ export function CheckInCommand({ checkIn }) {
             {state.apiError}
           </div>
         )}
-        <div className="pb-5 flex items-end justify-between">
-          <span className="text-sm font-bold">Total Estimado</span>
-          <span className="text-2xl font-black text-accent tabular leading-none tracking-tight">
+        <div className="operation-total pb-3">
+          <h3>Total estimado</h3>
+          <span className="text-xl font-black tabular tracking-tight">
             {formatCurrency(state.grandTotal)}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={actions.handleLaunch}
-          disabled={!state.canLaunch}
-          className="btn-primary w-full h-14! text-base! disabled:opacity-50"
-        >
-          {btnState.icon}
-          {btnState.label}
-        </button>
+        <OperationAction dock={actionDock}>
+          <button
+            type="button"
+            onClick={actions.handleLaunch}
+            disabled={!state.canLaunch}
+            className="btn-primary operation-primary w-full h-14! text-base! disabled:opacity-50"
+          >
+            {btnState.icon}
+            {btnState.label}
+          </button>
+        </OperationAction>
       </div>
     </div>
   );

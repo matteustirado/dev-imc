@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import { OperationSearchToggle, OperationSearchField } from '../common/OperationLayout';
 import {
   User,
   AtSign,
@@ -21,6 +23,7 @@ import { ClientLocaleFlags } from '../common/ClientLocaleFlags';
 export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
   const { state, actions, drags } = checkIn;
 
+  const searchId = useId();
   const toggleAccordion = (section) => actions.setExpandedSection(state.expandedSection === section ? null : section);
 
   const safeAdditionalSearch = (state.additionalSearch || '').trim().toLowerCase();
@@ -48,7 +51,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
   };
 
   return (
-    <div className="flex flex-col gap-3.5 min-h-0 overflow-y-auto no-scrollbar pr-1">
+    <div className="flex flex-col gap-3.5 min-h-0 min-w-0">
 
       <div className="flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -399,32 +402,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
           </div>
           <div className="flex items-center gap-3">
             {state.expandedSection === 'extras' && (
-              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                {state.showAdditionalSearch && (
-                  <div className="flex items-center bg-current/5 border border-current/10 rounded-full px-3 h-7">
-                    <input
-                      type="text"
-                      value={state.additionalSearch}
-                      onChange={(e) => actions.setAdditionalSearch(e.target.value)}
-                      placeholder="Buscar..."
-                      autoFocus
-                      className="bg-transparent text-xs text-current outline-none w-28"
-                    />
-                    {state.additionalSearch && (
-                      <button type="button" onClick={() => actions.setAdditionalSearch('')} className="opacity-60 hover:opacity-100 ml-1 cursor-pointer">
-                        <X size={12} />
-                      </button>
-                    )}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => actions.setShowAdditionalSearch(!state.showAdditionalSearch)}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center border cursor-pointer ${state.showAdditionalSearch ? 'bg-accent border-accent text-white' : 'bg-current/5 border-current/10 opacity-80 hover:bg-current/10'}`}
-                >
-                  <Search size={13} />
-                </button>
-              </div>
+              <OperationSearchToggle id={searchId} expanded={state.showAdditionalSearch} onToggle={() => actions.setShowAdditionalSearch(!state.showAdditionalSearch)} />
             )}
             <ChevronDown size={16} className={`opacity-50 transition-transform ${state.expandedSection === 'extras' ? 'rotate-180' : ''}`} />
           </div>
@@ -432,6 +410,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
 
         {state.expandedSection === 'extras' && (
           <div className="py-4 border-t border-current/10 flex flex-col gap-3.5 relative w-full">
+              {state.showAdditionalSearch && <OperationSearchField id={searchId} value={state.additionalSearch} onChange={actions.setAdditionalSearch} />}
             <div className="px-4 w-full flex justify-end">
               <button
                 type="button"
@@ -444,7 +423,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
 
             {filteredAdditionals.length === 0 ? (
               <div className="mx-4 py-6 text-center text-xs opacity-60 border border-dashed border-current/15 rounded-xl">
-                Nenhum adicional disponível no cardápio.
+                {safeAdditionalSearch ? 'Nenhum adicional encontrado.' : 'Nenhum adicional disponível no cardápio.'}
               </div>
             ) : (
               <div className="relative w-full">

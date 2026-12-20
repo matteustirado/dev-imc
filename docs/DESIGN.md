@@ -31,6 +31,7 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 * Quando um cartão inteiro serve para digitar um valor, não desenhe outro campo dentro: o cartão é o alvo, com foco visível. Continue usando rótulos e controles acessíveis e não aplique esse padrão a todo formulário.
 * Mantenha subtítulos que orientem a ação. Corte repetições, parênteses desnecessários e nomes já evidentes pelo contexto. Em resumos financeiros, dê respiro aos grupos, centralize os títulos entre linhas e alinhe a moeda e os centavos com números tabulares. O total fica em linha própria, à direita, abaixo de **Total**.
 * No celular, uma tarefa operacional pode ocupar a tela sem cartão externo. Deixe resumos secundários recolhíveis no topo e ações curtas lado a lado quando couberem. No desktop, preserve as proporções e a densidade que já funcionam.
+* Na operação, mantenha Comanda, Extrato da Conta e Resumo do Turno do mesmo tamanho por viewport, vazios ou preenchidos. Conteúdo extenso rola sem redimensionar o painel. Campos precisam manter o anel de foco inteiro.
 * Reaplique os princípios, não a composição do Caixa. Cada setor decide sua hierarquia, layout e nível de transparência conforme a tarefa.
 
 ## Responsividade e revisão
@@ -38,4 +39,4 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.
 * Em diálogo operacional, use uma região principal de rolagem. Quando houver altura suficiente, deixe a ação crítica à mão; em alturas muito curtas, mova o rodapé para o fluxo para não bloquear os campos. Respeite a área segura do dispositivo.
 * Preserve foco visível, ordem de Tab, Escape quando permitido, retorno de foco e alvos confortáveis para toque. Ações principais de operação devem ter pelo menos 48 px de altura.
-* Antes de replicar um novo padrão, valide um setor em ambos os temas. Este lote aplica o padrão ao **Fechamento de Caixa**; os demais setores ainda precisam de migração e revisão individual.
+* Antes de replicar um novo padrão, valide um setor em ambos os temas. A referência foi aplicada ao **Fechamento de Caixa**, **Check-in**, **Checkout** e **Retorno**; os demais setores precisam de revisão individual.

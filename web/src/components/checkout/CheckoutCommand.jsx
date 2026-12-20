@@ -1,3 +1,4 @@
+import { OperationAction } from '../common/OperationLayout';
 import { useState } from 'react';
 import {
   Printer,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
-export function CheckoutCommand({ checkout }) {
+export function CheckoutCommand({ checkout, actionDock }) {
   const { state, actions, drags, mutations } = checkout;
 
   const [isEditingVoucher, setIsEditingVoucher] = useState(false);
@@ -53,14 +54,14 @@ export function CheckoutCommand({ checkout }) {
       : 'Toque em um item para solicitar estorno ao Supervisor/Gerente';
 
   return (
-    <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl">
+    <div className="operation-command">
       <div className="flex items-start justify-between mb-3 shrink-0 gap-2">
         <div className="min-w-0">
           <h2 className="text-lg font-bold tracking-tight">Extrato da Conta</h2>
           <p className="text-xs opacity-60 leading-snug">{subtitleText}</p>
         </div>
         <span className="text-xs font-semibold text-accent bg-accent-soft px-3 py-1 rounded-full tabular shrink-0">
-          {state.items.filter((i) => !i.isCanceled).length} itens
+          {state.items.filter((i) => !i.isCanceled).length} {state.items.filter((i) => !i.isCanceled).length === 1 ? 'item' : 'itens'}
         </span>
       </div>
 
@@ -184,9 +185,9 @@ export function CheckoutCommand({ checkout }) {
         </div>
       )}
 
-      <div className="flex-1 min-h-0 relative flex flex-col border-t border-b border-current/10 overflow-hidden">
+      <div className="operation-extract border-t border-b border-current/10">
 
-        <div {...drags.commandScrollDrag.scrollProps} className={`absolute inset-0 overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-3 py-4 pr-0.5 transition-opacity duration-300 ${showPaymentDetails ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+        <div hidden={showPaymentDetails} {...drags.commandScrollDrag.scrollProps} className={`operation-extract-items overflow-y-auto no-scrollbar select-none cursor-grab active:cursor-grabbing flex flex-col gap-3 py-4 pr-0.5 transition-opacity duration-300 ${showPaymentDetails ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
           {state.items.length === 0 ? (
             <div className="h-full flex items-center justify-center opacity-50 text-sm text-center">Aguardando comandas...</div>
           ) : (
@@ -299,7 +300,7 @@ export function CheckoutCommand({ checkout }) {
           )}
         </div>
 
-        <div className={`absolute inset-0 bg-solid/95 backdrop-blur-xl z-20 flex flex-col py-3 px-1 transition-all duration-300 border-y border-current/5 ${showPaymentDetails ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
+        <div hidden={!showPaymentDetails} className={`operation-extract-payments flex flex-col py-3 px-1 transition-all duration-300 border-y border-current/5 ${showPaymentDetails ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8 pointer-events-none'}`}>
           <div className="flex items-center justify-between mb-3 shrink-0 px-2 border-b border-current/10 pb-3">
             <div className="flex flex-col">
               <span className="text-[13px] font-bold uppercase tracking-wider">Detalhes do Recebimento</span>
@@ -351,9 +352,9 @@ export function CheckoutCommand({ checkout }) {
           <span className="text-sm font-medium">Subtotal</span>
           <span className="text-base font-bold tabular">{formatCurrency(state.grandTotal + state.discountAmt)}</span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-bold">Total a Pagar</span>
-          <span className="text-xl font-black text-accent tabular">{formatCurrency(state.grandTotal)}</span>
+        <div className="operation-total">
+          <h3>Total a pagar</h3>
+          <span className="text-xl font-black tabular">{formatCurrency(state.grandTotal)}</span>
         </div>
 
         {state.totalPaid > 0 && (
@@ -373,10 +374,12 @@ export function CheckoutCommand({ checkout }) {
           </button>
         )}
 
-        <button type="button" onClick={actions.handleCheckout} disabled={!state.isFullyPaid || mutations.checkoutMutation.isPending} className="btn-primary w-full h-14! text-sm! mt-1.5 disabled:opacity-50">
-          {mutations.checkoutMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
-          {mutations.checkoutMutation.isPending ? 'Finalizando...' : state.linkedWristbands.length === 0 ? 'Aguardando Comandas' : !state.isFullyPaid ? `Falta ${formatCurrency(state.remaining)}` : 'Finalizar & Imprimir'}
-        </button>
+        <OperationAction dock={actionDock}>
+          <button type="button" onClick={actions.handleCheckout} disabled={!state.isFullyPaid || mutations.checkoutMutation.isPending} className="btn-primary operation-primary w-full h-14! text-sm! mt-1.5 disabled:opacity-50">
+            {mutations.checkoutMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
+            {mutations.checkoutMutation.isPending ? 'Finalizando...' : state.linkedWristbands.length === 0 ? 'Aguardando Comandas' : !state.isFullyPaid ? `Falta ${formatCurrency(state.remaining)}` : 'Finalizar & Imprimir'}
+          </button>
+        </OperationAction>
       </div>
     </div>
   );
