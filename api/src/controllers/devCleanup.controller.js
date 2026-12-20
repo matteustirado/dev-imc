@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { deleteQaClosing, inspectQaClosing, isQaUnit } from '../services/qaShift.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
 function emitToUnit(io, unitId, event, payload = {}) {
@@ -1149,5 +1150,50 @@ export const deleteOpenShift = async (req, res) => {
     }
     console.error('[Dev Cleanup Delete Shift Error]', error);
     return res.status(500).json({ error: 'Erro interno ao excluir caixa.' });
+  }
+};
+
+export const getQaShiftAvailability = async (req, res) => {
+  if (!assertDeveloper(req, res)) return;
+  try {
+    return res.json({ enabled: await isQaUnit(prisma, req.user.unitId) });
+  } catch (error) {
+    console.error('[DEV QA Shift Availability]', error);
+    return res.status(500).json({ error: 'Falha ao consultar homologação.' });
+  }
+};
+
+export const previewQaClosingDeletion = async (req, res) => {
+  if (!assertDeveloper(req, res)) return;
+  try {
+    const unitId = req.user.unitId;
+    if (!await isQaUnit(prisma, unitId)) return res.json({ enabled: false });
+    const id = String(req.params.identifier || '').trim().toUpperCase();
+    const preview = await inspectQaClosing(prisma, unitId, id);
+    return res.json({ ...preview, enabled: true });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error('[DEV QA Closing Preview]', error);
+    return res.status(500).json({ error: 'Falha ao inspecionar fechamento de teste.' });
+  }
+};
+
+export const removeQaClosing = async (req, res) => {
+  if (!assertDeveloper(req, res)) return;
+  const unitId = req.user.unitId;
+  try {
+    const result = await deleteQaClosing(prisma, {
+      unitId,
+      actorId: req.user.id,
+      id: String(req.params.id || '').trim().toUpperCase(),
+      confirmCode: String(req.body?.confirmCode || '').trim().toUpperCase(),
+      reason: String(req.body?.reason || '').trim()
+    });
+    emitToUnit(req.app.get('io'), unitId, 'qa_closing_removed', { shiftId: result.id });
+    return res.json({ ...result, success: true });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error('[DEV QA Closing Delete]', error);
+    return res.status(500).json({ error: 'Falha ao excluir fechamento de teste.' });
   }
 };

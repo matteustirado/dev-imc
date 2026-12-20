@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { isQaShift } from '../services/qaShift.service.js';
 import {
   dispatchNotification,
   dispatchApprovalRequest
@@ -97,11 +98,12 @@ export const getCurrentCloseData = async (req, res) => {
       return res.status(404).json({ error: 'Você não possui um caixa aberto nesta unidade.' });
     }
 
+    const qaShift = await isQaShift(prisma, unitId, activeShift.id);
     const [openCheckInsCount, otherOpenShiftsCount, recentApprovalRows] = await Promise.all([
       prisma.checkIn.count({
         where: {
           status: 'OPEN',
-          isTest: false,
+          isTest: qaShift,
           shift: { unitId }
         }
       }),
@@ -516,8 +518,9 @@ export const finalizeShiftClose = async (req, res) => {
       let receivedCash = 0;
       let totalChangeGiven = 0;
 
+      const qaShift = await isQaShift(tx, unitId, activeShift.id);
       for (const checkout of activeShift.checkoutRecords) {
-        if (isTestOnlyCheckout(checkout)) continue;
+        if (isTestOnlyCheckout(checkout) !== qaShift) continue;
         totalChangeGiven += parseFloat(checkout.change || 0);
         for (const payment of checkout.checkoutPaymentRecords) {
           const amt = parseFloat(payment.amount || 0);

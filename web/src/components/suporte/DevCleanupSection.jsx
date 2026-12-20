@@ -14,6 +14,7 @@ import {
   Check
 } from 'lucide-react';
 import { useDevCleanup } from './useSupport';
+import { DevQaClosing } from './DevQaClosing';
 
 function formatCurrency(val) {
   return new Intl.NumberFormat('pt-BR', {
@@ -213,6 +214,7 @@ export function DevCleanupSection({ openShiftCode }) {
 
   return (
     <div className="flex flex-col gap-5 shrink-0">
+      <DevQaClosing />
       <div className="surface-solid rounded-3xl p-5 border border-accent/35 flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">

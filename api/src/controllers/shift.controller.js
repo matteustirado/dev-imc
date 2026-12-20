@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { isQaUnit, QA_SHIFT } from '../services/qaShift.service.js';
 
 function parseInitialBalance(raw) {
   if (raw === '' || raw === null || raw === undefined) return 0;
@@ -82,6 +83,13 @@ export const openShift = async (req, res) => {
         }
       });
 
+      if (await isQaUnit(tx, unitId)) {
+        await tx.auditEvent.create({ data: {
+          unitId, actorId: userId, action: QA_SHIFT, entityType: 'Shift', entityId: created.id,
+          details: { openedAt: created.openedAt.toISOString() }
+        } });
+      }
+
       return created;
     });
 
@@ -133,5 +141,17 @@ export const getCurrentShift = async (req, res) => {
   } catch (error) {
     console.error('Erro ao buscar turno:', error);
     return res.status(500).json({ error: 'Erro interno ao buscar turno atual.' });
+  }
+};
+export const openQaShift = async (req, res) => {
+  if (req.user?.role !== 'DEVELOPER') return res.status(403).json({ error: 'Acesso restrito ao Console DEV.' });
+  try {
+    if (!await isQaUnit(prisma, req.user.unitId)) {
+      return res.status(403).json({ error: 'Abra este turno em uma unidade de homologação.' });
+    }
+    return openShift(req, res);
+  } catch (error) {
+    console.error('[DEV QA Shift Open]', error);
+    return res.status(500).json({ error: 'Falha ao abrir turno de teste.' });
   }
 };

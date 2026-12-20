@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { isQaUnit, isQaShift, resolveQaClientCode } from '../services/qaShift.service.js';
 import {
   checkVoucherEligibility,
   evaluateClientCriteria,
@@ -108,7 +109,7 @@ export const prepareCheckIn = async (req, res) => {
 
     const [pricing, nextClient] = await Promise.all([
       resolveAdmissionPricing(unitId, now),
-      resolveNextClientCode(unitId, now)
+      isQaUnit(prisma, unitId).then((qa) => qa ? resolveQaClientCode(prisma) : resolveNextClientCode(unitId, now))
     ]);
 
     return res.json({
@@ -566,13 +567,20 @@ export const createCheckin = async (req, res) => {
         checkInType = appliedVoucher.benefitType === 'vip' ? 'VIP' : 'COUPON';
       }
 
-      const { code: clientCode, monthSequence } = await resolveNextClientCode(unitId, now, tx);
+      const isTest = await isQaShift(tx, unitId, activeShift.id);
+      if (isTest && resolvedClientAccountId) {
+        throw { status: 400, message: 'Use um cliente avulso fictício no caixa de homologação.' };
+      }
+      const { code: clientCode, monthSequence } = isTest
+        ? await resolveQaClientCode(tx)
+        : await resolveNextClientCode(unitId, now, tx);
 
       const player = await tx.player.create({
         data: {
           nickname: cleanGuestName,
           dcode: clientCode,
           monthSequence,
+          isTest,
           isBlocked: false
         }
       });
@@ -587,6 +595,7 @@ export const createCheckin = async (req, res) => {
           wristbandId: wristband?.id || null,
           lockerId: locker.id,
           shiftId: activeShift.id,
+          isTest,
           couponId: appliedVoucher?.id || null,
           type: checkInType,
           status: 'OPEN',

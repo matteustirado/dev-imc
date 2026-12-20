@@ -14,8 +14,12 @@ import {
   previewCheckInDeletion,
   deleteOpenCheckIn,
   previewShiftDeletion,
-  deleteOpenShift
+  deleteOpenShift,
+  getQaShiftAvailability,
+  previewQaClosingDeletion,
+  removeQaClosing
 } from '../controllers/devCleanup.controller.js';
+import { openQaShift } from '../controllers/shift.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -38,5 +42,10 @@ router.get('/dev/cleanup/checkin/:identifier', requireRole(['DEVELOPER']), previ
 router.delete('/dev/cleanup/checkin/:id', requireRole(['DEVELOPER']), deleteOpenCheckIn);
 router.get('/dev/cleanup/shift/:identifier', requireRole(['DEVELOPER']), previewShiftDeletion);
 router.delete('/dev/cleanup/shift/:id', requireRole(['DEVELOPER']), deleteOpenShift);
+
+router.get('/dev/qa-shift', requireRole(['DEVELOPER']), getQaShiftAvailability);
+router.post('/dev/qa-shift', requireRole(['DEVELOPER']), openQaShift);
+router.get('/dev/qa-closing/:identifier', requireRole(['DEVELOPER']), previewQaClosingDeletion);
+router.delete('/dev/qa-closing/:id', requireRole(['DEVELOPER']), removeQaClosing);
 
 export default router;
