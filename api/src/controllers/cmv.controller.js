@@ -220,7 +220,12 @@ export const getCmvPeriodClosing = async (req, res) => {
         include: {
           receiptItem: {
             select: {
-              receipt: { select: { status: true } }
+              receipt: {
+                select: {
+                  status: true,
+                  reversedAt: true
+                }
+              }
             }
           },
           orderItem: {

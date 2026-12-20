@@ -369,51 +369,23 @@ export function buildCmvEngineeringRows({
   };
 }
 
-function replayItemHistoricalValuation(item, itemMovements, { startMs, endMs }) {
-  const currentStock = roundQty(parseFloat(item.currentStock || 0));
-  const fallbackAvg = roundQty(parseFloat(item.averageCost || 0));
-
-  let totalLedgerDelta = 0;
-  let deltaAfterEnd = 0;
-  let deltaInPeriod = 0;
-
-  for (const mov of itemMovements) {
-    const signedDelta = getSignedMovementDelta(mov);
-    const movMs = new Date(mov.occurredAt).getTime();
-    totalLedgerDelta = roundQty(totalLedgerDelta + signedDelta);
-    if (movMs > endMs) {
-      deltaAfterEnd = roundQty(deltaAfterEnd + signedDelta);
-    } else if (movMs >= startMs && movMs <= endMs) {
-      deltaInPeriod = roundQty(deltaInPeriod + signedDelta);
-    }
-  }
-
-  const closingQty = Math.max(0, roundQty(currentStock - deltaAfterEnd));
-  const openingQty = Math.max(0, roundQty(closingQty - deltaInPeriod));
-
-  const legacyBaseQty = roundQty(Math.max(0, currentStock - totalLedgerDelta));
+function computeHistoricalAvgAtCutoff(itemMovements, cutoffMs, legacyBaseQty, fallbackAvg) {
   let runningQty = legacyBaseQty;
   let runningAvg = legacyBaseQty > EPSILON ? fallbackAvg : 0;
   let lastPositiveCost = runningAvg;
 
-  let openingAvgCost = runningAvg;
-  let openingCaptured = false;
-  let closingAvgCost = runningAvg;
-
   for (const mov of itemMovements) {
     const movMs = new Date(mov.occurredAt).getTime();
+    if (movMs > cutoffMs) break;
 
-    if (!openingCaptured && movMs >= startMs) {
-      openingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
-      openingCaptured = true;
-    }
+    const receipt = mov.receiptItem?.receipt || null;
+    const isReversedByCutoff = Boolean(
+      receipt &&
+      receipt.status === 'REVERSED' &&
+      (!receipt.reversedAt || new Date(receipt.reversedAt).getTime() <= cutoffMs)
+    );
 
-    if (movMs > endMs) break;
-
-    const receiptStatus = mov.receiptItem?.receipt?.status || null;
-    if (receiptStatus === 'REVERSED') {
-      continue;
-    }
+    if (isReversedByCutoff) continue;
 
     const qty = roundQty(parseFloat(mov.quantity || 0));
     if (qty <= 0) continue;
@@ -441,22 +413,52 @@ function replayItemHistoricalValuation(item, itemMovements, { startMs, endMs }) 
     } else {
       runningQty = roundQty(Math.max(0, runningQty - qty));
     }
-
-    closingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
   }
 
-  if (!openingCaptured) {
-    openingAvgCost = runningAvg > 0 ? runningAvg : (lastPositiveCost > 0 ? lastPositiveCost : fallbackAvg);
+  if (runningAvg > 0) return runningAvg;
+  if (lastPositiveCost > 0) return lastPositiveCost;
+  return fallbackAvg;
+}
+
+function replayItemHistoricalValuation(item, itemMovements, { startMs, endMs, operationalCurrentStock }) {
+  const fallbackAvg = roundQty(parseFloat(item.averageCost || 0));
+
+  let totalLedgerDelta = 0;
+  let deltaAfterEnd = 0;
+  let deltaInPeriod = 0;
+
+  for (const mov of itemMovements) {
+    const signedDelta = getSignedMovementDelta(mov);
+    const movMs = new Date(mov.occurredAt).getTime();
+    totalLedgerDelta = roundQty(totalLedgerDelta + signedDelta);
+    if (movMs > endMs) {
+      deltaAfterEnd = roundQty(deltaAfterEnd + signedDelta);
+    } else if (movMs >= startMs && movMs <= endMs) {
+      deltaInPeriod = roundQty(deltaInPeriod + signedDelta);
+    }
   }
-  if (closingAvgCost <= 0 && closingQty > EPSILON) {
-    closingAvgCost = openingAvgCost > 0 ? openingAvgCost : fallbackAvg;
-  }
+
+  const closingQty = Math.max(0, roundQty(operationalCurrentStock - deltaAfterEnd));
+  const openingQty = Math.max(0, roundQty(closingQty - deltaInPeriod));
+  const legacyBaseQty = roundQty(Math.max(0, operationalCurrentStock - totalLedgerDelta));
+
+  const openingAvgCost = openingQty > EPSILON
+    ? computeHistoricalAvgAtCutoff(itemMovements, startMs - 1, legacyBaseQty, fallbackAvg)
+    : 0;
+
+  const closingAvgCost = closingQty > EPSILON
+    ? computeHistoricalAvgAtCutoff(itemMovements, endMs, legacyBaseQty, fallbackAvg)
+    : 0;
+
+  const periodReferenceAvgCost = closingAvgCost > 0
+    ? closingAvgCost
+    : (openingAvgCost > 0 ? openingAvgCost : fallbackAvg);
 
   return {
     openingQty,
     closingQty,
     openingAvgCost,
-    closingAvgCost,
+    closingAvgCost: periodReferenceAvgCost,
     openingValue: roundMoney(openingQty * openingAvgCost),
     closingValue: roundMoney(closingQty * closingAvgCost)
   };
@@ -485,9 +487,19 @@ export function buildPeriodClosingReport({
     }
   }
 
+  const testNetDeltaByItemId = new Map();
   const movementsByItemId = new Map();
+
   for (const mov of allMovements) {
-    if (mov.orderItem?.order?.checkIn?.isTest) continue;
+    if (mov.orderItem?.order?.checkIn?.isTest) {
+      const signedDelta = getSignedMovementDelta(mov);
+      testNetDeltaByItemId.set(
+        mov.inventoryItemId,
+        roundQty((testNetDeltaByItemId.get(mov.inventoryItemId) || 0) + signedDelta)
+      );
+      continue;
+    }
+
     if (!movementsByItemId.has(mov.inventoryItemId)) {
       movementsByItemId.set(mov.inventoryItemId, []);
     }
@@ -500,7 +512,16 @@ export function buildPeriodClosingReport({
 
   for (const item of inventoryItems) {
     const itemMovs = movementsByItemId.get(item.id) || [];
-    const val = replayItemHistoricalValuation(item, itemMovs, { startMs, endMs });
+    const testNetDelta = testNetDeltaByItemId.get(item.id) || 0;
+    const operationalCurrentStock = roundQty(
+      Math.max(0, parseFloat(item.currentStock || 0) - testNetDelta)
+    );
+
+    const val = replayItemHistoricalValuation(item, itemMovs, {
+      startMs,
+      endMs,
+      operationalCurrentStock
+    });
     openingStockValue = roundMoney(openingStockValue + val.openingValue);
     closingStockValue = roundMoney(closingStockValue + val.closingValue);
     historicalClosingAvgByItemId.set(item.id, val.closingAvgCost);
