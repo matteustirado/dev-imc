@@ -1,3 +1,4 @@
+import { claimAvailableLocker, claimCheckInReturn } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
 import {
   checkVoucherEligibility,
@@ -200,6 +201,7 @@ export const reopenCheckIn = async (req, res) => {
       }
 
       let newLocker = null;
+      let lockerCandidates = [];
       if (lockerId) {
         newLocker = await tx.locker.findFirst({
           where: { id: lockerId, unitId },
@@ -229,12 +231,12 @@ export const reopenCheckIn = async (req, res) => {
           return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
         });
 
-        newLocker = availableLockers[0];
+        lockerCandidates = availableLockers;
       }
 
-      await tx.locker.update({
-        where: { id: newLocker.id },
-        data: { status: 'IN_USE' }
+      newLocker = await claimAvailableLocker(tx, {
+        unitId,
+        candidates: newLocker ? [newLocker] : lockerCandidates
       });
 
       const oldLockerPrice = originalCheckIn.locker?.tier ? parseFloat(originalCheckIn.locker.tier.price) : 0;
@@ -351,8 +353,9 @@ export const reopenCheckIn = async (req, res) => {
         discountAmount = effect.discountAmount;
       }
 
-      const reopenedCheckIn = await tx.checkIn.update({
-        where: { id: originalCheckIn.id },
+      await claimCheckInReturn(tx, {
+        checkIn: originalCheckIn,
+        now: new Date(),
         data: {
           status: 'OPEN',
           shiftId: activeShift.id,
@@ -363,7 +366,11 @@ export const reopenCheckIn = async (req, res) => {
           entryDiscount: discountAmount > 0 ? discountAmount : null,
           checkoutAt: null,
           returnUntil: null
-        },
+        }
+      });
+
+      const reopenedCheckIn = await tx.checkIn.findUniqueOrThrow({
+        where: { id: originalCheckIn.id },
         include: {
           player: true,
           wristband: true,

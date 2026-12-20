@@ -118,6 +118,8 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error);
+
     const classified = classifyApiError(error);
     error.classifiedError = classified;
 

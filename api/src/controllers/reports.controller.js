@@ -1,3 +1,4 @@
+import { cashAuditWhere } from '../services/cashAuditPeriod.service.js';
 import prisma from '../config/db.js';
 
 function isTestOnlyCheckout(checkout) {
@@ -223,16 +224,13 @@ export const generateReport = async (req, res) => {
 
       case 'fin_auditoria': {
         const shifts = await prisma.shift.findMany({
-          where: {
-            unitId,
-            openedAt: { gte: range.start, lte: range.end }
-          },
+          where: cashAuditWhere(unitId, range.start, range.end),
           include: {
             openedBy: { select: { name: true } },
             closedBy: { select: { name: true } },
             shiftReconciliationRecords: true
           },
-          orderBy: { openedAt: 'desc' }
+          orderBy: [{ closedAt: 'desc' }, { openedAt: 'desc' }]
         });
 
         let totalExpected = 0;
@@ -248,6 +246,7 @@ export const generateReport = async (req, res) => {
           return {
             shiftCode: `#${s.id.slice(0, 8).toUpperCase()}`,
             openedAt: formatDateTimeBr(s.openedAt),
+            closedAt: formatDateTimeBr(s.closedAt),
             operator: s.closedBy?.name || s.openedBy?.name || '-',
             status: s.status === 'CLOSED' ? 'Fechado' : 'Aberto',
             expected: formatMoney(expected),
@@ -267,6 +266,7 @@ export const generateReport = async (req, res) => {
           columns: [
             { key: 'shiftCode', label: 'Turno', width: 'w-28' },
             { key: 'openedAt', label: 'Abertura', width: 'w-36' },
+            { key: 'closedAt', label: 'Fechamento', width: 'w-36' },
             { key: 'operator', label: 'Responsável', width: 'flex-1' },
             { key: 'status', label: 'Status', width: 'w-24' },
             { key: 'expected', label: 'Esperado (R$)', width: 'w-32', align: 'right' },

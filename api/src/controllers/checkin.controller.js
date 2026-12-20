@@ -1,3 +1,4 @@
+import { claimAvailableLocker } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
 import { isQaUnit, isQaShift, resolveQaClientCode } from '../services/qaShift.service.js';
 import {
@@ -353,6 +354,7 @@ export const createCheckin = async (req, res) => {
       }
 
       let locker = null;
+      let lockerCandidates = [];
       if (lockerId) {
         locker = await tx.locker.findFirst({
           where: { id: lockerId, unitId },
@@ -382,12 +384,12 @@ export const createCheckin = async (req, res) => {
           return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
         });
 
-        locker = availableLockers[0];
+        lockerCandidates = availableLockers;
       }
 
-      await tx.locker.update({
-        where: { id: locker.id },
-        data: { status: 'IN_USE' }
+      locker = await claimAvailableLocker(tx, {
+        unitId,
+        candidates: locker ? [locker] : lockerCandidates
       });
 
       const lockerPrice = locker.tier ? parseFloat(locker.tier.price) : 0;

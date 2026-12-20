@@ -18,7 +18,7 @@ export function ReportsModal({ originRect, onClose }) {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
 
-  const { selectedReport, period, customDates, reportData, error, isGenerating } = state;
+  const { selectedReport, period, customDates, reportData, error, isGenerating, isRefreshing } = state;
   const [searchQuery, setSearchQuery] = useState('');
 
   const listScrollRef = useRef(null);
@@ -374,6 +374,13 @@ export function ReportsModal({ originRect, onClose }) {
                                       </button>
                                     </div>
                                   </div>
+
+                                  {isRefreshing && (
+                                    <p role="status" className="text-xs text-ink-muted">Atualizando dados…</p>
+                                  )}
+                                  {error && (
+                                    <p role="alert" className="text-xs text-ink-muted">Não foi possível atualizar. A prévia mostra os últimos dados carregados.</p>
+                                  )}
 
                                   {reportData.summary?.length > 0 && (
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

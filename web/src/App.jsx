@@ -1,3 +1,4 @@
+import { subscribeOperationalRealtime } from './services/operationalRealtime';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -324,8 +325,11 @@ function AppContent() {
     return () => clearTimeout(timer);
   }, [activeToast, clearToast]);
 
+  const realtimeUserId = user?.id;
+  const realtimeUnitId = user?.unitId;
+
   useEffect(() => {
-    if (!user) {
+    if (!realtimeUserId || !realtimeUnitId) {
       hasConnectedOnceRef.current = false;
       setConnected(false);
       resetChatStore();
@@ -338,11 +342,6 @@ function AppContent() {
     }
 
     const invalidateAllAfterReconnect = () => {
-      queryClient.invalidateQueries({ queryKey: ['current-shift'] });
-      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
-      queryClient.invalidateQueries({ queryKey: ['operational-history'] });
-      queryClient.invalidateQueries({ queryKey: ['eligible-returns', user.unitId] });
-      queryClient.invalidateQueries({ queryKey: ['lockers'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
       queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
@@ -368,7 +367,6 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['dj-suggestions'] });
       queryClient.invalidateQueries({ queryKey: ['jukebox-bootstrap'] });
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
-      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
       queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
       queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
       queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
@@ -407,23 +405,6 @@ function AppContent() {
       if (typeof logout === 'function') logout();
     };
 
-    const invalidateOperational = () => {
-      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
-      queryClient.invalidateQueries({ queryKey: ['operational-history'] });
-      queryClient.invalidateQueries({ queryKey: ['eligible-returns', user.unitId] });
-    };
-
-    const invalidateLockers = () => {
-      queryClient.invalidateQueries({ queryKey: ['lockers'] });
-      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
-    };
-
-    const invalidateShift = () => {
-      queryClient.invalidateQueries({ queryKey: ['current-shift'] });
-      queryClient.invalidateQueries({ queryKey: ['operational-summary', user.unitId] });
-      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
-    };
-
     const invalidateCatalog = () => {
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
@@ -454,10 +435,6 @@ function AppContent() {
 
     const invalidateLostFound = () => {
       queryClient.invalidateQueries({ queryKey: ['lostFound'] });
-    };
-
-    const invalidateClose = () => {
-      queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
     };
 
     const invalidateSupport = () => {
@@ -505,7 +482,7 @@ function AppContent() {
 
       const isSilentScreen = CUSTOMER_FACING_VIEWS.includes(activeViewRef.current);
       const currentOpenConvId = useChatStore.getState().activeConversationId;
-      if (message.senderId !== user.id) {
+      if (message.senderId !== realtimeUserId) {
         if (currentOpenConvId === conversationId) {
           api.patch(`/chat/conversations/${conversationId}/read`).catch(() => {});
         } else if (soundEnabledRef.current && !isSilentScreen) {
@@ -541,7 +518,7 @@ function AppContent() {
       queryClient.invalidateQueries({ queryKey: ['my-approvals'] });
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
       if (payload?.approvalType === 'CASH_MOVEMENT_APPROVAL') {
-        queryClient.invalidateQueries({ queryKey: ['close-shift-data', user.unitId] });
+        queryClient.invalidateQueries({ queryKey: ['close-shift-data', realtimeUnitId] });
       }
 
       window.dispatchEvent(new CustomEvent('vortice:approval-resolved', { detail: payload }));
@@ -567,25 +544,17 @@ function AppContent() {
       setDevPingBanner(`Ping Socket.IO recebido (${payload?.by || 'DEV'}) · ${payload?.roomSize || 1} terminal(is)`);
     };
 
+    const unsubscribeOperational = subscribeOperationalRealtime({ socket, queryClient, unitId: realtimeUnitId });
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connect_error', handleConnectError);
     socket.on('session_revoked', handleSessionRevoked);
-    socket.on('new_checkin', invalidateOperational);
-    socket.on('checkout_completed', invalidateOperational);
-    socket.on('return_reopened', invalidateOperational);
-    socket.on('returns_updated', invalidateOperational);
-    socket.on('consumption_updated', invalidateOperational);
-    socket.on('lockers_updated', invalidateLockers);
-    socket.on('shift_opened', invalidateShift);
-    socket.on('shift_closed', invalidateShift);
-    socket.on('qa_closing_removed', invalidateShift);
     socket.on('catalog_updated', invalidateCatalog);
     socket.on('stock_updated', invalidateStock);
     socket.on('vouchers_updated', invalidateVouchers);
     socket.on('team_updated', invalidateTeam);
     socket.on('lost_found_updated', invalidateLostFound);
-    socket.on('cash_movements_updated', invalidateClose);
     socket.on('support_updated', invalidateSupport);
     socket.on('clients_updated', invalidateClients);
     socket.on('recruitment_updated', invalidateRecruitment);
@@ -605,25 +574,16 @@ function AppContent() {
     }
 
     return () => {
+      unsubscribeOperational();
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);
       socket.off('session_revoked', handleSessionRevoked);
-      socket.off('new_checkin', invalidateOperational);
-      socket.off('checkout_completed', invalidateOperational);
-      socket.off('return_reopened', invalidateOperational);
-      socket.off('returns_updated', invalidateOperational);
-      socket.off('consumption_updated', invalidateOperational);
-      socket.off('lockers_updated', invalidateLockers);
-      socket.off('shift_opened', invalidateShift);
-      socket.off('shift_closed', invalidateShift);
-      socket.off('qa_closing_removed', invalidateShift);
       socket.off('catalog_updated', invalidateCatalog);
       socket.off('stock_updated', invalidateStock);
       socket.off('vouchers_updated', invalidateVouchers);
       socket.off('team_updated', invalidateTeam);
       socket.off('lost_found_updated', invalidateLostFound);
-      socket.off('cash_movements_updated', invalidateClose);
       socket.off('support_updated', invalidateSupport);
       socket.off('clients_updated', invalidateClients);
       socket.off('recruitment_updated', invalidateRecruitment);
@@ -641,7 +601,8 @@ function AppContent() {
       setConnected(false);
     };
   }, [
-    user,
+    realtimeUserId,
+    realtimeUnitId,
     queryClient,
     logout,
     setConnected,

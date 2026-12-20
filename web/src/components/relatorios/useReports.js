@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   PieChart, Wallet, Receipt, Percent, Package, ClipboardCheck,
   Trash2, FileDown, AlertTriangle, TrendingDown, Users, CalendarClock, DoorOpen, RotateCcw, AlertCircle
 } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { reportQueryKey } from '../../services/operationalRealtime';
 import { api } from '../../services/api';
 
 export const REPORTS_DATA = [
@@ -57,39 +59,35 @@ export const PERIOD_OPTIONS = [
 ];
 
 export function useReports() {
+  const { user } = useAuth();
   const [selectedReport, setSelectedReport] = useState(null);
   const [period, setPeriod] = useState('7d');
   const [customDates, setCustomDates] = useState({ start: '', end: '' });
-  const [reportData, setReportData] = useState(null);
-  const [error, setError] = useState('');
+  const [request, setRequest] = useState(null);
+  const [sequence, setSequence] = useState(0);
+  const [dismissedErrorAt, setDismissedErrorAt] = useState(0);
+  const active = Boolean(user?.unitId && selectedReport && request?.reportId === selectedReport.id);
 
-  const generateReportMutation = useMutation({
-    mutationFn: async ({ reportId, reportPeriod, dates }) => {
-      const response = await api.post('/reports/generate', {
-        reportId,
-        period: reportPeriod,
-        start: dates?.start || null,
-        end: dates?.end || null
-      });
+  const report = useQuery({
+    queryKey: reportQueryKey(user?.unitId, request?.reportId, user?.id, request, sequence),
+    enabled: active,
+    queryFn: async ({ signal }) => {
+      const response = await api.post('/reports/generate', request, { signal });
       return response.data;
     },
-    onSuccess: (data) => {
-      setError('');
-      setReportData(data);
-    },
-    onError: (err) => {
-      setError(err.response?.data?.error || 'Erro ao extrair dados do relatório.');
-    }
+    retry: false
   });
 
   const handleGenerate = () => {
-    if (!selectedReport) return;
-    setError('');
-    generateReportMutation.mutate({
+    if (!selectedReport || report.isFetching) return;
+    setDismissedErrorAt(0);
+    setRequest({
       reportId: selectedReport.id,
-      reportPeriod: selectedReport.noDate ? 'all_time' : period,
-      dates: selectedReport.noDate ? null : customDates
+      period: selectedReport.noDate ? 'all_time' : period,
+      start: selectedReport.noDate ? null : customDates.start || null,
+      end: selectedReport.noDate ? null : customDates.end || null
     });
+    setSequence((prev) => prev + 1);
   };
 
   return {
@@ -97,16 +95,19 @@ export function useReports() {
       selectedReport,
       period,
       customDates,
-      reportData,
-      error,
-      isGenerating: generateReportMutation.isPending
+      reportData: active ? report.data ?? null : null,
+      error: active && report.isError && report.errorUpdatedAt > dismissedErrorAt
+        ? report.error?.response?.data?.error || 'Erro ao extrair dados do relatório.'
+        : '',
+      isGenerating: active && report.isFetching && !report.data,
+      isRefreshing: active && report.isRefetching
     },
     actions: {
       setSelectedReport,
       setPeriod,
       setCustomDates,
-      setReportData,
-      setError,
+      setReportData: () => setRequest(null),
+      setError: () => setDismissedErrorAt(report.errorUpdatedAt),
       handleGenerate
     }
   };
