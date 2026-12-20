@@ -185,7 +185,7 @@ export function LockerGridConfig({ lockerHook, onOpenConfig }) {
               type="button"
               disabled={tiers.length === 0}
               onClick={() => setIsAddDropdownOpen(!isAddDropdownOpen)}
-              className={`w-32 h-10 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors disabled:opacity-50 ${isAddDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}
+              className={`select-trigger w-32 h-10 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors disabled:opacity-50 ${isAddDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}
             >
               <span>{tiers.length > 0 ? getTierName(addTierId) : 'Sem medidas'}</span>
               <ChevronDown size={14} className={`transition-transform duration-200 ${isAddDropdownOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
@@ -339,7 +339,7 @@ export function LockerGridConfig({ lockerHook, onOpenConfig }) {
               <span className="text-ink-muted font-black px-1">-</span>
 
               <div className="relative" ref={editDropdownRef}>
-                <button type="button" onClick={() => setIsEditDropdownOpen(!isEditDropdownOpen)} className={`w-32 h-12 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors ${isEditDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}>
+                <button type="button" onClick={() => setIsEditDropdownOpen(!isEditDropdownOpen)} className={`select-trigger w-32 h-12 rounded-xl bg-solid-card border px-3 text-[13px] font-bold outline-none flex items-center justify-between cursor-pointer transition-colors ${isEditDropdownOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}>
                   <span>{getTierName(editingLocker.tierId)}</span>
                   <ChevronDown size={14} className={`transition-transform duration-200 ${isEditDropdownOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
                 </button>

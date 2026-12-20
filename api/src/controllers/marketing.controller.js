@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
+import { getVoucherCreatorNames } from '../services/voucherAttribution.service.js';
 import { processSiteImageBufferToWebp } from '../utils/fileSecurity.js';
 import {
   uploadProcessedWebp,
@@ -695,11 +696,13 @@ export const getMarketingCoupons = async (req, res) => {
 
     const usedMap = new Map(usedClaimsRaw.map((row) => [row.campaignCouponId, row._count._all]));
 
+    const creatorNames = await getVoucherCreatorNames(prisma, unitId, coupons.map(({ id }) => id));
     const formatted = coupons.map((coupon) => {
       const publicPreview = formatCouponForPublicSite(coupon);
       return {
         id: coupon.id,
         name: coupon.name || '',
+        createdByName: creatorNames.get(coupon.id) ?? null,
         code: coupon.code || '',
         triggerMode: coupon.triggerMode,
         appliesTo: coupon.appliesTo,

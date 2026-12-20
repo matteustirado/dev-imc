@@ -86,6 +86,20 @@ export function getZonedNowParts(date = new Date(), timeZone = 'America/Sao_Paul
   }
 }
 
+export function voucherDateDeadline(endsOn) {
+  const target = new Date(endsOn);
+  target.setUTCHours(23, 59, 59, 999);
+  let estimate = new Date(target);
+  for (let i = 0; i < 3; i++) {
+    const local = getZonedNowParts(estimate);
+    const shown = Date.UTC(local.year, local.month - 1, local.day, 0, local.minutes, 59, 999);
+    const correction = target.getTime() - shown;
+    if (correction === 0) break;
+    estimate = new Date(estimate.getTime() + correction);
+  }
+  return estimate;
+}
+
 function parseDateOnlyParts(rawValue) {
   if (!rawValue) return null;
   const iso = rawValue instanceof Date

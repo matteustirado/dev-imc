@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { ChevronDown, Search, X } from 'lucide-react';
 
 export function OperationHeader({ titleId, title, subtitle, status, onClose }) {
@@ -19,12 +20,13 @@ export function OperationHeader({ titleId, title, subtitle, status, onClose }) {
 
 export function OperationLayout({ children, renderSummary, summaryLabel, total, error }) {
   const summaryId = useId();
+  const layoutGrab = useScrollGrab({ inner: '.operation-scroll' });
   const scrollRef = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const [dock, setDock] = useState(null);
 
   return (
-    <div className="operation-layout">
+    <div {...layoutGrab} className="operation-layout">
       <div className="operation-scroll" ref={scrollRef}>
         <button
           type="button"

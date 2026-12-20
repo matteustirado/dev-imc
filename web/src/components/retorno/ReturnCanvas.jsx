@@ -83,6 +83,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap, onOpenFullMenu }) {
               {state.filteredReturns.map((c) => (
                 <button
                   key={c.id}
+                  data-grab-option
                   type="button"
                   onClick={() => actions.handleSelectComanda(c)}
                   className="surface-solid p-4 rounded-2xl flex flex-col text-left hover:border-accent hover:bg-current/5 transition-all group cursor-pointer shadow-sm hover:shadow-md active:scale-95"

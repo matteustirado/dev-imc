@@ -274,7 +274,7 @@ export function Dashboard({ unitId, currentView }) {
         {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'cupons' && <VoucherModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'cupons' && <VoucherModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'ap' && <LostFoundModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'sistemas' && canAccessSystems && <SystemModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'suporte_dev' && canAccessSupportDev && <SupportModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

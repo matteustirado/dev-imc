@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import {
   Loader2,
   Ticket,
@@ -6,7 +5,6 @@ import {
   Gift,
   Plus,
   X,
-  Sparkles,
   Users,
   Repeat,
   UserCheck,
@@ -21,37 +19,15 @@ import {
   BIRTHDAY_WINDOWS,
   TARGET_SCOPES,
   WEEK_DAYS,
-  ALL_MENU_CATEGORIES,
-  VOUCHER_PRESETS
+  INITIAL_VOUCHER_FORM,
+  ALL_MENU_CATEGORIES
 } from './useVoucher';
 import { VoucherCustomSelect, VoucherMenuAutocomplete } from './VoucherSelectControls';
+import { VoucherSmartMode } from './VoucherSmartMode';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 
 export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg, menuItems }) {
-  const formScrollRef = useRef(null);
-  const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
-
-  const handlePointerDown = (e) => {
-    if (e.button !== 0 || e.pointerType === 'touch') return;
-    if (e.target.closest('input, button, select, textarea, .dropdown-content')) return;
-    drag.current.isDown = true;
-    drag.current.startY = e.clientY;
-    drag.current.scrollTop = formScrollRef.current.scrollTop;
-    formScrollRef.current.style.cursor = 'grabbing';
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const handlePointerUp = (e) => {
-    if (!drag.current.isDown) return;
-    drag.current.isDown = false;
-    if (formScrollRef.current) formScrollRef.current.style.cursor = 'grab';
-    e.currentTarget.releasePointerCapture(e.pointerId);
-  };
-  const handlePointerMove = (e) => {
-    if (!drag.current.isDown) return;
-    e.preventDefault();
-    const walk = (e.clientY - drag.current.startY) * 1.5;
-    formScrollRef.current.scrollTop = drag.current.scrollTop - walk;
-  };
-
+  const formGrab = useScrollGrab({ inner: '.voucher-form-scroll' });
   const rules = formData.rules || {};
   const criteriaType = rules.clientCriteriaType || 'NONE';
   const descriptionValue = formData.description ?? rules.description ?? '';
@@ -123,14 +99,6 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
     setFormData({ ...formData, freeItems: next });
   };
 
-  const applyPreset = (preset) => {
-    setFormData((prev) => ({
-      ...prev,
-      ...preset.patch,
-      rules: { ...(prev.rules || {}), ...(preset.patch.rules || {}) }
-    }));
-  };
-
   const handleBenefitChange = (val) => {
     const next = { ...formData, benefitType: val };
     if (val === 'companion_entry') {
@@ -152,37 +120,20 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
     (formData.triggerMode === 'AUTOMATIC' || Boolean(formData.code?.trim()));
 
   return (
-    <div className="flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
-      <form
-        ref={formScrollRef}
-        onPointerDown={handlePointerDown}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onPointerMove={handlePointerMove}
-        className="flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar px-2 pb-40 cursor-grab active:cursor-grabbing"
-      >
+    <form {...formGrab} className="voucher-form" onSubmit={onSave}>
+      <div className="voucher-form-scroll operation-scroll">
         {!formData.id && (
-          <div className="surface-solid rounded-3xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm mt-2 shrink-0 border border-accent/25 bg-accent-soft/15">
-            <div className="flex items-center gap-2 text-xs font-bold text-ink">
-              <Sparkles size={15} className="text-accent" />
-              <span>Modelos Inteligentes Rápidos:</span>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {VOUCHER_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset)}
-                  className="h-8 px-3.5 rounded-xl bg-solid-card border border-solid-border-strong hover:border-accent hover:text-accent text-xs font-bold transition-colors cursor-pointer shadow-sm"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <VoucherSmartMode
+            menuItems={menuItems}
+            onApply={(draft) => setFormData({
+              ...INITIAL_VOUCHER_FORM,
+              ...draft,
+              rules: { ...INITIAL_VOUCHER_FORM.rules, ...draft.rules }
+            })}
+          />
         )}
 
-        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-4 shadow-sm shrink-0 relative z-40">
+        <div className="voucher-work rounded-2xl p-3 sm:p-5 flex flex-col gap-4 shadow-sm shrink-0 relative z-40">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <Ticket size={16} className="text-accent" /> Identificação & Gatilho
           </h3>
@@ -222,7 +173,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                   value={formData.code}
                   onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase().replace(/\s/g, '') })}
                   placeholder="Ex: DUPLA"
-                  className="pos-input font-bold uppercase tracking-widest text-accent focus:border-accent relative z-10"
+                  className="pos-input voucher-code-input relative z-10"
                 />
               </div>
             )}
@@ -282,7 +233,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           </div>
         </div>
 
-        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm shrink-0 relative z-30">
+        <div className="voucher-work rounded-2xl p-3 sm:p-5 flex flex-col gap-5 shadow-sm shrink-0 relative z-30">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <UserCheck size={16} className="text-accent" /> Critério Automático do Site (Cliente Cadastrado)
           </h3>
@@ -382,7 +333,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           )}
         </div>
 
-        <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm shrink-0 relative z-20">
+        <div className="voucher-work rounded-2xl p-3 sm:p-5 flex flex-col gap-5 shadow-sm shrink-0 relative z-20">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <CalendarClock size={16} className="text-warning" /> Regras de Validade & Horário
           </h3>
@@ -464,15 +415,15 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           )}
         </div>
 
-        <div className="surface-solid rounded-3xl flex flex-col shadow-sm border border-solid-border shrink-0 relative z-10">
-          <div className="p-6 border-b border-solid-border bg-solid-panel pointer-events-none rounded-t-3xl">
+        <div className="voucher-work rounded-2xl flex flex-col shadow-sm shrink-0 relative z-10">
+          <div className="p-3 sm:p-5 border-b border-solid-border pointer-events-none">
             <h3 className="text-sm font-bold text-ink flex items-center gap-2">
               <Gift size={16} className="text-success" /> Mecânica do Benefício
             </h3>
             <p className="text-xs text-ink-muted mt-1">Configure exatamente o que o sistema executa ao aplicar este voucher.</p>
           </div>
 
-          <div className="p-6 flex flex-col gap-5">
+          <div className="p-3 sm:p-5 flex flex-col gap-5">
             <div className="w-full md:w-2/3 relative z-50">
               <VoucherCustomSelect
                 label="Tipo de Benefício"
@@ -515,10 +466,10 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
             {formData.benefitType === 'companion_entry' && (
               <div className="flex flex-col gap-4 p-5 bg-accent-soft/20 border border-accent/30 rounded-2xl animate-in fade-in slide-in-from-top-2 relative z-40">
                 <div className="flex items-center gap-2 text-xs font-bold text-accent">
-                  <Users size={15} /> Regra de Entrada em Dupla (Cupom Pai → Voucher Filho Nomeado)
+                  <Users size={15} /> Entrada em dupla
                 </div>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Ao aplicar na entrada da 1ª pessoa, o caixa informa o nome do acompanhante e o sistema gera automaticamente um voucher filho único vinculado à comanda.
+                  Na entrada da primeira pessoa, informe o nome do acompanhante. O sistema gera um código de uso único para o check-in dele.
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="flex flex-col gap-1.5">
@@ -544,7 +495,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-[10px] font-bold uppercase text-ink-muted">Validade do Voucher Filho (min)</label>
+                    <label className="text-[10px] font-bold uppercase text-ink-muted">Validade do código do acompanhante (min)</label>
                     <input
                       type="number"
                       min="5"
@@ -685,18 +636,15 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
             {errorMsg}
           </div>
         )}
-      </form>
-
-      <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={isPending || !canSubmit}
-          className="btn-primary flex-1 shadow-lg h-12! text-[15px] disabled:opacity-50"
-        >
-          {isPending ? <Loader2 size={18} className="animate-spin" /> : formData.id ? 'Salvar Alterações' : 'Criar e Ativar Voucher'}
-        </button>
       </div>
-    </div>
+
+      <button
+        type="submit"
+        disabled={isPending || !canSubmit}
+        className="btn-primary modal-confirm-float shadow-lg text-[15px] disabled:opacity-50"
+      >
+        {isPending ? <Loader2 size={18} className="animate-spin" /> : formData.id ? 'Salvar Alterações' : 'Criar e Ativar Voucher'}
+      </button>
+    </form>
   );
 }

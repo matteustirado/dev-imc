@@ -40,7 +40,7 @@ function CustomSelect({ label, value, options, onChange, icon }) {
   return (
     <div className="flex flex-col gap-1.5 relative" ref={ref}>
       <label className="text-[10px] font-bold uppercase text-ink-muted flex items-center gap-1.5 pointer-events-none">{icon} {label}</label>
-      <button type="button" onClick={() => setIsOpen(!isOpen)} className={`w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer ${isOpen ? 'border-danger bg-danger-soft/10' : ''}`}>
+      <button type="button" onClick={() => setIsOpen(!isOpen)} className={`select-trigger w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer ${isOpen ? 'border-danger bg-danger-soft/10' : ''}`}>
         <span className="truncate pr-2">{value || "Selecione..."}</span>
         <ChevronDown size={16} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-danger' : 'opacity-50'}`} />
       </button>

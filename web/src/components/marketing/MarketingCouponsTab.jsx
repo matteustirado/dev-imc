@@ -246,9 +246,12 @@ export function MarketingCouponsTab({ couponsData }) {
                       <strong className="text-sm font-bold text-ink block truncate">
                         {coupon.name || coupon.code}
                       </strong>
-                      <span className="text-[11px] font-mono text-ink-muted mt-0.5 block">
+                      <span className="text-[11px] font-mono text-ink-muted mt-0.5 block truncate" title={coupon.code || undefined}>
                         {coupon.code || 'Automático'} · {coupon.benefitType}
                       </span>
+                      {coupon.createdByName && (
+                        <span className="block text-[11px] text-ink-muted truncate" title={coupon.createdByName}>Criado por {coupon.createdByName}</span>
+                      )}
                     </div>
                     <span
                       className={`px-2.5 py-1 rounded-full text-[9.5px] font-bold uppercase border shrink-0 flex items-center gap-1 ${

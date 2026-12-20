@@ -78,7 +78,7 @@ export function MenuList({
           <button
             type="button"
             onClick={() => setIsGroupOpen(!isGroupOpen)}
-            className={`w-40 h-10 rounded-xl text-sm font-bold transition-all flex items-center justify-between px-4 border shadow-md cursor-pointer ${
+            className={`select-trigger w-40 h-10 rounded-xl text-sm font-bold transition-all flex items-center justify-between px-4 border shadow-md cursor-pointer ${
               activeGroup === 'Descontos'
                 ? 'bg-warning-soft text-warning border-warning/40 hover:bg-warning/20'
                 : 'bg-(--color-solid-card) text-(--color-ink) border-(--color-solid-border-strong) hover:border-(--color-ink)'

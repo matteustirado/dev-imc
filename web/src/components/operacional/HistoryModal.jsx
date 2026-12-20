@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, List, Loader2, Search, ShoppingCart, UserPlus, X } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useOperationalHistory } from './useOperational';
 
 const HISTORY_FILTERS = [
@@ -15,6 +16,7 @@ export function HistoryModal({ onClose, isOverlay = false }) {
     verticalInset: 0
   });
   const titleId = useId();
+  const historyGrab = useScrollGrab({ inner: '.history-results' });
   const searchRef = useRef(null);
   const dismissRef = useRef(null);
   const [historyFilter, setHistoryFilter] = useState('ALL');
@@ -66,7 +68,7 @@ export function HistoryModal({ onClose, isOverlay = false }) {
         className="operation-window history-window relative w-full min-w-0"
         onKeyDown={handleFocus}
       >
-        <div ref={contentRef} className="history-shell" style={{ opacity: 0 }}>
+        <div {...historyGrab} ref={contentRef} className="history-shell" style={{ opacity: 0 }}>
           <header className="operation-header history-header">
             <button ref={dismissRef} type="button" aria-label="Fechar histórico" onClick={triggerClose} className="operation-close cursor-pointer">
               <X size={18} strokeWidth={2.5} aria-hidden="true" />

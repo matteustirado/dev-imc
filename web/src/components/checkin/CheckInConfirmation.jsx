@@ -78,7 +78,7 @@ export function CheckInConfirmation({ checkIn }) {
           <div className="rounded-2xl bg-accent-soft/30 border border-accent/30 p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs font-bold text-accent">
-                <Users size={15} /> Voucher de Acompanhante Gerado
+                <Users size={15} /> Código do acompanhante
               </div>
               <span className="text-xs font-black tracking-widest uppercase px-2.5 py-1 rounded-lg bg-accent text-white">
                 {childVoucher.code}

@@ -68,7 +68,7 @@ function CustomSelect({ label, value, options, onChange, icon, disabled }) {
         type="button"
         disabled={disabled}
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between ${disabled ? 'bg-solid border-transparent text-ink-muted cursor-not-allowed' : 'bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer'} ${isOpen && !disabled ? 'border-accent bg-solid-panel' : ''}`}
+        className={`select-trigger w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between ${disabled ? 'bg-solid border-transparent text-ink-muted cursor-not-allowed' : 'bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer'} ${isOpen && !disabled ? 'border-accent bg-solid-panel' : ''}`}
       >
         <span className="truncate pr-2">
           {options.find((o) => (o.value || o) === value)?.label || value || 'Selecione'}

@@ -1,4 +1,5 @@
 import { Loader2, ArrowRight, AlertTriangle } from 'lucide-react';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -24,10 +25,11 @@ function CloseValueRow({ label, value, className = '' }) {
 
 export function CloseCommand({ closeLogic, id, expanded, children }) {
   const { state } = closeLogic;
+  const summaryGrab = useScrollGrab();
 
   return (
     <section id={id} className="close-summary min-w-0" data-expanded={expanded}>
-      <div className="close-summary-content">
+      <div {...summaryGrab} className="close-summary-content">
         <header className="close-summary-header flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold tracking-tight">Resumo do Turno</h2>
           {state.shift?.shortCode && <span className="close-shift-chip rounded-full px-3 py-1 text-xs font-bold tabular">#{state.shift.shortCode}</span>}

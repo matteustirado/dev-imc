@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import {
   Loader2,
   Edit2,
@@ -13,7 +14,6 @@ import {
   Search,
   UserCheck
 } from 'lucide-react';
-import { useDragToScroll } from '../../hooks/useDragToScroll';
 
 function getBenefitSummary(voucher) {
   const rules = voucher.rules || {};
@@ -90,13 +90,11 @@ export function VoucherList({
   isTogglePending,
   isDeletePending
 }) {
+  const campaignGrab = useScrollGrab();
+  const companionGrab = useScrollGrab();
   const [filterTab, setFilterTab] = useState('ALL');
   const [search, setSearch] = useState('');
   const [itemToDelete, setItemToDelete] = useState(null);
-
-  const tabsDrag = useDragToScroll('x');
-  const listDrag = useDragToScroll('y');
-  const childrenDrag = useDragToScroll('y');
 
   const filteredVouchers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -113,13 +111,17 @@ export function VoucherList({
     });
   }, [vouchers, filterTab, search]);
 
+  const filteredCompanions = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return pendingChildren;
+    return pendingChildren.filter((child) => [child.reservedForName, child.code, child.parentName, child.parentCode]
+      .some((value) => value?.toLowerCase().includes(q)));
+  }, [pendingChildren, search]);
+
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
-        <div
-          {...tabsDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar cursor-grab active:cursor-grabbing select-none"
-        >
+      <div className="voucher-list-tools">
+        <div className="voucher-list-filters" role="group" aria-label="Filtros de voucher">
           {[
             { id: 'ALL', label: `Todos (${vouchers.length})` },
             { id: 'CODE', label: 'Códigos' },
@@ -130,90 +132,89 @@ export function VoucherList({
               key={tab.id}
               type="button"
               onClick={() => setFilterTab(tab.id)}
-              className={`px-4 h-10 rounded-xl text-[13px] font-semibold transition-all border cursor-pointer whitespace-nowrap ${
-                filterTab === tab.id
-                  ? 'bg-accent text-white border-accent shadow-md'
-                  : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink hover:border-accent/50'
-              }`}
+              className="voucher-secondary" aria-pressed={filterTab === tab.id}
             >
               {tab.label}
             </button>
           ))}
         </div>
 
-        {filterTab !== 'CHILDREN' && (
-          <div className="relative w-64 shrink-0">
-            <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-40 text-ink" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar nome ou código..."
-              className="pos-input w-full h-10! rounded-xl! pl-9! pr-4! text-[13px] bg-solid-card!"
-            />
-          </div>
-        )}
+        <label className="voucher-list-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            aria-label="Buscar voucher por nome ou código"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar nome ou código..."
+            className="pos-input"
+          />
+        </label>
       </div>
 
       {filterTab === 'CHILDREN' ? (
-        <div
-          {...childrenDrag.dragProps}
-          className="flex-1 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing select-none"
-        >
-          {isLoading ? (
-            <div className="py-12 flex items-center justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
-          ) : pendingChildren.length === 0 ? (
-            <div className="py-14 text-center text-ink-muted text-sm border border-dashed border-solid-border-strong rounded-2xl">
-              Nenhum voucher de acompanhante pendente no momento.
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {pendingChildren.map((child) => (
-                <div key={child.id} className="list-card grid grid-cols-[1.5fr_1.5fr_1fr_1fr] gap-4 items-center px-5 py-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                      <Users size={18} />
+        <div className="flex-1 flex flex-col min-h-0">
+          <div className="voucher-table-head voucher-companion-row py-2 mb-2 text-xs font-bold text-work-muted">
+            <span>Acompanhante</span>
+            <span>Código</span>
+            <span>Validade</span>
+            <span>Situação</span>
+          </div>
+          <div {...companionGrab} className="operation-scroll flex-1 min-h-0 pb-4">
+            {isLoading ? (
+              <div className="py-12 flex items-center justify-center"><Loader2 size={24} className="animate-spin text-accent" /></div>
+            ) : filteredCompanions.length === 0 ? (
+              <div className="py-14 text-center text-ink-muted text-sm border border-dashed border-solid-border-strong rounded-2xl">
+                {search.trim() && pendingChildren.length > 0
+                  ? 'Nenhum acompanhante encontrado nesta busca.'
+                  : 'Nenhum voucher de acompanhante pendente no momento.'}
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {filteredCompanions.map((child) => (
+                  <div key={child.id} className="voucher-row voucher-work voucher-companion-row">
+                    <div className="voucher-row-main flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                        <Users size={18} />
+                      </div>
+                      <div className="flex flex-col min-w-0">
+                        <strong className="text-sm font-bold text-ink truncate">{child.reservedForName || 'Acompanhante'}</strong>
+                        <span className="text-[11px] text-ink-muted truncate">Origem: {child.parentName || child.parentCode}</span>
+                      </div>
                     </div>
-                    <div className="flex flex-col min-w-0">
-                      <strong className="text-sm font-bold text-ink truncate">{child.reservedForName || 'Acompanhante'}</strong>
-                      <span className="text-[11px] text-ink-muted truncate">Origem: {child.parentName || child.parentCode}</span>
+                    <div>
+                      <span className="voucher-meta-code" title={child.code}>
+                        {child.code}
+                      </span>
+                    </div>
+                    <div className="text-xs font-semibold text-ink-muted flex items-center gap-1.5">
+                      <Clock size={13} />
+                      {child.validUntil
+                        ? `Até ${new Date(child.validUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                        : 'Sem expiração'}
+                    </div>
+                    <div className="flex justify-start">
+                      <span className="text-[11px] font-bold uppercase px-3 py-1 rounded-full bg-warning-soft text-warning border border-warning/30">
+                        Aguardando Entrada
+                      </span>
                     </div>
                   </div>
-                  <div>
-                    <span className="text-xs font-black tracking-widest uppercase px-3 py-1.5 rounded-lg bg-accent-soft text-accent border border-accent/20">
-                      {child.code}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-ink-muted flex items-center gap-1.5">
-                    <Clock size={13} />
-                    {child.validUntil
-                      ? `Até ${new Date(child.validUntil).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-                      : 'Sem expiração'}
-                  </div>
-                  <div className="flex justify-end">
-                    <span className="text-[11px] font-bold uppercase px-3 py-1 rounded-full bg-warning-soft text-warning border border-warning/30">
-                      Aguardando Entrada
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       ) : (
         <div className="flex-1 flex flex-col min-h-0">
-          <div className="grid grid-cols-[2fr_1.3fr_1.4fr_0.9fr_1.1fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
-            <span>Voucher / Campanha</span>
-            <span>Gatilho & Critério</span>
+          <div className="voucher-table-head py-2 mb-2 text-xs font-bold text-work-muted">
+            <span>Campanha</span>
+            <span>Código</span>
             <span>Benefício & Validade</span>
-            <span className="text-center">Usos</span>
-            <span className="text-right pr-2">Ações</span>
+            <span>Usos</span>
+            <span>Ações</span>
           </div>
 
-          <div
-            {...listDrag.dragProps}
-            className="flex-1 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing select-none"
-          >
+          <div {...campaignGrab} className="operation-scroll flex-1 min-h-0 pb-4">
             <div className="flex flex-col gap-2">
               {isLoading ? (
                 <div className="py-12 flex flex-col items-center justify-center gap-3">
@@ -233,9 +234,9 @@ export function VoucherList({
                   return (
                     <div
                       key={voucher.id}
-                      className={`list-card grid grid-cols-[2fr_1.3fr_1.4fr_0.9fr_1.1fr] gap-4 items-center px-5 py-3.5 group transition-all ${!isActive ? 'opacity-60' : ''}`}
+                      className={`voucher-row voucher-work ${!isActive ? 'opacity-60' : ''}`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
+                      <div className="voucher-row-main flex items-center gap-3 min-w-0">
                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${isAuto ? 'bg-warning-soft text-warning border-warning/30' : 'bg-accent-soft text-accent border-accent/20'}`}>
                           {criteriaBadge ? (
                             <UserCheck size={17} />
@@ -250,10 +251,11 @@ export function VoucherList({
                           )}
                         </div>
                         <div className="flex flex-col min-w-0">
-                          <strong className="text-sm font-bold text-ink truncate">{voucher.name}</strong>
+                          <strong className="text-sm font-bold text-ink truncate" title={voucher.name}>{voucher.name}</strong>
                           <span className="text-[11px] font-semibold text-ink-muted truncate">
                             {voucher.description || voucher.appliesTo}
                           </span>
+                          {voucher.createdByName && <span className="text-[11px] text-work-muted truncate" title={voucher.createdByName}>Criado por {voucher.createdByName}</span>}
                         </div>
                       </div>
 
@@ -263,7 +265,7 @@ export function VoucherList({
                             Automático
                           </span>
                         ) : (
-                          <span className="text-xs font-black tracking-widest uppercase px-2.5 py-0.5 rounded-lg bg-solid-panel text-accent border border-solid-border-strong">
+                          <span className="voucher-meta-code" title={voucher.code}>
                             {voucher.code}
                           </span>
                         )}
@@ -279,7 +281,7 @@ export function VoucherList({
                         <span className="text-[11px] text-ink-muted truncate mt-0.5">{getValiditySummary(voucher)}</span>
                       </div>
 
-                      <div className="flex flex-col items-center">
+                      <div className="voucher-row-count flex flex-col items-start">
                         <span className="text-xs font-bold tabular-nums text-ink">
                           {voucher.usageCount}{voucher.usageLimit ? ` / ${voucher.usageLimit}` : ''}
                         </span>
@@ -288,7 +290,7 @@ export function VoucherList({
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-end gap-2 opacity-60 group-hover:opacity-100 transition-opacity">
+                      <div className="voucher-row-actions">
                         <button
                           type="button"
                           onClick={() => onEdit(voucher)}
@@ -332,7 +334,7 @@ export function VoucherList({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="surface-solid border border-solid-border-strong p-6 rounded-3xl flex flex-col gap-4 shadow-2xl w-80 animate-in zoom-in-95 duration-200"
+            className="voucher-work p-5 rounded-2xl flex flex-col gap-4 shadow-2xl w-80 max-w-[calc(100%-1rem)] animate-in zoom-in-95 duration-200"
           >
             <div className="flex flex-col gap-2 text-center">
               <div className="w-14 h-14 rounded-full bg-danger-soft text-danger flex items-center justify-center mx-auto mb-1">
@@ -343,11 +345,11 @@ export function VoucherList({
                 Remover <strong>{itemToDelete.name}</strong>? Se já possuir histórico de resgates, ele será apenas desativado para manter a auditoria.
               </p>
             </div>
-            <div className="flex items-center gap-3 mt-2">
+            <div className="modal-actions mt-2">
               <button
                 type="button"
                 onClick={() => setItemToDelete(null)}
-                className="flex-1 h-11 rounded-xl bg-solid-panel border border-solid-border text-ink font-bold text-[13px] cursor-pointer shadow-sm"
+                className="px-4 h-11 rounded-xl bg-solid-panel border border-solid-border text-ink font-bold text-[13px] cursor-pointer shadow-sm"
               >
                 Cancelar
               </button>
@@ -357,7 +359,7 @@ export function VoucherList({
                   onDelete(itemToDelete.id);
                   setItemToDelete(null);
                 }}
-                className="flex-1 h-11 rounded-xl bg-danger text-white font-bold text-[13px] cursor-pointer shadow-md"
+                className="px-4 h-11 rounded-xl bg-danger text-white font-bold text-[13px] cursor-pointer shadow-md"
               >
                 Confirmar
               </button>

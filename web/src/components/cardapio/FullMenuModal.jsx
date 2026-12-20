@@ -137,7 +137,7 @@ export function FullMenuModal({ onClose, onConfirm, initialGroup = 'Bebidas', or
           <div className="flex-1 min-h-0 flex flex-col p-8 pb-0 relative">
             <div className="bg-solid-panel rounded-3xl p-3 flex items-center gap-4 mb-5 shrink-0 shadow-sm border border-solid-border-strong">
               <div className="relative shrink-0" ref={groupRef}>
-                <button onClick={() => setIsGroupOpen(!isGroupOpen)} className={`w-40 h-10 rounded-xl text-sm font-bold transition-all flex items-center justify-between px-4 border shadow-md cursor-pointer ${activeGroup === 'Descontos' ? 'bg-warning-soft text-warning border-warning/40 hover:bg-warning/20' : 'bg-(--color-solid-card) text-(--color-ink) border-(--color-solid-border-strong) hover:border-(--color-ink)'}`}>
+                <button onClick={() => setIsGroupOpen(!isGroupOpen)} className={`select-trigger w-40 h-10 rounded-xl text-sm font-bold transition-all flex items-center justify-between px-4 border shadow-md cursor-pointer ${activeGroup === 'Descontos' ? 'bg-warning-soft text-warning border-warning/40 hover:bg-warning/20' : 'bg-(--color-solid-card) text-(--color-ink) border-(--color-solid-border-strong) hover:border-(--color-ink)'}`}>
                   <span className="truncate">{activeGroup}</span><ChevronDown size={16} className={`transition-transform duration-200 opacity-60 ${isGroupOpen ? 'rotate-180' : ''}`} />
                 </button>
                 {isGroupOpen && (

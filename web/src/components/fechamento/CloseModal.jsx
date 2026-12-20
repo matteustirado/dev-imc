@@ -5,6 +5,7 @@ import { CloseCanvas } from './CloseCanvas';
 import { CloseCommand, CloseFooter, formatCloseCurrency } from './CloseCommand';
 import { CloseConfirmation } from './CloseConfirmation';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 
 export function CloseModal({ unitId, initialTab, onClose }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(null, onClose, { verticalInset: 0 });
@@ -13,6 +14,7 @@ export function CloseModal({ unitId, initialTab, onClose }) {
   const titleId = useId();
   const summaryId = useId();
   const scrollRef = useRef(null);
+  const bodyGrab = useScrollGrab({ inner: '.close-scroll' });
   const [summaryOpen, setSummaryOpen] = useState(false);
   const dismissRef = useRef(null);
   const confirmationRef = useRef(null);
@@ -40,6 +42,7 @@ export function CloseModal({ unitId, initialTab, onClose }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
+        if (e.target instanceof Element && e.target.matches('.glass-select') && CSS.supports('selector(:open)') && e.target.matches(':open')) return;
         if (!showingConfirmation && modalRef.current?.querySelector('[data-close-subpanel="true"]')) return;
         e.preventDefault();
         e.stopPropagation();
@@ -103,7 +106,7 @@ export function CloseModal({ unitId, initialTab, onClose }) {
             <span className="hidden sm:inline text-xs font-semibold text-work-muted shrink-0">Em andamento</span>
           </header>
 
-          <div className="close-body min-h-0 min-w-0">
+          <div {...bodyGrab} className="close-body min-h-0 min-w-0">
             <div ref={scrollRef} className="close-scroll min-h-0 min-w-0">
               <button
                 type="button"

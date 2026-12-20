@@ -67,7 +67,7 @@ export const BENEFIT_TYPES = [
   { value: 'fixed', label: 'Desconto em R$' },
   { value: 'fixed_price', label: 'Preço Fixo Promocional (R$)' },
   { value: 'free_item', label: 'Itens Grátis do Cardápio' },
-  { value: 'companion_entry', label: 'Entrada em Dupla (Gera Voucher Filho)' },
+  { value: 'companion_entry', label: 'Entrada em dupla' },
   { value: 'buy_x_get_y', label: 'Rodada Dupla / Compre X Leve Y' }
 ];
 
@@ -93,121 +93,6 @@ export const TARGET_SCOPES = [
 export const WEEK_DAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM'];
 
 export const ALL_MENU_CATEGORIES = Object.values(MENU_GROUPS).flat();
-
-export const VOUCHER_PRESETS = [
-  {
-    id: 'birthday_vip',
-    label: 'Aniversariante VIP',
-    patch: {
-      name: 'Aniversariante VIP',
-      code: '',
-      description: 'Entrada gratuita automática para clientes cadastrados no site no dia do aniversário. Conferir documento com foto na portaria.',
-      triggerMode: 'AUTOMATIC',
-      appliesTo: 'ENTRY',
-      type: 'indefinido',
-      weekDays: [],
-      benefitType: 'vip',
-      benefitValue: '',
-      rules: {
-        ...INITIAL_VOUCHER_FORM.rules,
-        description: 'Entrada gratuita automática para clientes cadastrados no site no dia do aniversário. Conferir documento com foto na portaria.',
-        clientCriteriaType: 'BIRTHDAY',
-        birthdayWindow: 'DAY',
-        maxUsesPerClient: ''
-      }
-    }
-  },
-  {
-    id: 'young_vip',
-    label: 'VIP por Idade (Quinta)',
-    patch: {
-      name: 'Quinta Jovem VIP (18 a 25 anos)',
-      code: '',
-      description: 'Entrada VIP automática às quintas-feiras para clientes cadastrados entre 18 e 25 anos.',
-      triggerMode: 'AUTOMATIC',
-      appliesTo: 'ENTRY',
-      type: 'semanal',
-      weekDays: ['QUI'],
-      benefitType: 'vip',
-      benefitValue: '',
-      rules: {
-        ...INITIAL_VOUCHER_FORM.rules,
-        description: 'Entrada VIP automática às quintas-feiras para clientes cadastrados entre 18 e 25 anos.',
-        clientCriteriaType: 'AGE_RANGE',
-        minAge: '18',
-        maxAge: '25'
-      }
-    }
-  },
-  {
-    id: 'signup_welcome',
-    label: 'Boas-Vindas (Cadastro)',
-    patch: {
-      name: 'Boas-Vindas Novos Cadastros',
-      code: '',
-      description: 'Desconto autoaplicável de uso único para clientes que criaram conta no site durante o período da campanha.',
-      triggerMode: 'AUTOMATIC',
-      appliesTo: 'ENTRY',
-      type: 'indefinido',
-      weekDays: [],
-      benefitType: 'percent',
-      benefitValue: '50',
-      rules: {
-        ...INITIAL_VOUCHER_FORM.rules,
-        description: 'Desconto autoaplicável de uso único para clientes que criaram conta no site durante o período da campanha.',
-        clientCriteriaType: 'SIGNUP_PERIOD',
-        maxUsesPerClient: '1'
-      }
-    }
-  },
-  {
-    id: 'companion',
-    label: 'Entrada em Dupla (2º Grátis)',
-    patch: {
-      name: 'Promoção Dupla (2º Não Paga)',
-      code: 'DUPLA',
-      description: 'Ao aplicar na entrada do 1º cliente, informa-se o acompanhante para gerar o voucher filho de entrada gratuita.',
-      triggerMode: 'CODE',
-      appliesTo: 'ENTRY',
-      type: 'indefinido',
-      weekDays: [],
-      benefitType: 'companion_entry',
-      benefitValue: '',
-      rules: {
-        ...INITIAL_VOUCHER_FORM.rules,
-        description: 'Ao aplicar na entrada do 1º cliente, informa-se o acompanhante para gerar o voucher filho de entrada gratuita.',
-        companionDiscountPercent: 100,
-        primaryDiscountPercent: 0,
-        childValidityMinutes: 30
-      }
-    }
-  },
-  {
-    id: 'double_friday',
-    label: 'Rodada Dupla de Sexta',
-    patch: {
-      name: 'Rodada Dupla de Sexta',
-      code: '',
-      description: 'Compre 1 drink ou cerveja e ganhe outro igual automaticamente nas sextas-feiras.',
-      triggerMode: 'AUTOMATIC',
-      appliesTo: 'CONSUMPTION',
-      type: 'semanal',
-      weekDays: ['SEX'],
-      timeStart: '20:00',
-      timeEnd: '23:00',
-      benefitType: 'buy_x_get_y',
-      benefitValue: '',
-      rules: {
-        ...INITIAL_VOUCHER_FORM.rules,
-        description: 'Compre 1 drink ou cerveja e ganhe outro igual automaticamente nas sextas-feiras.',
-        buyQty: 1,
-        getQty: 1,
-        targetScope: 'CATEGORIES',
-        targetCategories: ['Drinks', 'Cervejas']
-      }
-    }
-  }
-];
 
 export function useVoucher() {
   const queryClient = useQueryClient();
@@ -240,6 +125,7 @@ export function useVoucher() {
     queryClient.invalidateQueries({ queryKey: ['vouchers'] });
     queryClient.invalidateQueries({ queryKey: ['voucherChildren'] });
     queryClient.invalidateQueries({ queryKey: ['automaticPromotions'] });
+    queryClient.invalidateQueries({ queryKey: ['marketing-coupons'] });
   };
 
   const saveMutation = useMutation({

@@ -7,15 +7,17 @@ import {
   checkVoucherEligibility,
   evaluateClientCriteria,
   calculateVoucherEffect,
-  getActiveAutomaticPromotions
+  getActiveAutomaticPromotions,
+  voucherDateDeadline
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
+import { getVoucherCreatorNames, recordVoucherCreation } from '../services/voucherAttribution.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
 const ALLOWED_CLIENT_CRITERIA = ['NONE', 'BIRTHDAY', 'AGE_RANGE', 'SIGNUP_PERIOD'];
 const ALLOWED_BIRTHDAY_WINDOWS = ['DAY', 'WEEK', 'MONTH'];
 
-function formatVoucherForFrontend(voucher) {
+function formatVoucherForFrontend(voucher, createdByName = null) {
   const rules = voucher.rules || {};
   return {
     id: voucher.id,
@@ -78,6 +80,7 @@ function formatVoucherForFrontend(voucher) {
     linkedCheckInId: voucher.linkedCheckInId,
     reservedForName: voucher.reservedForName,
     validUntil: voucher.validUntil,
+    createdByName,
     createdAt: voucher.createdAt
   };
 }
@@ -109,7 +112,8 @@ export const getVouchers = async (req, res) => {
       orderBy: [{ isActive: 'desc' }, { createdAt: 'desc' }]
     });
 
-    return res.json(vouchers.map(formatVoucherForFrontend));
+    const creatorNames = await getVoucherCreatorNames(prisma, unitId, vouchers.map(({ id }) => id));
+    return res.json(vouchers.map((voucher) => formatVoucherForFrontend(voucher, creatorNames.get(voucher.id))));
   } catch (error) {
     console.error('Erro ao listar vouchers:', error);
     return res.status(500).json({ error: 'Erro interno ao listar vouchers.' });
@@ -147,7 +151,7 @@ export const getPendingChildVouchers = async (req, res) => {
 
     return res.json(formatted);
   } catch (error) {
-    console.error('Erro ao buscar vouchers filhos pendentes:', error);
+    console.error('Erro ao buscar cupons de dupla pendentes:', error);
     return res.status(500).json({ error: 'Erro interno ao buscar acompanhantes pendentes.' });
   }
 };
@@ -183,10 +187,7 @@ export const saveVoucher = async (req, res) => {
       ? new Date(`${data.dateEnd}T00:00:00.000Z`)
       : (data.type === 'pontual' && data.dateStart ? new Date(`${data.dateStart}T00:00:00.000Z`) : null);
 
-    let validUntil = null;
-    if (endsOn) {
-      validUntil = new Date(`${endsOn.toISOString().split('T')[0]}T23:59:59.999Z`);
-    }
+    const validUntil = endsOn ? voucherDateDeadline(endsOn) : null;
 
     const usageLimit = data.type === 'individual'
       ? 1
@@ -333,6 +334,7 @@ export const saveVoucher = async (req, res) => {
         saved = await tx.coupon.create({
           data: payload
         });
+        await recordVoucherCreation(tx, unitId, saved.id, actor);
       }
 
       if (weekDayNumbers.length > 0) {

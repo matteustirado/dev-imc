@@ -179,7 +179,7 @@ export function CheckInCommand({ checkIn, actionDock }) {
               {state.requiresCompanionName && (
                 <div className="flex flex-col gap-1 pt-1">
                   <label className="text-[10px] font-bold uppercase text-ink-muted flex items-center gap-1">
-                    <Users size={11} /> Nome do Acompanhante (Voucher Filho)
+                    <Users size={11} /> Nome do acompanhante
                   </label>
                   <input
                     type="text"

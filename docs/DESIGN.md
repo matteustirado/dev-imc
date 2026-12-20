@@ -15,6 +15,7 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 3. Em espaço estreito, a busca ocupa a linha e os filtros podem ir para **Filtros (n)**, com as escolhas aplicadas visíveis e opção de limpar. Não mova a ação de criação para dentro dos filtros.
 4. Mantenha a mesma hierarquia por linha: nome, detalhe, status e ações. Ações secundárias ou destrutivas não competem com a primária. Dê nome às ações que exibem apenas ícones.
 5. Diferencie carregando, sem registros, sem resultados e erro. Em tabelas densas, restrinja a rolagem horizontal à tabela e preserve os rótulos; não use tabela fixa para esconder conteúdo no celular.
+6. Alinhe os cabeçalhos de lista à esquerda, na mesma posição em que começam os dados de cada coluna. Códigos longos ficam em uma linha com reticências, mas a busca e os detalhes devem manter o valor completo.
 
 ## Materiais e cores
 
@@ -37,6 +38,6 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 ## Responsividade e revisão
 
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.
-* Em diálogo operacional, use uma região principal de rolagem. Quando houver altura suficiente, deixe a ação crítica à mão; em alturas muito curtas, mova o rodapé para o fluxo para não bloquear os campos. Respeite a área segura do dispositivo.
+* Em diálogos, alinhe a confirmação à direita. Use ações em linha ou um botão flutuante no canto inferior direito, sem barra separada. Com botão flutuante, mantenha uma única área de rolagem e reserve no final a altura do botão mais a área segura e uma folga, para que o último campo possa passar inteiro acima dele.
 * Preserve foco visível, ordem de Tab, Escape quando permitido, retorno de foco e alvos confortáveis para toque. Ações principais de operação devem ter pelo menos 48 px de altura.
 * Antes de replicar um novo padrão, valide um setor em ambos os temas. A referência foi aplicada ao **Fechamento de Caixa**, **Check-in**, **Checkout** e **Retorno**; os demais setores precisam de revisão individual.

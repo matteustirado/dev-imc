@@ -58,6 +58,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
+        if (e.target instanceof Element && e.target.matches('.glass-select') && CSS.supports('selector(:open)') && e.target.matches(':open')) return;
         if (state.showCloseConfirm || state.confirmationData) return;
 
         if (activeTab !== null) {
@@ -321,36 +322,39 @@ export function CloseCanvas({ closeLogic, initialTab }) {
           {renderStatusBanners()}
 
           <div className="flex flex-col gap-3 mb-6">
-            <input type="text" inputMode="decimal" placeholder="Valor (R$)" aria-label="Valor da nota em reais" value={tempNfAmount} onChange={(e) => setTempNfAmount(sanitizeNonNegativeDecimal(e.target.value))} className="pos-input w-full h-12! rounded-2xl! text-base! font-bold tabular-nums shrink-0" />
+            <input type="text" inputMode="decimal" placeholder="Valor (R$)" aria-label="Valor da nota em reais" value={tempNfAmount} onChange={(e) => setTempNfAmount(sanitizeNonNegativeDecimal(e.target.value))} className="pos-input close-nf-value font-bold tabular-nums" />
 
-            {selectedReason === 'Outros' ? (
-              <div className="flex-1 flex gap-2 animate-in fade-in duration-200 min-w-0">
-                <input type="text" placeholder="Digite o motivo da despesa..." aria-label="Motivo da despesa" value={tempNfReason} onChange={(e) => setTempNfReason(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddNf()} className="pos-input flex-1 min-w-0 h-12! rounded-2xl! text-base!" />
-                <button type="button" aria-label="Voltar aos motivos predefinidos" onClick={() => { setSelectedReason('Material de Limpeza'); setTempNfReason(''); }} className="w-14 h-14 rounded-2xl bg-current/5 hover:bg-current/10 flex items-center justify-center opacity-60 hover:opacity-100 transition-colors cursor-pointer shrink-0"><X size={20} /></button>
-              </div>
-            ) : (
+            <div className="close-nf-fields">
               <select
-                aria-label="Motivo da despesa"
+                aria-label="Categoria da despesa"
                 value={selectedReason}
-                onChange={(e) => setSelectedReason(e.target.value)}
-                className="pos-input flex-1 min-w-0 h-12! rounded-2xl! text-base!"
+                onChange={(e) => {
+                  setSelectedReason(e.target.value);
+                  if (e.target.value !== 'Outros') setTempNfReason('');
+                }}
+                className="pos-input glass-select close-nf-select"
               >
                 {nfReasons.map((reason) => <option key={reason} value={reason}>{reason}</option>)}
               </select>
+
+              <div className="close-nf-attachment">
+                <button type="button" className="btn-secondary close-secondary close-nf-clip" aria-label={tempNfFile ? 'Trocar anexo da NF' : 'Anexar NF'} title={tempNfFile?.name || 'Anexar NF'} aria-describedby={tempNfFile ? `${fieldId}-nf-filename` : undefined} onClick={() => fileRef.current?.click()}>
+                  <Paperclip size={18} aria-hidden="true" />
+                </button>
+                <input type="file" ref={fileRef} id={`${fieldId}-nf-file`} hidden onChange={handleFileChange} />
+              </div>
+            </div>
+
+            {selectedReason === 'Outros' && (
+              <input type="text" placeholder="Digite o motivo da despesa..." aria-label="Motivo da despesa" value={tempNfReason} onChange={(e) => setTempNfReason(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleAddNf()} className="pos-input close-nf-value" />
             )}
 
-            <div className="relative shrink-0 flex items-center h-14">
-              <input type="file" ref={fileRef} id={`${fieldId}-nf-file`} className="sr-only" onChange={handleFileChange} />
-              <label htmlFor={`${fieldId}-nf-file`} className={`h-full px-5 rounded-2xl border flex items-center justify-center gap-2 cursor-pointer transition-colors text-sm font-bold w-full md:w-auto ${tempNfFile ? 'bg-accent-soft border-solid-border-strong text-ink' : 'bg-current/5 border-current/10 hover:bg-current/10'}`}>
-                <Paperclip size={16} className="shrink-0" />
-                <span className="truncate max-w-30">{tempNfFile ? tempNfFile.name : 'Anexar NF'}</span>
-              </label>
-              {tempNfFile && (
-                <button type="button" aria-label="Remover anexo" onClick={clearSelectedFile} className="absolute -top-2 -right-2 w-6 h-6 bg-danger hover:bg-red-500 text-white rounded-full flex items-center justify-center cursor-pointer shadow-lg transition-colors">
-                  <X size={14} />
-                </button>
-              )}
-            </div>
+            {tempNfFile && (
+              <div className="close-nf-file">
+                <span id={`${fieldId}-nf-filename`} title={tempNfFile.name}>{tempNfFile.name}</span>
+                <button type="button" aria-label="Remover anexo" onClick={clearSelectedFile}><X size={15} aria-hidden="true" /></button>
+              </div>
+            )}
 
             <button type="button" onClick={handleAddNf} disabled={!tempNfAmount || mutations.addMovementMutation.isPending} className="btn-primary close-primary h-12! px-6! rounded-2xl! shrink-0 disabled:opacity-50 disabled:cursor-not-allowed">
               {mutations.addMovementMutation.isPending ? (

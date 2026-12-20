@@ -57,7 +57,7 @@ export function MenuCustomSelect({ label, value, options, onChange }) {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`w-full h-11 rounded-xl bg-solid-card border text-ink px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between cursor-pointer ${isOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}
+        className={`select-trigger w-full h-11 rounded-xl bg-solid-card border text-ink px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between cursor-pointer ${isOpen ? 'border-accent bg-solid-panel' : 'border-solid-border-strong hover:border-ink/30'}`}
       >
         <span className="truncate pr-2">{value}</span>
         <ChevronDown size={16} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-accent' : 'opacity-50'}`} />
