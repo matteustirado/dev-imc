@@ -78,8 +78,8 @@ test('fechamento aprovado remove apenas seus dados e deixa uma auditoria', async
 });
 
 test('código QA é gerado fora da sequência oficial', async () => {
-  const db = { checkIn: { findUnique: async () => null }, player: { findUnique: async () => null } };
+  const db = { checkIn: { findUnique: async ({ where }) => { assert.equal(where.comandaCode.length, 8); return null; } }, player: { findUnique: async () => null } };
   const item = await resolveQaClientCode(db);
-  assert.match(item.code, /^TST[0-9A-F]{8}$/);
+  assert.match(item.code, /^TST[A-HJ-NP-Z2-9]{5}$/);
   assert.equal(item.monthSequence, null);
 });

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 export const QA_UNIT = 'DEV_QA_UNIT_PROVISIONED_V1';
 export const QA_SHIFT = 'DEV_QA_SHIFT_OPENED_V1';
 const DELETED = 'DEV_QA_CLOSING_DELETED_V1';
+const QA_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const dependentRelations = ['checkIns', 'orders', 'checkoutRecords', 'checkInEventRecords'];
 const relations = Object.fromEntries([...dependentRelations, 'cashMovementRecords', 'shiftReconciliationRecords'].map((key) => [key, true]));
 
@@ -27,7 +28,7 @@ export async function isQaShift(db, unitId, shiftId) {
 
 export async function resolveQaClientCode(db) {
   for (let attempt = 0; attempt < 32; attempt++) {
-    const code = 'TST' + randomBytes(4).toString('hex').toUpperCase();
+    const code = 'TST' + Array.from(randomBytes(5), (byte) => QA_CODE_ALPHABET[byte & 31]).join('');
     const [checkIn, player] = await Promise.all([
       db.checkIn.findUnique({ where: { comandaCode: code }, select: { id: true } }),
       db.player.findUnique({ where: { dcode: code }, select: { id: true } })
