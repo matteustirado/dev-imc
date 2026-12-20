@@ -20,6 +20,7 @@ import {
   removeQaClosing
 } from '../controllers/devCleanup.controller.js';
 import { openQaShift } from '../controllers/shift.controller.js';
+import { getNativeQa, nativeQaAction } from '../controllers/nativeQa.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
 const router = Router();
@@ -47,5 +48,8 @@ router.get('/dev/qa-shift', requireRole(['DEVELOPER']), getQaShiftAvailability);
 router.post('/dev/qa-shift', requireRole(['DEVELOPER']), openQaShift);
 router.get('/dev/qa-closing/:identifier', requireRole(['DEVELOPER']), previewQaClosingDeletion);
 router.delete('/dev/qa-closing/:id', requireRole(['DEVELOPER']), removeQaClosing);
+
+router.get('/dev/qa-native', requireRole(['DEVELOPER']), getNativeQa);
+router.post('/dev/qa-native/:action', requireRole(['DEVELOPER']), nativeQaAction);
 
 export default router;

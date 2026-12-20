@@ -1,5 +1,15 @@
 # Homologação da operação e do fechamento
 
+## Suporte DEV com a sessão atual
+
+Abra **Suporte DEV → Console & Testes → Turno de teste**. Informe o fundo e clique em **Abrir turno de teste**. Não é necessário criar nem informar outra senha.
+
+A primeira abertura prepara uma unidade técnica exclusiva por conta DEV, inativa para publicação e sem usuário capaz de fazer login. O Console encaminha apenas as operações de teste previstas, sob a identidade técnica, sem mudar a sessão da operação oficial. Nenhum dado ou código de cliente da unidade oficial é aceito. As entradas, retiradas, pagamentos e valores contados são fictícios; as rotinas de caixa são as mesmas utilizadas pelo aplicativo. A conciliação mostra esperado, contado e diferença por meio.
+
+O fluxo nativo testa regras de operação, não substitui a rodada de login/Socket.IO em duas sessões e não mede sozinho o prazo de 2 s. Use homologação dedicada quando precisar testar a sessão de operador e o comportamento de telas em tempo real.
+
+A seção de provisionamento abaixo é opcional para homologação dedicada, não é necessária para utilizar o painel DEV.
+
 O Console DEV não converte um turno comum em teste. O registro de provisionamento da unidade e a marca do turno são auditados pelo servidor. Não use o nome da unidade, o código do turno, observações ou valores zerados para identificar testes.
 
 ## Preparar ambiente
