@@ -391,7 +391,7 @@ export function Operational({ unitId, currentView }) {
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'historico' && <HistoryModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'historico' && <HistoryModal onClose={handleCloseModal} />}
       </div>
     </>
   );

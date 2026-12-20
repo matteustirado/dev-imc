@@ -1201,7 +1201,6 @@ function AppContent() {
           )}
           {globalModal?.id === 'history' && canReadOperational && (
             <HistoryModal
-              originRect={globalModal.rect}
               isOverlay={true}
               onClose={() => setGlobalModal(null)}
             />
