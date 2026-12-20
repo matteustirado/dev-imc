@@ -24,7 +24,14 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 | Vidro denso | Molduras de diálogos e, quando a legibilidade permitir, barras de busca e filtros. Mais opaco sobre fotos; translucidez não pode ser requisito para enxergar o conteúdo. |
 | Superfície de trabalho | Contagem, campos, tabelas densas e conferência de valores. Use `.surface-work` no fluxo já migrado do Caixa. |
 
-No Caixa, a ação principal usa azul `#2563EB`, com hover `#1D4ED8`. Retiradas e anexos não são avisos por si só. Âmbar fica para pendência ou atenção real e deve ter texto explicando o estado; use ícone e rótulo, não apenas cor. Use números tabulares para valores.
+### Referência aprovada: Fechamento de Caixa
+
+* **Claro:** vidro leitoso, neutro, sem véu azul. **Escuro:** superfícies pretas e carvão em camadas, sem degradê cinza-preto. O fundo deve aparecer desfocado, sem competir com o texto. Profundidade vem da diferença de opacidade, borda discreta e sombra, não de brilho forte.
+* Reserve cor mais viva para identificar modalidades ou estados. A ação principal usa um azul sólido (no Caixa, `#22519B`, hover `#194285`), sem degradê. Âmbar indica pendência ou atenção real, sempre acompanhado de texto.
+* Quando um cartão inteiro serve para digitar um valor, não desenhe outro campo dentro: o cartão é o alvo, com foco visível. Continue usando rótulos e controles acessíveis e não aplique esse padrão a todo formulário.
+* Mantenha subtítulos que orientem a ação. Corte repetições, parênteses desnecessários e nomes já evidentes pelo contexto. Em resumos financeiros, dê respiro aos grupos, centralize os títulos entre linhas e alinhe a moeda e os centavos com números tabulares. O total fica em linha própria, à direita, abaixo de **Total**.
+* No celular, uma tarefa operacional pode ocupar a tela sem cartão externo. Deixe resumos secundários recolhíveis no topo e ações curtas lado a lado quando couberem. No desktop, preserve as proporções e a densidade que já funcionam.
+* Reaplique os princípios, não a composição do Caixa. Cada setor decide sua hierarquia, layout e nível de transparência conforme a tarefa.
 
 ## Responsividade e revisão
 

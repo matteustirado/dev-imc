@@ -137,24 +137,23 @@ export function CloseCanvas({ closeLogic, initialTab }) {
         >
           <section className="flex flex-col gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
             <h2 data-panel-heading tabIndex={-1} className="text-base font-bold flex items-center gap-2"><Wallet size={16} className="text-work-muted" /> Contagem Física</h2>
-            <p className="text-xs text-work-muted -mt-1 mb-2">Preencha com o total exato contado nas máquinas de cartão e no caixa.</p>
 
             <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
-              <div className="flex min-w-0 flex-col rounded-2xl border border-solid-border bg-solid-card p-3">
+              <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
                 <label htmlFor={`${fieldId}-cash`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><Banknote size={14} /> Dinheiro</label>
-                <input id={`${fieldId}-cash`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="pos-input w-full min-w-0 h-12! px-3! text-base! font-bold tabular-nums" />
+                <input id={`${fieldId}-cash`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
-              <div className="flex min-w-0 flex-col rounded-2xl border border-solid-border bg-solid-card p-3">
+              <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
                 <label htmlFor={`${fieldId}-debit`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Débito</label>
-                <input id={`${fieldId}-debit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.debit} onChange={(e) => actions.handleCountChange('debit', e.target.value)} className="pos-input w-full min-w-0 h-12! px-3! text-base! font-bold tabular-nums" />
+                <input id={`${fieldId}-debit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.debit} onChange={(e) => actions.handleCountChange('debit', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
-              <div className="flex min-w-0 flex-col rounded-2xl border border-solid-border bg-solid-card p-3">
+              <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
                 <label htmlFor={`${fieldId}-credit`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><CreditCard size={14} /> Total Crédito</label>
-                <input id={`${fieldId}-credit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.credit} onChange={(e) => actions.handleCountChange('credit', e.target.value)} className="pos-input w-full min-w-0 h-12! px-3! text-base! font-bold tabular-nums" />
+                <input id={`${fieldId}-credit`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.credit} onChange={(e) => actions.handleCountChange('credit', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
-              <div className="flex min-w-0 flex-col rounded-2xl border border-solid-border bg-solid-card p-3">
+              <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
                 <label htmlFor={`${fieldId}-pix`} className="text-xs font-bold text-ink flex items-center gap-1.5 mb-2 uppercase"><QrCode size={14} /> Total PIX</label>
-                <input id={`${fieldId}-pix`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.pix} onChange={(e) => actions.handleCountChange('pix', e.target.value)} className="pos-input w-full min-w-0 h-12! px-3! text-base! font-bold tabular-nums" />
+                <input id={`${fieldId}-pix`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.pix} onChange={(e) => actions.handleCountChange('pix', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />
               </div>
             </div>
           </section>
@@ -170,14 +169,14 @@ export function CloseCanvas({ closeLogic, initialTab }) {
             />
           </section>
 
-          <div className="flex flex-col sm:flex-row gap-3 shrink-0 mb-2 lg:mb-6" onClick={(e) => e.stopPropagation()}>
+          <div className="close-movement-actions mb-2 lg:mb-6" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setActiveTab('sangria')}
               className="btn-secondary close-secondary flex-none sm:flex-1 min-h-12! h-12! rounded-2xl! text-sm!"
             >
               <Banknote size={18} strokeWidth={2.5} />
-              <span>Sangrias do Turno ({state.sangrias.length})</span>
+              <span>Sangrias</span>
               {state.pendingSangriasCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-current/10 text-[11px] font-black tabular-nums">
                   +{state.pendingSangriasCount} pend.
@@ -190,7 +189,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
               className="btn-secondary close-secondary flex-none sm:flex-1 min-h-12! h-12! rounded-2xl! text-sm!"
             >
               <FileText size={18} strokeWidth={2.5} />
-              <span>NFs Avulsas ({state.nfs.length})</span>
+              <span>NFs</span>
               {state.pendingNfsCount > 0 && (
                 <span className="px-2 py-0.5 rounded-full bg-current/10 text-[11px] font-black tabular-nums">
                   +{state.pendingNfsCount} pend.

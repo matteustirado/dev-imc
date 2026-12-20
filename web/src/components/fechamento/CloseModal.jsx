@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown, X } from 'lucide-react';
 import { useClose } from './useClose';
 import { CloseCanvas } from './CloseCanvas';
-import { CloseCommand, CloseFooter } from './CloseCommand';
+import { CloseCommand, CloseFooter, formatCloseCurrency } from './CloseCommand';
 import { CloseConfirmation } from './CloseConfirmation';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 
@@ -11,6 +11,9 @@ export function CloseModal({ unitId, initialTab, onClose }) {
   const closeLogic = useClose(unitId, triggerClose);
   const { state, actions, mutations } = closeLogic;
   const titleId = useId();
+  const summaryId = useId();
+  const scrollRef = useRef(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const dismissRef = useRef(null);
   const confirmationRef = useRef(null);
   const reviewTriggerRef = useRef(null);
@@ -69,13 +72,12 @@ export function CloseModal({ unitId, initialTab, onClose }) {
     return () => document.removeEventListener('keydown', handleKeyDown, true);
   }, [actions.setShowCloseConfirm, completed, modalRef, mutations.closeMutation.isPending, showingConfirmation, triggerClose]);
 
-  const companyName = state.company?.name || state.unitSettings?.companyName || 'Unidade Ativa';
   const shiftLabel = state.shift?.shortCode ? `Turno #${state.shift.shortCode}` : 'Turno Atual';
 
   return (
     <div
       ref={backdropRef}
-      className="close-viewport fixed inset-0 z-50 grid min-w-0 place-items-center bg-black/70 backdrop-blur-md"
+      className="close-viewport fixed inset-0 z-50 grid min-w-0 place-items-center"
       onClick={(e) => {
         if (e.target === backdropRef.current && !showingConfirmation) triggerClose();
       }}
@@ -87,7 +89,7 @@ export function CloseModal({ unitId, initialTab, onClose }) {
         aria-labelledby={titleId}
         inert={showingConfirmation ? '' : undefined}
         tabIndex={-1}
-        className="surface-glass-dense close-window relative w-full max-w-6xl min-w-0 rounded-3xl md:rounded-4xl overflow-hidden"
+        className="close-window relative w-full max-w-6xl min-w-0 overflow-hidden"
       >
         <div ref={contentRef} className="close-shell h-full min-h-0 min-w-0" style={{ opacity: 0 }}>
           <header className="close-header flex items-center gap-3 border-b border-solid-border px-3 py-3 sm:px-6 md:py-4">
@@ -96,19 +98,38 @@ export function CloseModal({ unitId, initialTab, onClose }) {
             </button>
             <div className="min-w-0 flex-1">
               <h1 id={titleId} className="text-base sm:text-xl font-bold tracking-tight leading-tight">Fechamento de Caixa</h1>
-              <p className="text-xs sm:text-sm text-work-muted mt-0.5 wrap-anywhere">{shiftLabel} · {companyName}</p>
+              <p className="close-subtitle text-xs sm:text-sm text-work-muted wrap-anywhere">Declare os valores físicos e as retiradas do {shiftLabel}.</p>
             </div>
             <span className="hidden sm:inline text-xs font-semibold text-work-muted shrink-0">Em andamento</span>
           </header>
 
-          <div className="close-body surface-work min-h-0 min-w-0">
-            <div className="close-scroll min-h-0 min-w-0">
-              <div className="close-grid min-w-0 gap-4 p-3 sm:p-5 lg:p-6" data-close-scroll>
+          <div className="close-body min-h-0 min-w-0">
+            <div ref={scrollRef} className="close-scroll min-h-0 min-w-0">
+              <button
+                type="button"
+                className="close-summary-toggle"
+                aria-expanded={summaryOpen}
+                aria-controls={summaryId}
+                onClick={() => {
+                  if (!summaryOpen && scrollRef.current) scrollRef.current.scrollTop = 0;
+                  setSummaryOpen(!summaryOpen);
+                }}
+              >
+                <span>Resumo do turno</span>
+                <span className="close-summary-amount tabular">{formatCloseCurrency(state.grandTotalReported)}</span>
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+              {!summaryOpen && state.apiError && (
+                <p role="alert" className="close-mobile-alert rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm font-semibold">{state.apiError}</p>
+              )}
+              <div className="close-grid min-w-0" data-close-scroll>
                 <CloseCanvas closeLogic={closeLogic} initialTab={initialTab} />
-                <CloseCommand closeLogic={closeLogic} />
+                <CloseCommand closeLogic={closeLogic} id={summaryId} expanded={summaryOpen}>
+                  <CloseFooter closeLogic={closeLogic} reviewTriggerRef={reviewTriggerRef} />
+                </CloseCommand>
               </div>
             </div>
-            <CloseFooter closeLogic={closeLogic} reviewTriggerRef={reviewTriggerRef} />
+            <CloseFooter closeLogic={closeLogic} reviewTriggerRef={reviewTriggerRef} mobile />
           </div>
         </div>
       </div>
