@@ -42,6 +42,9 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 
 ## Responsividade e revisão
 
+* Check-in, Checkout, Retorno, Histórico de Movimentação e Vouchers usam o mesmo tamanho externo de painel, definido no CSS global. No celular, ocupam a tela.
+* Campos de texto multilinha mantêm a altura prevista no layout; textos longos rolam dentro do campo, sem redimensionar o painel.
+
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.
 * Em diálogos, alinhe a confirmação à direita. Use ações em linha ou um botão flutuante no canto inferior direito, sem barra separada. Com botão flutuante, mantenha uma única área de rolagem e reserve no final a altura do botão mais a área segura e uma folga, para que o último campo possa passar inteiro acima dele.
 * Preserve foco visível, ordem de Tab, Escape quando permitido, retorno de foco e alvos confortáveis para toque. Ações principais de operação devem ter pelo menos 48 px de altura.

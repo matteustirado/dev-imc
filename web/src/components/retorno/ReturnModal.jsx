@@ -81,7 +81,7 @@ export function ReturnModal({ unitId, onClose }) {
         role="dialog"
         aria-labelledby={titleId}
         aria-modal="true"
-        className="operation-window relative w-full max-w-6xl min-w-0"
+        className="operation-window relative w-full min-w-0"
       >
         <div ref={contentRef} className="operation-shell" style={{ opacity: 0 }}>
 

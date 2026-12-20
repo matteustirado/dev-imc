@@ -190,7 +190,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
               value={descriptionValue}
               onChange={(e) => handleDescriptionChange(e.target.value)}
               placeholder="Ex: Entrada VIP mediante documento com foto. Não cumulativo com armário extra..."
-              className="pos-input min-h-20! py-2.5! text-xs font-medium leading-relaxed resize-y relative z-10"
+              className="pos-input min-h-20! py-2.5! text-xs font-medium leading-relaxed relative z-10"
             />
           </div>
 

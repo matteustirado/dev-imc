@@ -225,7 +225,7 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
                   value={formData.preparationMethod || ''}
                   onChange={(e) => setFormData({ ...formData, preparationMethod: e.target.value })}
                   placeholder={'Ex:\n1. Encha um copo longo com gelo em cubo.\n2. Adicione 50ml de rum e esprema meio limão.\n3. Complete com cola gelada e finalize com rodela de limão.'}
-                  className="pos-input min-h-28! py-3! resize-y leading-relaxed"
+                  className="pos-input min-h-28! py-3! leading-relaxed"
                 />
                 <span className="text-[11px] text-ink-muted">
                   Ao tocar em detalhar no tablet do barman, esta receita será exibida junto com os insumos e quantidades da Ficha Técnica abaixo.

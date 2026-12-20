@@ -155,7 +155,7 @@ export function LocalizedInput({
               ? placeholder || 'Digite em português (EN e ES serão traduzidos automaticamente)...'
               : `Revisão em ${activeLang.toUpperCase()}...`
           }
-          className="pos-input py-3! px-4! rounded-2xl! text-[13px] font-medium leading-relaxed resize-y min-h-22"
+          className="pos-input py-3! px-4! rounded-2xl! text-[13px] font-medium leading-relaxed min-h-22"
         />
       ) : (
         <input

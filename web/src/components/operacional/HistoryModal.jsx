@@ -65,7 +65,7 @@ export function HistoryModal({ onClose, isOverlay = false }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="operation-window history-window relative w-full min-w-0"
+        className="operation-window relative w-full min-w-0"
         onKeyDown={handleFocus}
       >
         <div {...historyGrab} ref={contentRef} className="history-shell" style={{ opacity: 0 }}>
