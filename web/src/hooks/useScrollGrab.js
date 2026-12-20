@@ -8,7 +8,7 @@ const canScroll = (element, horizontal) => {
   return /^(auto|scroll)$/.test(overflow) && room > 1;
 };
 
-export function useScrollGrab({ axis = 'y', inner } = {}) {
+export function useScrollGrab({ axis = 'y', inner, suppressWithoutOverflow = false } = {}) {
   const cleanup = useRef(null);
   const suppressClick = useRef(0);
   useEffect(() => () => cleanup.current?.(), []);
@@ -27,7 +27,7 @@ export function useScrollGrab({ axis = 'y', inner } = {}) {
       const horizontal = axis === 'x';
       const candidate = inner ? root.querySelector(inner) : null;
       const scroll = canScroll(candidate, horizontal) ? candidate : canScroll(root, horizontal) ? root : null;
-      if (!scroll) return;
+      if (!scroll && !suppressWithoutOverflow) return;
 
       cleanup.current?.();
       const controller = new AbortController();
@@ -36,12 +36,13 @@ export function useScrollGrab({ axis = 'y', inner } = {}) {
       const coordinate = horizontal ? 'clientX' : 'clientY';
       const offset = horizontal ? 'scrollLeft' : 'scrollTop';
       const start = event[coordinate];
-      const origin = scroll[offset];
+      const { clientX: startX, clientY: startY } = event;
+      const origin = scroll?.[offset] ?? 0;
       let dragging = false;
 
       function stop() {
         controller.abort();
-        scroll.removeAttribute('data-scroll-grabbing');
+        scroll?.removeAttribute('data-scroll-grabbing');
         if (dragging) suppressClick.current = performance.now() + 350;
         cleanup.current = null;
       }
@@ -51,14 +52,14 @@ export function useScrollGrab({ axis = 'y', inner } = {}) {
         if (move.pointerId !== pointerId) return;
         if (!(move.buttons & 1)) return stop();
         const delta = move[coordinate] - start;
-        if (!dragging && Math.abs(delta) < 6) return;
+        if (!dragging && (suppressWithoutOverflow ? Math.hypot(move.clientX - startX, move.clientY - startY) : Math.abs(delta)) < 6) return;
         if (!dragging) {
           dragging = true;
           window.getSelection()?.removeAllRanges();
-          scroll.setAttribute('data-scroll-grabbing', '');
+          scroll?.setAttribute('data-scroll-grabbing', '');
         }
         move.preventDefault();
-        scroll[offset] = origin - delta;
+        if (scroll) scroll[offset] = origin - delta;
       }, { passive: false, signal });
       const finish = (end) => { if (end.pointerId === pointerId) stop(); };
       window.addEventListener('pointerup', finish, { signal });

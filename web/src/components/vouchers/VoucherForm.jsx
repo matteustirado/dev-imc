@@ -1,3 +1,4 @@
+import { GlassDatePicker } from '../common/GlassDatePicker';
 import {
   Loader2,
   Ticket,
@@ -312,24 +313,10 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
 
           {criteriaType === 'SIGNUP_PERIOD' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-accent-soft/15 border border-accent/30 relative z-10">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-ink-muted">Cadastrados a partir de</label>
-                <input
-                  type="date"
-                  value={rules.signupStartDate || ''}
-                  onChange={(e) => updateRule('signupStartDate', e.target.value)}
-                  className="pos-input h-10 text-[13px] font-bold tabular-nums"
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-ink-muted">Cadastrados até</label>
-                <input
-                  type="date"
-                  value={rules.signupEndDate || ''}
-                  onChange={(e) => updateRule('signupEndDate', e.target.value)}
-                  className="pos-input h-10 text-[13px] font-bold tabular-nums"
-                />
-              </div>
+              <GlassDatePicker label="Cadastrados a partir de" value={rules.signupStartDate}
+                onChange={(value) => updateRule('signupStartDate', value)} />
+              <GlassDatePicker label="Cadastrados até" value={rules.signupEndDate}
+                onChange={(value) => updateRule('signupEndDate', value)} />
             </div>
           )}
         </div>
@@ -355,16 +342,12 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
           )}
 
           {(formData.type === 'pontual' || formData.type === 'periodo') && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-in fade-in zoom-in-95 duration-200 relative z-10">
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Data Inicial</label>
-                <input type="date" value={formData.dateStart} onChange={(e) => setFormData({ ...formData, dateStart: e.target.value })} className="pos-input h-10 text-[13px] font-bold tabular-nums" />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-in fade-in zoom-in-95 duration-200 relative z-10">
+              <GlassDatePicker label="Data inicial" value={formData.dateStart}
+                onChange={(value) => setFormData((previous) => ({ ...previous, dateStart: value }))} />
               {formData.type === 'periodo' && (
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Data Final</label>
-                  <input type="date" value={formData.dateEnd} onChange={(e) => setFormData({ ...formData, dateEnd: e.target.value })} className="pos-input h-10 text-[13px] font-bold tabular-nums" />
-                </div>
+                <GlassDatePicker label="Data final" value={formData.dateEnd}
+                  onChange={(value) => setFormData((previous) => ({ ...previous, dateEnd: value }))} />
               )}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Hora Início (Opc.)</label>

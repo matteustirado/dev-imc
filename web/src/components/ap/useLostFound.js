@@ -11,7 +11,7 @@ export function getInitialLostFoundForm() {
     docNumber: '',
     objName: '',
     objColor: '',
-    dateFound: new Date().toISOString().split('T')[0],
+    dateFound: new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date()),
     foundBy: '',
     imageBase64: null,
     status: 'stored'
@@ -35,7 +35,7 @@ export function useLostFound() {
   const [formData, setFormData] = useState(() => getInitialLostFoundForm());
   const [error, setError] = useState('');
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['lostFound'],
     queryFn: async () => {
       const response = await api.get('/lost-found');
@@ -73,23 +73,9 @@ export function useLostFound() {
     }
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async (id) => {
-      const response = await api.delete(`/lost-found/${id}`);
-      return response.data;
-    },
-    onSuccess: () => {
-      setError('');
-      queryClient.invalidateQueries({ queryKey: ['lostFound'] });
-    },
-    onError: (err) => {
-      setError(err.response?.data?.error || 'Erro ao excluir item.');
-    }
-  });
-
   return {
-    state: { items, isLoading, viewMode, formData, error },
+    state: { items, isLoading, isError, refetch, viewMode, formData, error },
     actions: { setViewMode, setFormData, setError },
-    mutations: { saveMutation, returnItemMutation, deleteMutation }
+    mutations: { saveMutation, returnItemMutation }
   };
 }

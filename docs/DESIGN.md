@@ -11,7 +11,7 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 ## Cabeçalhos, listas e filtros
 
 1. Abra a seção com título e, se útil, uma frase curta de contexto. A ação principal de criação fica no topo e tem um verbo específico, como **Novo cupom**. No desktop, fica à direita; no celular, abaixo do título.
-2. Cada lista tem título próprio; use uma contagem quando ela ajudar a distinguir o total do resultado filtrado. Busca e filtros ficam juntos. A busca precisa de rótulo acessível, além de um exemplo no placeholder. Não use só placeholders como rótulos.
+2. Cada lista tem título próprio; use uma contagem quando ela ajudar a distinguir o total do resultado filtrado. Busca e filtros ficam juntos: filtros sem contagem à esquerda e busca compacta à direita. A busca precisa de rótulo acessível, além de um exemplo no placeholder. Não use só placeholders como rótulos.
 3. Em espaço estreito, a busca ocupa a linha e os filtros podem ir para **Filtros (n)**, com as escolhas aplicadas visíveis e opção de limpar. Não mova a ação de criação para dentro dos filtros.
 4. Mantenha a mesma hierarquia por linha: nome, detalhe, status e ações. Ações secundárias ou destrutivas não competem com a primária. Dê nome às ações que exibem apenas ícones.
 5. Diferencie carregando, sem registros, sem resultados e erro. Em tabelas densas, restrinja a rolagem horizontal à tabela e preserve os rótulos; não use tabela fixa para esconder conteúdo no celular.
@@ -42,7 +42,7 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 
 ## Responsividade e revisão
 
-* Check-in, Checkout, Retorno, Histórico de Movimentação e Vouchers usam o mesmo tamanho externo de painel, definido no CSS global. No celular, ocupam a tela.
+* Check-in, Checkout, Retorno, Histórico de Movimentação, Vouchers e Achados e Perdidos usam o mesmo tamanho externo de painel, definido no CSS global. No celular, ocupam a tela.
 * Campos de texto multilinha mantêm a altura prevista no layout; textos longos rolam dentro do campo, sem redimensionar o painel.
 
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.
