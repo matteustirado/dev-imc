@@ -57,9 +57,7 @@ export function CheckInModal({ unitId, onClose }) {
             setShowMap(false);
             setMapOriginRect(null);
           }}
-          onSelectLocker={(locker) => {
-            checkIn.actions.selectSpecificLocker(locker);
-          }}
+          onSelectLocker={checkIn.actions.selectSpecificLocker}
         />
       )}
 

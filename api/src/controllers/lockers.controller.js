@@ -1,4 +1,6 @@
 import prisma from '../config/db.js';
+import { claimAvailableLocker } from '../services/admissionClaims.service.js';
+import { clearLockerHold, getActiveLockerHold, lockerClaimWhere } from '../services/lockerHold.service.js';
 
 export const getLockerTiers = async (req, res) => {
   try {
@@ -162,6 +164,7 @@ export const getLockers = async (req, res) => {
       return (parseInt(a.number, 10) || 0) - (parseInt(b.number, 10) || 0);
     });
 
+    const now = new Date();
     const formatted = sorted.map((locker) => {
       const activeCheckIn = locker.checkIns[0] || null;
       return {
@@ -173,6 +176,7 @@ export const getLockers = async (req, res) => {
         positionX: locker.positionX,
         positionY: locker.positionY,
         status: locker.status,
+        reservedUntil: getActiveLockerHold(locker, now),
         activeCheckInId: activeCheckIn?.id || null,
         clientCode: activeCheckIn?.comandaCode || null,
         playerDcode: activeCheckIn?.player?.dcode || null
@@ -280,19 +284,16 @@ export const updateLocker = async (req, res) => {
     const allowedStatuses = ['AVAILABLE', 'IN_USE', 'MAINTENANCE', 'LOST'];
     const finalStatus = status && allowedStatuses.includes(status) ? status : existing.status;
 
-    const updated = await prisma.locker.update({
-      where: { id },
-      data: {
-        number: cleanNumber,
-        tierId: tierId || existing.tierId,
-        status: finalStatus
-      }
+    const updated = await prisma.locker.updateMany({
+      where: { id, unitId, status: existing.status, ...lockerClaimWhere({ now: new Date() }) },
+      data: { number: cleanNumber, tierId: tierId || existing.tierId, status: finalStatus, ...clearLockerHold }
     });
+    if (!updated.count) return res.status(409).json({ error: 'O armário mudou de estado ou está reservado.' });
 
     const io = req.app.get('io');
     if (io) io.emit('lockers_updated', { unitId });
 
-    return res.json({ success: true, locker: updated });
+    return res.json({ success: true });
   } catch (error) {
     console.error('Erro ao atualizar armário:', error);
     if (error.code === 'P2002') {
@@ -328,7 +329,10 @@ export const deleteLocker = async (req, res) => {
         where: { lockerId: id },
         data: { lockerId: null }
       });
-      await tx.locker.delete({ where: { id } });
+      const deletion = await tx.locker.deleteMany({
+        where: { id, unitId, status: { not: 'IN_USE' }, ...lockerClaimWhere({ now: new Date() }) }
+      });
+      if (!deletion.count) throw { status: 409, message: 'O armário foi reservado ou ocupado.' };
     });
 
     const io = req.app.get('io');
@@ -336,6 +340,7 @@ export const deleteLocker = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     console.error('Erro ao excluir armário:', error);
     return res.status(500).json({ error: 'Erro interno ao excluir armário.' });
   }
@@ -371,9 +376,10 @@ export const clearLockers = async (req, res) => {
           where: { lockerId: { in: lockerIds } },
           data: { lockerId: null }
         });
-        await tx.locker.deleteMany({
-          where: { unitId }
+        const deletion = await tx.locker.deleteMany({
+          where: { unitId, id: { in: lockerIds }, status: { not: 'IN_USE' }, ...lockerClaimWhere({ now: new Date() }) }
         });
+        if (deletion.count !== lockerIds.length) throw { status: 409, message: 'Existem armários reservados ou ocupados. A malha foi preservada.' };
       }
     });
 
@@ -382,6 +388,7 @@ export const clearLockers = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
     console.error('Erro ao limpar malha de armários:', error);
     return res.status(500).json({ error: 'Erro interno ao limpar malha de armários.' });
   }
@@ -492,10 +499,7 @@ export const swapLocker = async (req, res) => {
         });
       }
 
-      await tx.locker.update({
-        where: { id: newLocker.id },
-        data: { status: 'IN_USE' }
-      });
+      await claimAvailableLocker(tx, { unitId, candidates: [newLocker] });
 
       const updatedCheckIn = await tx.checkIn.update({
         where: { id: checkIn.id },

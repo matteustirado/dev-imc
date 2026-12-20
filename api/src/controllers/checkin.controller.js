@@ -275,6 +275,7 @@ export const createCheckin = async (req, res) => {
     nfcHash,
     lockerId,
     lockerTierId,
+    lockerDraftId,
     shiftId,
     voucherCode,
     voucherId,
@@ -389,6 +390,8 @@ export const createCheckin = async (req, res) => {
 
       locker = await claimAvailableLocker(tx, {
         unitId,
+        actorId,
+        draftId: lockerDraftId,
         candidates: locker ? [locker] : lockerCandidates
       });
 

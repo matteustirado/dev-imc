@@ -1,5 +1,8 @@
+import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
+
+const EMPTY_LOCKERS = [];
 
 export const MAX_COLUMN_HEIGHT_CM = 195;
 
@@ -61,7 +64,7 @@ export function useLockers() {
     staleTime: 1000 * 60 * 10
   });
 
-  const { data: lockers = [], isLoading: isLoadingLockers } = useQuery({
+  const { data: lockers = EMPTY_LOCKERS, isLoading: isLoadingLockers } = useQuery({
     queryKey: ['lockers'],
     queryFn: async () => {
       const response = await api.get('/lockers');
@@ -69,6 +72,16 @@ export function useLockers() {
     },
     staleTime: 1000 * 30
   });
+
+  useEffect(() => {
+    const expiries = lockers.map((locker) => Date.parse(locker.reservedUntil)).filter(Number.isFinite);
+    if (!expiries.length) return;
+    const timer = setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ['lockers'] });
+      queryClient.invalidateQueries({ queryKey: ['operational-summary'] });
+    }, Math.max(500, Math.min(...expiries) - Date.now() + 100));
+    return () => clearTimeout(timer);
+  }, [lockers, queryClient]);
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ['lockerTiers'] });

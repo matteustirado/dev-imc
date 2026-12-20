@@ -1,11 +1,15 @@
-export async function claimAvailableLocker(tx, { unitId, candidates }) {
+import { clearLockerHold, lockerClaimWhere } from './lockerHold.service.js';
+
+export async function claimAvailableLocker(tx, { unitId, candidates, actorId, draftId, now = new Date() }) {
   for (const locker of candidates) {
     const claimed = await tx.locker.updateMany({
-      where: { id: locker.id, unitId, status: 'AVAILABLE' },
-      data: { status: 'IN_USE' }
+      where: { id: locker.id, unitId, status: 'AVAILABLE', ...lockerClaimWhere({ actorId, draftId, now }) },
+      data: { status: 'IN_USE', ...clearLockerHold }
     });
     if (claimed.count === 1) return locker;
   }
+
+  if (draftId) throw { status: 409, message: 'A reserva do armário expirou ou não está mais disponível. Selecione novamente.' };
 
   const message = candidates.length === 1
     ? `O armário #${candidates[0].number} já foi ocupado ou está indisponível.`

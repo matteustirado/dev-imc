@@ -101,6 +101,7 @@ export const reopenCheckIn = async (req, res) => {
     nfcHash,
     lockerId,
     lockerTierId,
+    lockerDraftId,
     voucherCode,
     items = []
   } = req.body;
@@ -236,6 +237,8 @@ export const reopenCheckIn = async (req, res) => {
 
       newLocker = await claimAvailableLocker(tx, {
         unitId,
+        actorId,
+        draftId: lockerDraftId,
         candidates: newLocker ? [newLocker] : lockerCandidates
       });
 

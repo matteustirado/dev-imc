@@ -271,24 +271,28 @@ export function LockerGridConfig({ lockerHook, onOpenConfig }) {
                     <div key={row.id} style={{ flex: `${row.height} 1 0px` }} className="flex gap-2.5 w-full">
                       {row.items.map((locker) => {
                         const tierName = getTierName(locker.tierId);
+                        const isReserved = Boolean(locker.reservedUntil);
                         const isMaintenance = locker.status === 'MAINTENANCE';
                         const isOccupied = locker.status === 'IN_USE';
 
                         let statusColors = 'bg-solid border border-solid-border-strong text-ink hover:border-accent hover:text-accent shadow-sm';
+                        if (isReserved) statusColors = 'bg-amber-500/15 border border-amber-500/50 text-ink';
                         if (isOccupied) statusColors = 'bg-danger border border-danger text-white shadow-md hover:brightness-110';
                         if (isMaintenance) statusColors = 'bg-solid-panel border border-dashed border-solid-border-strong opacity-60 text-ink-muted shadow-none hover:opacity-80';
 
                         return (
                           <button
                             key={locker.id}
+                            aria-label={isReserved ? `Armário #${locker.number} reservado` : undefined}
+                            disabled={isReserved}
                             onClick={() => { if (!editingLocker) { setErrorMsg(''); setEditingLocker({ ...locker }); } }}
                             className={`h-full flex-1 rounded-sm flex items-center justify-center gap-1 transition-all cursor-pointer hover:scale-[1.03] active:scale-95 ${statusColors} ${editingLocker ? 'opacity-20 grayscale pointer-events-none' : ''}`}
                           >
-                            <div className={`flex items-center justify-center gap-0.5 ${row.isHalfWidth ? 'flex-col text-[9px]' : 'flex-row text-[11px]'}`}>
+                            {isReserved ? <span className="px-1 text-[10px] font-bold">{locker.number} · Reservado</span> : <div className={`flex items-center justify-center gap-0.5 ${row.isHalfWidth ? 'flex-col text-[9px]' : 'flex-row text-[11px]'}`}>
                               <span className={`font-bold tabular-nums leading-none ${isMaintenance ? 'line-through' : ''}`}>{locker.number}</span>
                               {!row.isHalfWidth && <span className={`font-bold opacity-40 leading-none ${isOccupied ? 'text-white' : ''}`}>-</span>}
                               <span className={`font-black uppercase leading-none ${!isOccupied && !isMaintenance ? 'text-accent' : ''} ${isMaintenance ? 'line-through' : ''}`}>{tierName}</span>
-                            </div>
+                            </div>}
                           </button>
                         );
                       })}

@@ -1,3 +1,4 @@
+import { getActiveLockerHold } from '../services/lockerHold.service.js';
 import prisma from '../config/db.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
 
@@ -70,7 +71,7 @@ export const getOperationalSummary = async (req, res) => {
       }),
       prisma.locker.findMany({
         where: { unitId },
-        select: { id: true, tierId: true, status: true }
+        select: { id: true, tierId: true, status: true, holdUntil: true }
       }),
       prisma.checkIn.findMany({
         where: {
@@ -125,7 +126,8 @@ export const getOperationalSummary = async (req, res) => {
     const lockersByTier = tiers.map((tier) => {
       const tierLockers = lockers.filter((l) => l.tierId === tier.id);
       const occupied = tierLockers.filter((l) => l.status === 'IN_USE').length;
-      const available = tierLockers.filter((l) => l.status === 'AVAILABLE').length;
+      const available = tierLockers.filter((l) => l.status === 'AVAILABLE' && !getActiveLockerHold(l, now)).length;
+      const reserved = tierLockers.filter((l) => getActiveLockerHold(l, now)).length;
       const maintenance = tierLockers.filter((l) => l.status === 'MAINTENANCE').length;
 
       return {
@@ -134,12 +136,13 @@ export const getOperationalSummary = async (req, res) => {
         label: `Tam. ${tier.name}`,
         occupied,
         available,
+        reserved,
         maintenance,
         total: tierLockers.length
       };
     });
 
-    const totalAvailableLockers = lockers.filter((l) => l.status === 'AVAILABLE').length;
+    const totalAvailableLockers = lockers.filter((l) => l.status === 'AVAILABLE' && !getActiveLockerHold(l, now)).length;
 
     const chartData = [];
     let peak = { hour: '00h', count: 0 };

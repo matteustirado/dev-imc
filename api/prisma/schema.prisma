@@ -201,6 +201,9 @@ model Locker {
   positionX           Int?
   positionY           Int?
   status              ResourceStatus @default(AVAILABLE)
+  holdDraftId         String?        @db.VarChar(36)
+  holdActorId         String?
+  holdUntil           DateTime?
 
   unit                Unit           @relation(fields: [unitId], references: [id])
   tier                LockerTier?    @relation(fields: [tierId], references: [id])
@@ -209,6 +212,7 @@ model Locker {
   checkInEventRecords CheckInEvent[]
 
   @@unique([number, unitId])
+  @@unique([unitId, holdDraftId])
   @@index([tierId])
   @@index([layoutId])
 }

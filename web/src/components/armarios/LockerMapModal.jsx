@@ -15,6 +15,8 @@ export function LockerMapModal({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterTier, setFilterTier] = useState('ALL');
+  const [selectionError, setSelectionError] = useState('');
+  const selecting = useRef(false);
 
   const scrollRef = useRef(null);
   const drag = useRef({ isDown: false, startX: 0, scrollLeft: 0 });
@@ -186,7 +188,8 @@ export function LockerMapModal({
                           <div key={row.id} style={{ flex: `${row.height} 1 0px` }} className="flex gap-2.5 w-full">
 
                             {row.items.map((locker) => {
-                              const isAvailable = locker.status === 'AVAILABLE';
+                              const isReserved = Boolean(locker.reservedUntil);
+                              const isAvailable = locker.status === 'AVAILABLE' && !isReserved;
                               const isOccupied = locker.status === 'IN_USE';
                               const isMaintenance = locker.status === 'MAINTENANCE';
 
@@ -196,6 +199,7 @@ export function LockerMapModal({
                               const isMatch = checkIsMatch(locker);
 
                               let statusColors = 'bg-[var(--color-solid-card)] border-[var(--color-solid-border-strong)] text-[var(--color-ink)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] shadow-sm';
+                              if (isReserved) statusColors = 'bg-amber-500/15 border-amber-500/50 text-ink cursor-not-allowed';
                               if (isOccupied) statusColors = 'bg-danger border-danger text-white cursor-not-allowed shadow-sm opacity-95';
                               if (isMaintenance) statusColors = 'bg-[var(--color-solid-panel)] border-dashed border-[var(--color-solid-border-strong)] opacity-50 text-[var(--color-ink-muted)] cursor-not-allowed shadow-none';
 
@@ -204,11 +208,27 @@ export function LockerMapModal({
                               return (
                                 <button
                                   key={locker.id}
-                                  onClick={() => { if (isAvailable && onSelectLocker) { onSelectLocker(locker); triggerClose(); } }}
+                                  onClick={async () => {
+                                    if (!isAvailable || !onSelectLocker || selecting.current) return;
+                                    selecting.current = true;
+                                    setSelectionError('');
+                                    try {
+                                      if (await onSelectLocker(locker) === false) {
+                                        setSelectionError('Não foi possível reservar. Confira se o armário ainda está livre.');
+                                      } else {
+                                        triggerClose();
+                                      }
+                                    } finally {
+                                      selecting.current = false;
+                                    }
+                                  }}
+                                  aria-label={isReserved ? `Armário #${locker.number} reservado` : undefined}
                                   disabled={!isAvailable}
                                   className={`h-full flex-1 rounded-sm flex items-center justify-center gap-1 border transition-all overflow-hidden ${isAvailable ? 'cursor-pointer hover:scale-[1.03] active:scale-95' : ''} ${statusColors} ${visibilityClass}`}
                                 >
-                                  {isOccupied && locker.clientCode ? (
+                                  {isReserved ? (
+                                    <span className="px-1 text-[10px] font-bold">{locker.number} · Reservado</span>
+                                  ) : isOccupied && locker.clientCode ? (
                                     <div className="flex items-center justify-center w-full px-0.5 text-white font-bold text-[9px] tracking-tighter whitespace-nowrap">
                                       <span className="truncate">{locker.clientCode}</span>
                                     </div>
@@ -236,8 +256,10 @@ export function LockerMapModal({
               <div className="absolute top-0 right-0 bottom-0 w-16 bg-linear-to-l from-solid via-solid/80 to-transparent pointer-events-none rounded-r-3xl z-10 backdrop-blur-[2px] mask-[linear-gradient(to_left,black_20%,transparent_100%)]"></div>
             </div>
 
-            <div className="flex items-center justify-center gap-8 pt-1 shrink-0">
+            {selectionError && <p role="alert" className="text-sm text-ink">{selectionError}</p>}
+            <div className="flex items-center flex-wrap justify-center gap-x-5 gap-y-2 pt-1 shrink-0">
               <span className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><div className="w-3 h-3 rounded-xs bg-solid-card border border-solid-border-strong"></div> Livre</span>
+              <span className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><span className="size-3 rounded-xs border border-amber-500/50 bg-amber-500/15" /> Reservado</span>
               <span className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><div className="w-3 h-3 rounded-xs bg-danger border border-danger shadow-sm"></div> Ocupado</span>
               <span className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><div className="w-3 h-3 rounded-xs bg-solid-panel border border-dashed border-solid-border-strong"></div> Manutenção</span>
             </div>

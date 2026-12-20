@@ -57,9 +57,7 @@ export function ReturnModal({ unitId, onClose }) {
             setShowMap(false);
             setMapOriginRect(null);
           }}
-          onSelectLocker={(locker) => {
-            retorno.actions.selectSpecificLocker(locker);
-          }}
+          onSelectLocker={retorno.actions.selectSpecificLocker}
         />
       )}
 

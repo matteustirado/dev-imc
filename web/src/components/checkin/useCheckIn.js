@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useLockers } from '../armarios/useLockers';
+import { useLockerHold } from '../armarios/useLockerHold';
 import { useMenu } from '../cardapio/useMenu';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
@@ -15,7 +16,7 @@ export function formatCurrency(val) {
 
 function pickRandomAvailableLocker(lockers, tierId, excludeLockerId = null) {
   const available = (lockers || []).filter(
-    (l) => l.tierId === tierId && l.status === 'AVAILABLE'
+    (l) => l.tierId === tierId && l.status === 'AVAILABLE' && !l.reservedUntil
   );
   if (available.length === 0) return null;
   const pool =
@@ -122,7 +123,6 @@ export function useCheckIn(unitId, shiftId) {
 
   const [selectedTierId, setSelectedTierId] = useState(null);
   const [selectedLocker, setSelectedLocker] = useState(null);
-  const [isLockerAutoPicked, setIsLockerAutoPicked] = useState(false);
 
   const [expandedSection, setExpandedSection] = useState('lockers');
   const [additionalSearch, setAdditionalSearch] = useState('');
@@ -233,32 +233,16 @@ export function useCheckIn(unitId, shiftId) {
     return () => clearTimeout(timer);
   }, [confirmationData, isCardHovered, remainingMs]);
 
-  useEffect(() => {
-    if (!selectedLocker) return;
-    const lockers = lockerState.lockers || [];
-    if (lockers.length === 0) return;
-
-    const current = lockers.find((l) => l.id === selectedLocker.id);
-    if (!current || current.status !== 'AVAILABLE') {
-      if (isLockerAutoPicked && selectedTierId) {
-        const replacement = pickRandomAvailableLocker(lockers, selectedTierId, selectedLocker.id);
-        setSelectedLocker(replacement);
-        if (!replacement) {
-          setSelectedTierId(null);
-          setIsLockerAutoPicked(false);
-        }
-      } else {
-        setSelectedLocker(null);
-        setSelectedTierId(null);
-        setIsLockerAutoPicked(false);
-      }
-    }
-  }, [lockerState.lockers, selectedLocker, isLockerAutoPicked, selectedTierId]);
+  const { hold, pending: holdPending, reserve, release } = useLockerHold(shiftId, () => {
+    setSelectedLocker(null);
+    setSelectedTierId(null);
+    setApiError('A reserva do armário expirou. Selecione novamente.');
+  });
 
   const lockerTiers = useMemo(() => {
     return (lockerState.tiers || []).map((tier) => {
       const availableCount = (lockerState.lockers || []).filter(
-        (l) => l.tierId === tier.id && l.status === 'AVAILABLE'
+        (l) => l.tierId === tier.id && l.status === 'AVAILABLE' && !l.reservedUntil
       ).length;
       return {
         ...tier,
@@ -283,32 +267,31 @@ export function useCheckIn(unitId, shiftId) {
     return null;
   }, [lockerTiers, selectedTierId, selectedLocker]);
 
-  const selectLockerTier = useCallback((tierId) => {
-    const excludeId = selectedTierId === tierId ? (selectedLocker?.id || null) : null;
-    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId, excludeId);
-    if (!picked) {
-      setSelectedTierId(null);
-      setSelectedLocker(null);
-      setIsLockerAutoPicked(false);
-      return;
+  const selectSpecificLocker = async (locker) => {
+    if (!locker) return false;
+    try {
+      if (!(await reserve(locker))) return false;
+      setSelectedLocker(locker);
+      setSelectedTierId(locker.tierId);
+      setApiError(null);
+      return true;
+    } catch (err) {
+      setApiError(err.response?.data?.error || 'Não foi possível reservar o armário.');
+      return false;
     }
-    setSelectedTierId(tierId);
-    setSelectedLocker(picked);
-    setIsLockerAutoPicked(true);
-  }, [selectedTierId, selectedLocker?.id, lockerState.lockers]);
+  };
 
-  const selectSpecificLocker = useCallback((locker) => {
-    if (!locker) return;
-    setSelectedLocker(locker);
-    setSelectedTierId(locker.tierId);
-    setIsLockerAutoPicked(false);
-  }, []);
+  const selectLockerTier = (tierId) => {
+    const picked = pickRandomAvailableLocker(lockerState.lockers, tierId, selectedLocker?.id);
+    if (picked) return selectSpecificLocker(picked);
+    return false;
+  };
 
-  const clearLockerSelection = useCallback(() => {
+  const clearLockerSelection = () => {
+    void release();
     setSelectedLocker(null);
     setSelectedTierId(null);
-    setIsLockerAutoPicked(false);
-  }, []);
+  };
 
   const updateAdditionalQty = (id, delta) => {
     setAdditionalQuantities((prev) => {
@@ -572,7 +555,6 @@ export function useCheckIn(unitId, shiftId) {
     nfcReaderRef.current.stopScanning();
     setSelectedTierId(null);
     setSelectedLocker(null);
-    setIsLockerAutoPicked(false);
     setExpandedSection('lockers');
     setAdditionalQuantities({});
     setAppliedVoucher(null);
@@ -606,6 +588,7 @@ export function useCheckIn(unitId, shiftId) {
         comandaCode: preparedSession?.comandaCode,
         nfcHash: nfcEnabled ? nfcData : null,
         lockerId: selectedLocker?.id || null,
+        lockerDraftId: hold?.draftId,
         lockerTierId: selectedTier?.id || null,
         shiftId,
         voucherCode: appliedVoucher?.code || null,
@@ -629,6 +612,7 @@ export function useCheckIn(unitId, shiftId) {
       };
     },
     onSuccess: (snapshot) => {
+      void release();
       queryClient.invalidateQueries({ queryKey: ['active-checkins', unitId] });
       queryClient.invalidateQueries({ queryKey: ['current-shift'] });
       queryClient.invalidateQueries({ queryKey: ['lockers'] });
@@ -647,7 +631,7 @@ export function useCheckIn(unitId, shiftId) {
     }
   });
 
-  const hasLockerSelected = Boolean(selectedLocker || selectedTier);
+  const hasLockerSelected = Boolean(hold && selectedLocker?.id === hold.lockerId);
   const hasValidNfc = !nfcEnabled || nfcLinked;
   const hasValidCompanion = !requiresCompanionName || companionName.trim().length > 0;
   const isClientBlocked = Boolean(linkedClient?.isBlocked);
@@ -659,6 +643,7 @@ export function useCheckIn(unitId, shiftId) {
     hasLockerSelected &&
     hasValidNfc &&
     hasValidCompanion &&
+    !holdPending &&
     !launchMutation.isPending;
 
   const handleLaunch = () => {
@@ -761,7 +746,6 @@ export function useCheckIn(unitId, shiftId) {
       selectedTierId,
       selectedTier,
       selectedLocker,
-      isLockerAutoPicked,
       lockerPrice,
       wristbandCharge,
       additionalCatalog,

@@ -5,10 +5,10 @@ import { cashAuditWhere } from './cashAuditPeriod.service.js';
 
 test('only one operator can claim the same available locker', async () => {
   const candidate = { id: 'locker-a', number: '07' };
-  let locker = { id: 'locker-a', unitId: 'a', status: 'AVAILABLE' };
+  let locker = { id: 'locker-a', unitId: 'a', status: 'AVAILABLE', holdUntil: null };
   const tx = { locker: { updateMany: async ({ where, data }) => {
     await Promise.resolve();
-    if (!Object.entries(where).every(([key, value]) => locker[key] === value)) return { count: 0 };
+    if (!Object.entries(where).every(([key, value]) => key === 'OR' ? locker.holdUntil === null : locker[key] === value)) return { count: 0 };
     locker = { ...locker, ...data };
     return { count: 1 };
   } } };

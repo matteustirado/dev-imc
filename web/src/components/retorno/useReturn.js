@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useDragScroll } from '../checkin/useCheckIn';
 import { useLockers } from '../armarios/useLockers';
+import { useLockerHold } from '../armarios/useLockerHold';
 import { useMenu } from '../cardapio/useMenu';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
@@ -135,6 +136,12 @@ export function useReturn(unitId, shiftId) {
     return () => clearTimeout(timer);
   }, [confirmationData, isCardHovered, remainingMs]);
 
+  const { hold, pending: holdPending, reserve, release } = useLockerHold(shiftId, () => {
+    setSelectedLocker(null);
+    setSelectedTierId(null);
+    setApiError('A reserva do armário expirou. Selecione novamente.');
+  });
+
   const eligibleReturns = useMemo(() => eligibleData?.items || [], [eligibleData?.items]);
 
   const filteredReturns = useMemo(() => {
@@ -151,7 +158,7 @@ export function useReturn(unitId, shiftId) {
   const lockerTiers = useMemo(() => {
     return (lockerState.tiers || []).map((tier) => {
       const availableCount = (lockerState.lockers || []).filter(
-        (l) => l.tierId === tier.id && l.status === 'AVAILABLE'
+        (l) => l.tierId === tier.id && l.status === 'AVAILABLE' && !l.reservedUntil
       ).length;
       return {
         ...tier,
@@ -167,6 +174,7 @@ export function useReturn(unitId, shiftId) {
   }, [menuState.menuItems]);
 
   const handleSelectComanda = (comanda) => {
+    void release();
     setSelectedComanda(comanda);
     setSelectedTierId(null);
     setSelectedLocker(null);
@@ -182,6 +190,7 @@ export function useReturn(unitId, shiftId) {
   };
 
   const handleClearSelection = () => {
+    void release();
     setSelectedComanda(null);
     setSelectedTierId(null);
     setSelectedLocker(null);
@@ -207,20 +216,32 @@ export function useReturn(unitId, shiftId) {
     return null;
   }, [lockerTiers, selectedTierId, selectedLocker]);
 
-  const selectLockerTier = (tierId) => {
-    setSelectedLocker(null);
-    setSelectedTierId((prev) => (prev === tierId ? null : tierId));
-  };
-
-  const selectSpecificLocker = (locker) => {
-    if (!locker) return;
-    setSelectedLocker(locker);
-    setSelectedTierId(locker.tierId);
+  const selectSpecificLocker = async (locker) => {
+    if (!locker) return false;
+    try {
+      if (!(await reserve(locker))) return false;
+      setSelectedLocker(locker);
+      setSelectedTierId(locker.tierId);
+      setApiError(null);
+      return true;
+    } catch (err) {
+      setApiError(err.response?.data?.error || 'Não foi possível reservar o armário.');
+      return false;
+    }
   };
 
   const clearLockerSelection = () => {
+    void release();
     setSelectedLocker(null);
     setSelectedTierId(null);
+  };
+
+  const selectLockerTier = (tierId) => {
+    if (selectedTierId === tierId) return clearLockerSelection();
+    const locker = lockerState.lockers.find((item) =>
+      item.tierId === tierId && item.status === 'AVAILABLE' && !item.reservedUntil
+    );
+    return selectSpecificLocker(locker);
   };
 
   const updateAdditionalQty = (id, delta) => {
@@ -455,6 +476,7 @@ export function useReturn(unitId, shiftId) {
         shiftId,
         nfcHash: nfcEnabled ? nfcData : null,
         lockerId: selectedLocker?.id || null,
+        lockerDraftId: hold?.draftId,
         lockerTierId: selectedTier?.id || null,
         voucherCode: appliedVoucher?.code || null,
         items: additionalItems
@@ -481,13 +503,14 @@ export function useReturn(unitId, shiftId) {
     }
   });
 
-  const hasLockerSelected = Boolean(selectedLocker || selectedTier);
+  const hasLockerSelected = Boolean(hold && selectedLocker?.id === hold.lockerId);
   const hasValidNfc = !nfcEnabled || nfcLinked;
   const canLaunch =
     returnsEnabled &&
     Boolean(selectedComanda) &&
     hasLockerSelected &&
     hasValidNfc &&
+    !holdPending &&
     !launchReturnMutation.isPending;
 
   const handleLaunchReturn = () => {
