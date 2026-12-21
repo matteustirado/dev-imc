@@ -40,12 +40,16 @@ test('only a named manager from the same unit can review, never the requester', 
   }
 });
 
-test('only supervision requests, and active managers receive the request even offline', () => {
+test('supervision, management and DEV can request; active managers receive the request even offline', () => {
   const requester = { id: 'employee', role: 'SUPERVISOR', unitId: 'unit' };
-  assert.equal(canSubmitClientBlock(requester), true);
-  for (const role of ['RECEPTION', 'ADMIN', 'DEVELOPER', 'CONSUMPTION']) {
+  for (const role of ['SUPERVISOR', 'ADMIN', 'DEVELOPER']) {
+    assert.equal(canSubmitClientBlock({ ...requester, role, effectiveRole: role }), true);
+  }
+  for (const role of ['RECEPTION', 'MARKETING', 'CONSUMPTION']) {
     assert.equal(canSubmitClientBlock({ ...requester, role, effectiveRole: 'SUPERVISOR' }), false);
   }
+  assert.equal(canSubmitClientBlock({ ...requester, role: 'DEVELOPER', effectiveRole: 'SYSTEM' }), false);
+  assert.equal(canSubmitClientBlock({ ...requester, unitId: null }), false);
   assert.deepEqual(clientBlockManagersWhere(requester), {
     unitId: 'unit', isActive: true, role: 'ADMIN', id: { not: 'employee' }
   });

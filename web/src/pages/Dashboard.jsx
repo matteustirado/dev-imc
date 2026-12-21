@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Lock, RotateCcw, Archive, ShoppingCart } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { resolveEffectiveRole } from '../utils/rbac';
+import { canRequestClientBlock, resolveEffectiveRole } from '../utils/rbac';
 
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { formatCurrency } from '../components/checkin/useCheckIn';
@@ -33,7 +33,7 @@ export function Dashboard({ unitId, currentView }) {
   const { user } = useAuth();
   const effectiveRole = resolveEffectiveRole(user);
   const isDeveloper = user?.role === 'DEVELOPER';
-  const canRequestClientBlock = user?.role === 'SUPERVISOR';
+  const showClientBlock = canRequestClientBlock(user);
   const canAccessClients = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
   const canAccessReports = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
   const canAccessSystems = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
@@ -178,7 +178,7 @@ export function Dashboard({ unitId, currentView }) {
               </div>
             </div>
 
-            {canRequestClientBlock && (
+            {showClientBlock && (
               <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
                 <button type="button" onClick={(e) => handleOpenModal('client_block', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
                   <span>Bloquear cliente</span><Lock size={14} className="text-danger shrink-0" />
@@ -266,7 +266,7 @@ export function Dashboard({ unitId, currentView }) {
 
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'client_block' && canRequestClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'client_block' && showClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
 
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

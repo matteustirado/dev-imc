@@ -2,11 +2,11 @@ export const CLIENT_BLOCK_APPROVAL = 'CLIENT_BLOCK_INCIDENT';
 export const CLIENT_BLOCK_RESULT = 'CLIENT_BLOCK_RESULT';
 export const CLIENT_BLOCK_FEEDBACK = 'CLIENT_BLOCK_FEEDBACK';
 export const CLIENT_BLOCK_ROLES = ['SUPERVISOR', 'ADMIN'];
-export const CLIENT_BLOCK_REQUESTER = 'SUPERVISOR';
+const CLIENT_BLOCK_REQUESTERS = new Set([...CLIENT_BLOCK_ROLES, 'DEVELOPER']);
 export const CLIENT_BLOCK_MANAGER = 'ADMIN';
 
 export function canSubmitClientBlock(actor) {
-  return Boolean(actor?.unitId && actor.role === CLIENT_BLOCK_REQUESTER);
+  return Boolean(actor?.unitId && actor.effectiveRole !== 'SYSTEM' && CLIENT_BLOCK_REQUESTERS.has(actor.role));
 }
 
 export function clientBlockManagersWhere({ unitId, id }) {

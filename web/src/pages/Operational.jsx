@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { canRequestClientBlock } from '../utils/rbac';
 import { ConsumptionModal } from '../components/consumo/ConsumptionModal';
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { ClientBlockModal } from '../components/checkout/ClientBlockModal';
@@ -55,7 +56,7 @@ export function Operational({ unitId, currentView }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isDeveloper = user?.role === 'DEVELOPER';
-  const canRequestClientBlock = user?.role === 'SUPERVISOR';
+  const showClientBlock = canRequestClientBlock(user);
   const [activeModalConfig, setActiveModalConfig] = useState(null);
   const [showDevOpenShift, setShowDevOpenShift] = useState(false);
 
@@ -272,7 +273,7 @@ export function Operational({ unitId, currentView }) {
                 <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Checkout</span>
               </button>
-              {canRequestClientBlock && (
+              {showClientBlock && (
                 <button type="button" onClick={(e) => handleOpenModal('client_block', e)}
                   className="flex w-full min-h-8 items-center justify-center gap-1 border-t border-current/10 px-1 text-center text-[10px] font-bold cursor-pointer">
                   <ShieldAlert size={12} className="shrink-0" aria-hidden="true" /> Bloquear cliente
@@ -403,7 +404,7 @@ export function Operational({ unitId, currentView }) {
 
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'client_block' && canRequestClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'client_block' && showClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}

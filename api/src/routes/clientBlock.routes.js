@@ -8,7 +8,7 @@ const router = Router();
 router.use(noStoreCache, requireAuth, requireRole(['RECEPTION', ...CLIENT_BLOCK_ROLES, 'DEVELOPER']));
 
 function requireBlockRequester(req, res, next) {
-  if (!canSubmitClientBlock(req.user)) return res.status(403).json({ error: 'Somente a supervisão pode solicitar o bloqueio.' });
+  if (!canSubmitClientBlock(req.user)) return res.status(403).json({ error: 'Somente Supervisão, Gerência e DEV podem solicitar o bloqueio.' });
   next();
 }
 

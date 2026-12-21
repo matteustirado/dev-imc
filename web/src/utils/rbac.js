@@ -161,6 +161,10 @@ export function resolveEffectiveRole(userOrRole, position = null) {
   return userOrRole;
 }
 
+export function canRequestClientBlock(user) {
+  return resolveEffectiveRole(user) !== 'SYSTEM' && ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(user?.role);
+}
+
 export function getDefaultViewForUser(user) {
   if (!user) return 'admin';
   const effectiveRole = resolveEffectiveRole(user);
