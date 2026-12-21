@@ -1785,6 +1785,16 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
     -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
   }
   .guest-matches-popover[popover] { position: fixed; inset: auto; }
+  .guest-matches-popover { container-type: inline-size; }
+  @container (max-width: 10rem) {
+    .guest-matches-header { justify-content: space-between; }
+    .guest-matches-header h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .guest-matches-dismiss { min-width: 1.5rem; }
+    .guest-matches-row > button { grid-template-columns: minmax(0, 1fr); padding-inline: .28rem; gap: .2rem; }
+    .guest-matches-row > button span:first-child { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+    .guest-matches-row > div:not([hidden]) { padding-inline: .28rem; }
+    .guest-matches-popover p, .guest-matches-row > div { overflow-wrap: anywhere; }
+  }
   .guest-matches-popover :is(button, a):focus-visible { outline: 2px solid var(--close-focus); outline-offset: 2px; }
 
   .block-identification-time { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .5rem; align-items: start; }

@@ -61,17 +61,22 @@ function GuestBlockMatches({ items, hasNext, anchorRef }) {
   }
 
   useLayoutEffect(() => {
-    if (!open || !nativePopover) return;
+    if (!open) return;
     const anchor = anchorRef?.current ?? fieldRef.current;
     const panel = panelRef.current;
     const viewport = window.visualViewport;
     function position() {
       const rect = anchor.getBoundingClientRect();
+      if (!nativePopover) {
+        panel.style.width = rect.width + 'px';
+        panel.style.left = (rect.left - fieldRef.current.getBoundingClientRect().left) + 'px';
+        return;
+      }
       const x = viewport?.offsetLeft ?? 0;
       const y = viewport?.offsetTop ?? 0;
       const viewWidth = viewport?.width ?? window.innerWidth;
       const viewHeight = viewport?.height ?? window.innerHeight;
-      const width = Math.max(0, Math.min(384, viewWidth - 16));
+      const width = Math.max(0, Math.min(rect.width, viewWidth - 16));
       const left = Math.max(x + 8, Math.min(rect.left, x + viewWidth - width - 8));
       const below = Math.max(0, y + viewHeight - rect.bottom - 14);
       const above = Math.max(0, rect.top - y - 14);
@@ -84,13 +89,16 @@ function GuestBlockMatches({ items, hasNext, anchorRef }) {
       });
     }
     position();
-    panel.showPopover();
+    if (nativePopover) panel.showPopover();
+    const observer = new ResizeObserver(position);
+    observer.observe(anchor);
     window.addEventListener('scroll', position, true);
     window.addEventListener('resize', position);
     viewport?.addEventListener('scroll', position);
     viewport?.addEventListener('resize', position);
     return () => {
-      if (panel.matches(':popover-open')) panel.hidePopover();
+      if (nativePopover && panel.matches(':popover-open')) panel.hidePopover();
+      observer.disconnect();
       window.removeEventListener('scroll', position, true);
       window.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
