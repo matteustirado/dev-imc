@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/armarios/lockers.css";
 
 @theme {
   --font-sans: "Inter Tight", system-ui, "Segoe UI", sans-serif;

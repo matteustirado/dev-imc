@@ -4,7 +4,6 @@ import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useLockers } from './useLockers';
 import { LockerGridConfig } from './LockerGridConfig';
 import { LockerTierConfig } from './LockerTierConfig';
-import './lockers.css';
 
 export function LockerManagerModal({ originRect, onClose }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { verticalInset:0, fluid:true });

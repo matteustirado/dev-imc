@@ -1,6 +1,5 @@
 import { LockKeyhole, Timer, Wrench } from 'lucide-react';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
-import './lockers.css';
 
 const labels = { available:'Livre', reserved:'Reservado', occupied:'Ocupado', maintenance:'Manutenção' };
 const icons = { reserved:Timer, occupied:LockKeyhole, maintenance:Wrench };
