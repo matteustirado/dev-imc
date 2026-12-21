@@ -231,6 +231,9 @@ export function SystemModal({ originRect, onClose }) {
                       : 'As alterações podem impactar o motor de precificação, hardware da portaria e as regras do PDV de forma instantânea. Tem certeza que deseja salvar?'}
                   </p>
                 </div>
+                {!isDjTab && mutations.saveMutation.isError && (
+                  <p role="alert" className="text-xs text-danger">{mutations.saveMutation.error?.response?.data?.error || 'Não foi possível salvar as configurações.'}</p>
+                )}
                 <div className="flex items-center gap-3 mt-4">
                   <button
                     onClick={() => setConfirmModalOpen(false)}

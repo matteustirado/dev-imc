@@ -10,7 +10,8 @@ import { CheckoutConfirmation } from './CheckoutConfirmation';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import {
   getSavedThermalPaperWidth,
-  buildCheckoutReceiptText,
+  buildCheckoutReceiptDocument,
+  companyLogoForPrint,
   printThermalDocument
 } from '../common/thermalPrinter';
 
@@ -42,8 +43,8 @@ export function CheckoutModal({ unitId, onClose }) {
   useEffect(() => {
     if (!state.confirmationData) return;
     const paperWidth = getSavedThermalPaperWidth();
-    const receiptText = buildCheckoutReceiptText(state.confirmationData, state.unitSettings, paperWidth);
-    printThermalDocument(receiptText, paperWidth);
+    const receiptText = buildCheckoutReceiptDocument(state.confirmationData, state.unitSettings, paperWidth);
+    printThermalDocument(receiptText, paperWidth, { logo: companyLogoForPrint(state.confirmationData.company, state.unitSettings) });
   }, [state.confirmationData, state.unitSettings]);
 
   return (

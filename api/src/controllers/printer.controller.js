@@ -13,7 +13,8 @@ function formatCompanyInfo(settings, unitName) {
     name: settings?.companyName || unitName || 'Vórtice Club',
     cnpj: settings?.cnpj || '',
     address: settings?.address || '',
-    phone: settings?.contactPhone || ''
+    phone: settings?.contactPhone || '',
+    logo: settings?.companyLogoBase64 || null
   };
 }
 

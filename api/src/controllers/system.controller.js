@@ -1,6 +1,6 @@
 import prisma from '../config/db.js';
 import { dispatchNotification } from '../services/notification.service.js';
-import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
+import { normalizeReceiptAddress, prepareReceiptLogo } from '../services/receiptBranding.service.js';
 import {
   parseTimeToMinutes,
   formatMinutesToTime,
@@ -126,8 +126,6 @@ export const getSystemSettings = async (req, res) => {
 };
 
 export const updateSystemSettings = async (req, res) => {
-  let logoSync = null;
-
   try {
     const unitId = req.user.unitId;
     const actor = req.user;
@@ -140,14 +138,11 @@ export const updateSystemSettings = async (req, res) => {
 
     const prevSnapshot = formatRulesSnapshot(previousSettings, previousRules);
 
-    if (data.companyLogoBase64 !== undefined) {
-      logoSync = await syncImageField({
-        incoming: data.companyLogoBase64,
-        existing: previousSettings?.companyLogoBase64 || null,
-        unitId,
-        folder: 'branding'
-      });
-    }
+    const previousLogo = previousSettings?.companyLogoBase64 || null;
+    const incomingLogo = data.companyLogoBase64;
+    const companyLogoBase64 = incomingLogo === undefined || incomingLogo === previousLogo
+      ? previousLogo
+      : incomingLogo === null || incomingLogo === '' ? null : await prepareReceiptLogo(incomingLogo);
 
     const newBasePrice = parseDecimalInput(data.basePrice, 0);
     const immediateDiscountVal =
@@ -158,9 +153,9 @@ export const updateSystemSettings = async (req, res) => {
     const settingsPayload = {
       companyName: data.companyName,
       cnpj: data.cnpj,
-      address: data.address,
+      address: normalizeReceiptAddress(data.address),
       contactPhone: data.contactPhone,
-      companyLogoBase64: logoSync ? logoSync.value : (previousSettings?.companyLogoBase64 || null),
+      companyLogoBase64,
       basePrice: newBasePrice,
       immediateDiscountActive: Boolean(data.immediateDiscountActive),
       immediateDiscountValue: immediateDiscountVal,
@@ -251,9 +246,6 @@ export const updateSystemSettings = async (req, res) => {
       }
     });
 
-    if (logoSync?.oldKeyToDelete) {
-      await deleteMediaKey(logoSync.oldKeyToDelete);
-    }
 
     invalidatePublicSiteCache();
 
@@ -288,9 +280,6 @@ export const updateSystemSettings = async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
-    if (logoSync?.uploadedKey) {
-      await deleteMediaKey(logoSync.uploadedKey);
-    }
     if (error.status) {
       return res.status(error.status).json({ error: error.message });
     }

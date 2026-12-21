@@ -6,8 +6,9 @@ import { resolveEffectiveRole } from '../../utils/rbac';
 import { useSystem } from '../sistemas/useSystem';
 import {
   getSavedThermalPaperWidth,
-  buildCashMovementReceiptText,
-  buildShiftCloseReceiptText,
+  buildCashMovementReceiptDocument,
+  buildShiftCloseReceiptDocument,
+  companyLogoForPrint,
   printThermalDocument
 } from '../common/thermalPrinter';
 
@@ -187,7 +188,7 @@ export function useClose(unitId, onShiftClosed) {
   const printWithdrawalReceipt = useCallback(
     ({ typeLabel, amount, reason, fiscalNumber, occurredAt, actorName, receiptCompany, shiftShortCode, isReprint = false }) => {
       const paperWidth = getSavedThermalPaperWidth();
-      const text = buildCashMovementReceiptText({
+      const text = buildCashMovementReceiptDocument({
         typeLabel,
         amount,
         reason,
@@ -200,7 +201,7 @@ export function useClose(unitId, onShiftClosed) {
         isReprint,
         paperWidth
       });
-      printThermalDocument(text, paperWidth);
+      printThermalDocument(text, paperWidth, { logo: companyLogoForPrint(receiptCompany || company, systemState.settings) });
     },
     [company, shift?.shortCode, systemState.settings, user?.name]
   );
@@ -248,11 +249,11 @@ export function useClose(unitId, onShiftClosed) {
   const printCloseReceipt = useCallback(
     (snapshot, isReprint = false) => {
       const paperWidth = getSavedThermalPaperWidth();
-      const text = buildShiftCloseReceiptText(snapshot, company, systemState.settings, {
+      const text = buildShiftCloseReceiptDocument(snapshot, company, systemState.settings, {
         isReprint,
         paperWidth
       });
-      printThermalDocument(text, paperWidth);
+      printThermalDocument(text, paperWidth, { logo: companyLogoForPrint(snapshot.company || company, systemState.settings) });
     },
     [company, systemState.settings]
   );

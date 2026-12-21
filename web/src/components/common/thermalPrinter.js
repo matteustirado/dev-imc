@@ -1,4 +1,6 @@
-import { formatCurrency } from '../checkin/useCheckIn';
+const formatCurrency = (value) => 'R$ ' + (Number(value) || 0).toFixed(2).replace('.', ',');
+
+export const thermalColumns = (paperWidth) => paperWidth === 58 ? 32 : 38;
 
 const PAPER_WIDTH_STORAGE_KEY = 'vortice_thermal_paper_width';
 
@@ -35,6 +37,35 @@ export function centerLine(text, width) {
   return `${' '.repeat(leftPad)}${clean}`;
 }
 
+export function companyLogoForPrint(company, fallbackSettings) {
+  return company?.logo || fallbackSettings?.companyLogoBase64 || '';
+}
+
+function wrapReceiptLine(value, width) {
+  const words = String(value || '').trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (let word of words) {
+    if (line && line.length + word.length + 1 > width) {
+      lines.push(line);
+      line = '';
+    }
+    while (word.length > width) {
+      lines.push(word.slice(0, width));
+      word = word.slice(width);
+    }
+    line = line ? line + ' ' + word : word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+function companyHeader(info) {
+  const raw = [info.name || 'VORTICE CLUB', info.cnpj && 'CNPJ: ' + info.cnpj,
+    ...String(info.address || '').split(/\r\n?|\n/), info.phone && 'Tel: ' + info.phone];
+  return raw.filter(Boolean).map((line, index) => centeredRow(line, index === 0));
+}
+
 function resolveCompanyInfo(company, fallbackSettings) {
   return {
     name: (company?.name || fallbackSettings?.companyName || 'VORTICE CLUB').toUpperCase(),
@@ -44,59 +75,82 @@ function resolveCompanyInfo(company, fallbackSettings) {
   };
 }
 
-export function buildTestPageText({ company, operatorName, paperWidth = 80 }) {
-  const cols = paperWidth === 58 ? 32 : 42;
-  const divider = '-'.repeat(cols);
-  const heavy = '='.repeat(cols);
+function columnsRow(label, value) {
+  return { kind: 'columns', label, value };
+}
+
+function centeredRow(text, emphasis = false) {
+  return { kind: 'center', text, emphasis };
+}
+
+function dividerRow(symbol) {
+  return { kind: 'divider', symbol };
+}
+
+function thermalDocument(lines, columns) {
+  return { lines: lines.filter((line) => line !== null), columns };
+}
+
+export function thermalDocumentText(document) {
+  const { lines, columns } = document;
+  return lines.flatMap((line) => {
+    if (typeof line === 'string') return line;
+    if (line.kind === 'columns') return padLine(line.label, line.value, columns);
+    if (line.kind === 'center') return wrapReceiptLine(line.text, columns).map((part) => centerLine(part, columns));
+    if (line.kind === 'divider') return line.symbol.repeat(columns);
+    return line.text;
+  }).join('\n');
+}
+
+export function buildTestPageDocument({ company, operatorName, paperWidth = 80 }) {
+  const cols = thermalColumns(paperWidth);
+  const divider = dividerRow('-');
+  const heavy = dividerRow('=');
   const nowStr = new Date().toLocaleString('pt-BR');
-  const ruler = Array.from({ length: cols }, (_, i) => (i + 1) % 10).join('');
+  const ruler = { kind: 'ruler', text: Array.from({ length: cols }, (_, i) => (i + 1) % 10).join('') };
 
   const lines = [
     heavy,
-    centerLine((company?.name || 'VORTICE CLUB').toUpperCase(), cols),
-    company?.cnpj ? centerLine(`CNPJ: ${company.cnpj}`, cols) : null,
-    centerLine('TESTE DE IMPRESSORA TERMICA', cols),
+    ...companyHeader(resolveCompanyInfo(company)),
+    centeredRow('TESTE DE IMPRESSORA TÉRMICA', true),
     heavy,
-    padLine('BOBINA:', `${paperWidth}mm (${cols} cols)`, cols),
-    padLine('DATA:', nowStr, cols),
-    padLine('OPERADOR:', operatorName || 'Sistema', cols),
+    columnsRow('BOBINA:', `${paperWidth}mm (${cols} cols)`),
+    columnsRow('DATA:', nowStr),
+    columnsRow('OPERADOR:', operatorName || 'Sistema'),
     divider,
     'REGUA DE ALINHAMENTO:',
     ruler,
     divider,
-    padLine('ITEM EXEMPLO 01', 'R$ 50,00', cols),
-    padLine('ITEM EXEMPLO 02', 'R$ 25,50', cols),
+    columnsRow('ITEM EXEMPLO 01', 'R$ 50,00'),
+    columnsRow('ITEM EXEMPLO 02', 'R$ 25,50'),
     divider,
-    padLine('TOTAL TESTE', 'R$ 75,50', cols),
+    columnsRow('TOTAL TESTE', 'R$ 75,50'),
     divider,
-    'ACENTUACAO: a e i o u c A E I O U C',
+    'ACENTUAÇÃO: á é í ó ú ã ç Á É Í Ó Ú Ã Ç',
     'SIMBOLOS: R$ # @ % & * ( ) - + =',
     heavy,
-    centerLine('IMPRESSORA PRONTA PARA OPERACAO', cols),
+    centeredRow('IMPRESSORA PRONTA PARA OPERACAO'),
     heavy,
     '',
     ''
   ];
 
-  return lines.filter((line) => line !== null).join('\n');
+  return thermalDocument(lines, cols);
 }
 
-export function buildReceiptText(receipt, paperWidth = 80) {
-  const cols = paperWidth === 58 ? 32 : 42;
-  const divider = '-'.repeat(cols);
+export function buildReceiptDocument(receipt, paperWidth = 80) {
+  const cols = thermalColumns(paperWidth);
+  const divider = dividerRow('-');
   const company = receipt.company || {};
 
   const lines = [
-    centerLine((company.name || 'VORTICE CLUB').toUpperCase(), cols),
-    company.cnpj ? centerLine(`CNPJ: ${company.cnpj}`, cols) : null,
-    company.address ? centerLine(company.address, cols) : null,
-    company.phone ? centerLine(`Tel: ${company.phone}`, cols) : null,
+    ...companyHeader(resolveCompanyInfo(company)),
     divider,
-    centerLine('COMPROVANTE NAO FISCAL (2A VIA)', cols),
-    padLine('CHECKOUT:', `#${receipt.shortCode}`, cols),
-    padLine('DATA:', new Date(receipt.createdAt).toLocaleString('pt-BR'), cols),
-    padLine('OPERADOR:', receipt.actorName || 'Operador', cols),
-    receipt.invoiceCpf ? padLine('CPF:', receipt.invoiceCpf, cols) : null,
+    centeredRow('COMPROVANTE NÃO FISCAL (2ª VIA)'),
+    columnsRow('CHECKOUT:', `#${receipt.shortCode}`),
+    columnsRow('DATA:', new Date(receipt.createdAt).toLocaleString('pt-BR')),
+    columnsRow('OPERADOR:', receipt.actorName || 'Operador'),
+    receipt.invoiceCpf ? columnsRow('CPF:', receipt.invoiceCpf, cols) : null,
     divider,
     'CLIENTE(S):',
     ...(receipt.accounts || []).map((acc) => {
@@ -104,46 +158,46 @@ export function buildReceiptText(receipt, paperWidth = 80) {
       return `${acc.guestName} (${acc.comandaCode})${lockerTag}`;
     }),
     divider,
-    padLine('QTD ITEM', 'TOTAL', cols)
+    columnsRow('QTD ITEM', 'TOTAL')
   ];
 
   for (const item of receipt.items || []) {
-    lines.push(padLine(`${item.qty}x ${item.label}`, formatCurrency(item.subtotal), cols));
+    lines.push(columnsRow(`${item.qty}x ${item.label}`, formatCurrency(item.subtotal)));
   }
 
   lines.push(divider);
 
   if (receipt.discount > 0) {
     const voucherTag = receipt.voucherCodes?.length > 0 ? ` (${receipt.voucherCodes.join(',')})` : '';
-    lines.push(padLine(`DESCONTO${voucherTag}`, `-${formatCurrency(receipt.discount)}`, cols));
+    lines.push(columnsRow(`DESCONTO${voucherTag}`, `-${formatCurrency(receipt.discount)}`));
   }
 
-  lines.push(padLine('TOTAL', formatCurrency(receipt.total), cols));
+  lines.push(columnsRow('TOTAL', formatCurrency(receipt.total)));
   lines.push('');
   lines.push('PAGAMENTOS:');
 
   for (const pm of receipt.payments || []) {
-    lines.push(padLine(pm.methodLabel || pm.method, formatCurrency(pm.amount), cols));
+    lines.push(columnsRow(pm.methodLabel || pm.method, formatCurrency(pm.amount)));
   }
 
-  lines.push(padLine('RECEBIDO', formatCurrency(receipt.totalPaid), cols));
+  lines.push(columnsRow('RECEBIDO', formatCurrency(receipt.totalPaid)));
 
   if (receipt.change > 0) {
-    lines.push(padLine('TROCO', formatCurrency(receipt.change), cols));
+    lines.push(columnsRow('TROCO', formatCurrency(receipt.change)));
   }
 
   lines.push(divider);
-  lines.push(centerLine('Agradecemos a preferencia!', cols));
-  lines.push(centerLine('Volte sempre.', cols));
+  lines.push(centeredRow('Agradecemos a preferência!'));
+  lines.push(centeredRow('Volte sempre.'));
   lines.push('');
   lines.push('');
 
-  return lines.filter((line) => line !== null).join('\n');
+  return thermalDocument(lines, cols);
 }
 
-export function buildCheckoutReceiptText(confirmationData, unitSettings, paperWidth = 80) {
-  const cols = paperWidth === 58 ? 32 : 42;
-  const divider = '-'.repeat(cols);
+export function buildCheckoutReceiptDocument(confirmationData, unitSettings, paperWidth = 80) {
+  const cols = thermalColumns(paperWidth);
+  const divider = dividerRow('-');
   const company = resolveCompanyInfo(confirmationData.company, unitSettings);
 
   const clientLines = confirmationData.linkedWristbands?.length > 0
@@ -151,56 +205,53 @@ export function buildCheckoutReceiptText(confirmationData, unitSettings, paperWi
     : [confirmationData.guestName || 'Avulso'];
 
   const lines = [
-    centerLine(company.name, cols),
-    company.cnpj ? centerLine(`CNPJ: ${company.cnpj}`, cols) : null,
-    company.address ? centerLine(company.address, cols) : null,
-    company.phone ? centerLine(`Tel: ${company.phone}`, cols) : null,
+    ...companyHeader(company),
     divider,
-    centerLine('COMPROVANTE NAO FISCAL', cols),
-    padLine('DATA:', new Date(confirmationData.timestamp || Date.now()).toLocaleString('pt-BR'), cols),
-    confirmationData.cpf ? padLine('CPF:', confirmationData.cpf, cols) : null,
+    centeredRow('COMPROVANTE NÃO FISCAL'),
+    columnsRow('DATA:', new Date(confirmationData.timestamp || Date.now()).toLocaleString('pt-BR')),
+    confirmationData.cpf ? columnsRow('CPF:', confirmationData.cpf, cols) : null,
     divider,
     'CLIENTE(S):',
     ...clientLines,
     divider,
-    padLine('QTD ITEM', 'TOTAL', cols)
+    columnsRow('QTD ITEM', 'TOTAL')
   ];
 
   const activeItems = (confirmationData.items || []).filter((i) => !i.isCanceled);
   for (const item of activeItems) {
-    lines.push(padLine(`${item.qty || 1}x ${item.label || ''}`, formatCurrency(item.subtotal), cols));
+    lines.push(columnsRow(`${item.qty || 1}x ${item.label || ''}`, formatCurrency(item.subtotal)));
   }
 
   lines.push(divider);
 
   if (confirmationData.discountAmt > 0) {
-    lines.push(padLine('DESCONTO', `-${formatCurrency(confirmationData.discountAmt)}`, cols));
+    lines.push(columnsRow('DESCONTO', `-${formatCurrency(confirmationData.discountAmt)}`));
   }
 
-  lines.push(padLine('TOTAL', formatCurrency(confirmationData.grandTotal), cols));
+  lines.push(columnsRow('TOTAL', formatCurrency(confirmationData.grandTotal)));
   lines.push('');
   lines.push('PAGAMENTOS:');
 
   for (const pm of confirmationData.paymentMethods || []) {
-    lines.push(padLine(pm.method, formatCurrency(pm.amount), cols));
+    lines.push(columnsRow(pm.method, formatCurrency(pm.amount)));
   }
 
-  lines.push(padLine('RECEBIDO', formatCurrency(confirmationData.totalPaid), cols));
+  lines.push(columnsRow('RECEBIDO', formatCurrency(confirmationData.totalPaid)));
 
   if (confirmationData.change > 0) {
-    lines.push(padLine('TROCO', formatCurrency(confirmationData.change), cols));
+    lines.push(columnsRow('TROCO', formatCurrency(confirmationData.change)));
   }
 
   lines.push(divider);
-  lines.push(centerLine('Agradecemos a preferencia!', cols));
-  lines.push(centerLine('Volte sempre.', cols));
+  lines.push(centeredRow('Agradecemos a preferência!'));
+  lines.push(centeredRow('Volte sempre.'));
   lines.push('');
   lines.push('');
 
-  return lines.filter((line) => line !== null).join('\n');
+  return thermalDocument(lines, cols);
 }
 
-export function buildCashMovementReceiptText({
+export function buildCashMovementReceiptDocument({
   typeLabel,
   amount,
   reason,
@@ -213,75 +264,69 @@ export function buildCashMovementReceiptText({
   isReprint = false,
   paperWidth = 80
 }) {
-  const cols = paperWidth === 58 ? 32 : 42;
-  const divider = '-'.repeat(cols);
+  const cols = thermalColumns(paperWidth);
+  const divider = dividerRow('-');
   const info = resolveCompanyInfo(company, fallbackSettings);
 
   const lines = [
-    centerLine(info.name, cols),
-    info.cnpj ? centerLine(`CNPJ: ${info.cnpj}`, cols) : null,
-    info.address ? centerLine(info.address, cols) : null,
-    info.phone ? centerLine(`Tel: ${info.phone}`, cols) : null,
+    ...companyHeader(info),
     divider,
-    centerLine(isReprint ? 'COMPROVANTE NAO FISCAL (2A VIA)' : 'COMPROVANTE NAO FISCAL', cols),
-    centerLine(`COMPROVANTE DE ${typeLabel}`, cols),
-    padLine('CAIXA / TURNO:', `#${shiftShortCode || '-'}`, cols),
-    padLine('DATA:', new Date(occurredAt || Date.now()).toLocaleString('pt-BR'), cols),
-    actorName ? padLine('OPERADOR:', actorName, cols) : null,
+    centeredRow(isReprint ? 'COMPROVANTE NÃO FISCAL (2ª VIA)' : 'COMPROVANTE NÃO FISCAL'),
+    centeredRow(`COMPROVANTE DE ${typeLabel}`),
+    columnsRow('CAIXA / TURNO:', `#${shiftShortCode || '-'}`),
+    columnsRow('DATA:', new Date(occurredAt || Date.now()).toLocaleString('pt-BR')),
+    actorName ? columnsRow('OPERADOR:', actorName, cols) : null,
     divider,
     '',
-    padLine('VALOR:', formatCurrency(amount), cols),
+    columnsRow('VALOR:', formatCurrency(amount)),
     reason ? `MOTIVO: ${reason}` : null,
     fiscalNumber ? `ANEXO / NF: ${fiscalNumber}` : null,
     '',
     divider,
-    'Assinatura Responsavel:',
+    'Assinatura do responsável:',
     '',
     '_'.repeat(cols),
-    centerLine('Operador / Supervisor', cols),
+    centeredRow('Operador / Supervisor'),
     '',
     ''
   ];
 
-  return lines.filter((line) => line !== null).join('\n');
+  return thermalDocument(lines, cols);
 }
 
-export function buildShiftCloseReceiptText(snapshot, fallbackCompany, fallbackSettings, { isReprint = false, paperWidth = 80 } = {}) {
-  const cols = paperWidth === 58 ? 32 : 42;
-  const divider = '-'.repeat(cols);
+export function buildShiftCloseReceiptDocument(snapshot, fallbackCompany, fallbackSettings, { isReprint = false, paperWidth = 80 } = {}) {
+  const cols = thermalColumns(paperWidth);
+  const divider = dividerRow('-');
   const info = resolveCompanyInfo(snapshot.company || fallbackCompany, fallbackSettings);
 
   const lines = [
-    centerLine(info.name, cols),
-    info.cnpj ? centerLine(`CNPJ: ${info.cnpj}`, cols) : null,
-    info.address ? centerLine(info.address, cols) : null,
-    info.phone ? centerLine(`Tel: ${info.phone}`, cols) : null,
+    ...companyHeader(info),
     divider,
-    centerLine(isReprint ? 'ENCERRAMENTO DE TURNO (2A VIA)' : 'ENCERRAMENTO DE TURNO', cols),
-    padLine('CAIXA / TURNO:', `#${snapshot.shiftShortCode}`, cols),
-    padLine('OPERADOR:', snapshot.closedByName || snapshot.openedByName || '-', cols),
-    padLine('DATA:', new Date(snapshot.closedAt || Date.now()).toLocaleString('pt-BR'), cols),
+    centeredRow(isReprint ? 'ENCERRAMENTO DE TURNO (2A VIA)' : 'ENCERRAMENTO DE TURNO'),
+    columnsRow('CAIXA / TURNO:', `#${snapshot.shiftShortCode}`),
+    columnsRow('OPERADOR:', snapshot.closedByName || snapshot.openedByName || '-'),
+    columnsRow('DATA:', new Date(snapshot.closedAt || Date.now()).toLocaleString('pt-BR')),
     divider
   ];
 
   if (snapshot.initialBalance > 0) {
     lines.push('FUNDO DE TROCO INICIAL:');
-    lines.push(padLine('Dinheiro', formatCurrency(snapshot.initialBalance), cols));
+    lines.push(columnsRow('Dinheiro', formatCurrency(snapshot.initialBalance)));
     lines.push(divider);
   }
 
   lines.push('VALORES DECLARADOS (GAVETA E MAQ):');
-  lines.push(padLine('PIX', formatCurrency(snapshot.counts?.pix), cols));
-  lines.push(padLine('Credito', formatCurrency(snapshot.counts?.credit), cols));
-  lines.push(padLine('Debito', formatCurrency(snapshot.counts?.debit), cols));
-  lines.push(padLine('Dinheiro', formatCurrency(snapshot.counts?.cash), cols));
+  lines.push(columnsRow('PIX', formatCurrency(snapshot.counts?.pix)));
+  lines.push(columnsRow('Credito', formatCurrency(snapshot.counts?.credit)));
+  lines.push(columnsRow('Debito', formatCurrency(snapshot.counts?.debit)));
+  lines.push(columnsRow('Dinheiro', formatCurrency(snapshot.counts?.cash)));
   lines.push(divider);
   lines.push('RETIRADAS (SANGRIA / NF):');
-  lines.push(padLine(`Sangrias (${snapshot.sangriasCount || 0})`, formatCurrency(snapshot.totalSangrias), cols));
-  lines.push(padLine(`NFs Avulsas (${snapshot.nfsCount || 0})`, formatCurrency(snapshot.totalNfs), cols));
+  lines.push(columnsRow(`Sangrias (${snapshot.sangriasCount || 0})`, formatCurrency(snapshot.totalSangrias)));
+  lines.push(columnsRow(`NFs Avulsas (${snapshot.nfsCount || 0})`, formatCurrency(snapshot.totalNfs)));
   lines.push(divider);
-  lines.push(padLine('ESPECIE MOVIMENTADO', formatCurrency(snapshot.totalCashReported), cols));
-  lines.push(padLine('TOTAL REPORTADO', formatCurrency(snapshot.grandTotalReported), cols));
+  lines.push(columnsRow('ESPECIE MOVIMENTADO', formatCurrency(snapshot.totalCashReported)));
+  lines.push(columnsRow('TOTAL REPORTADO', formatCurrency(snapshot.grandTotalReported)));
 
   if (snapshot.observations) {
     lines.push(divider);
@@ -290,24 +335,65 @@ export function buildShiftCloseReceiptText(snapshot, fallbackCompany, fallbackSe
   }
 
   lines.push(divider);
-  lines.push('Assinatura Responsavel:');
+  lines.push('Assinatura do responsável:');
   lines.push('');
   lines.push('_'.repeat(cols));
-  lines.push(centerLine('Operador / Supervisor', cols));
+  lines.push(centeredRow('Operador / Supervisor'));
   lines.push('');
   lines.push('');
 
-  return lines.filter((line) => line !== null).join('\n');
+  return thermalDocument(lines, cols);
 }
+
+export const buildTestPageText = (...args) => thermalDocumentText(buildTestPageDocument(...args));
+export const buildReceiptText = (...args) => thermalDocumentText(buildReceiptDocument(...args));
+export const buildCheckoutReceiptText = (...args) => thermalDocumentText(buildCheckoutReceiptDocument(...args));
+export const buildCashMovementReceiptText = (...args) => thermalDocumentText(buildCashMovementReceiptDocument(...args));
+export const buildShiftCloseReceiptText = (...args) => thermalDocumentText(buildShiftCloseReceiptDocument(...args));
 
 function escapeHtml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-export function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWidth()) {
+export function renderThermalContent(document) {
+  if (!Array.isArray(document?.lines)) return '<pre>' + escapeHtml(document) + '</pre>';
+  return document.lines.map((line) => {
+    if (typeof line === 'string') {
+      if (!line) return '<div class="space"></div>';
+      const css = /^(CLIENTE\(S\)|PAGAMENTOS|OBSERVACOES|VALORES DECLARADOS|RETIRADAS|FUNDO DE TROCO)/.test(line) ? ' heading' : '';
+      return '<div class="text' + css + '">' + escapeHtml(line) + '</div>';
+    }
+    if (line.kind === 'divider') return '<div class="divider' + (line.symbol === '=' ? ' heavy' : '') + '"></div>';
+    if (line.kind === 'ruler') return '<div class="ruler">' + escapeHtml(line.text) + '</div>';
+    if (line.kind === 'center') return '<div class="center' + (line.emphasis ? ' heading' : '') + '">' + escapeHtml(line.text) + '</div>';
+
+    const total = /^(?:TOTAL(?:$| )|TROCO$|RECEBIDO$|VALOR:)/.test(String(line.label)) && /^-?R\$/.test(String(line.value));
+    const className = total ? 'columns total' : line.label === 'QTD ITEM' ? 'columns heading' : 'columns';
+    return '<div class="' + className + '"><span>' + escapeHtml(line.label) + '</span><span class="value">' + escapeHtml(line.value) + '</span></div>';
+  }).join('\n');
+}
+
+function readableLogo(value) {
+  if (typeof value !== 'string') return '';
+  if (/^data:image\/(?:jpe?g|png|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(value)) return value;
+  if (/^\/(?:api\/media\/branding\/|assets\/)[\w/.-]+$/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && !url.username && !url.password &&
+      /\/branding\/[\w-]+\/[a-f\d-]+\.(?:jpe?g|png|webp|gif)$/i.test(url.pathname)) return url.href;
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+export async function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWidth(), { logo } = {}) {
+  paperWidthMm = paperWidthMm === 58 ? 58 : 80;
+  const logoSrc = readableLogo(logo);
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
   iframe.style.right = '0';
@@ -315,6 +401,8 @@ export function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWi
   iframe.style.width = '0';
   iframe.style.height = '0';
   iframe.style.border = '0';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.title = 'Comprovante térmico';
   document.body.appendChild(iframe);
 
   const doc = iframe.contentWindow?.document;
@@ -323,7 +411,9 @@ export function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWi
     return;
   }
 
-  const fontSize = paperWidthMm === 58 ? '10px' : '11px';
+  const fontSize = paperWidthMm === 58 ? '9pt' : '10pt';
+  const rulerSize = paperWidthMm === 58 ? '10px' : '11px';
+  const printableWidth = paperWidthMm === 80 ? 72 : 58;
 
   doc.open();
   doc.write(`<!doctype html>
@@ -332,31 +422,50 @@ export function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWi
     <meta charset="utf-8" />
     <title>Impressao Termica</title>
     <style>
+      @font-face {
+        font-family: "Inter Tight";
+        src: url("/fonts/inter-tight-receipt-latin.woff2") format("woff2");
+        font-weight: 500 750;
+        font-style: normal;
+        font-display: swap;
+      }
       @page {
-        size: ${paperWidthMm}mm auto;
+        size: auto;
         margin: 0;
       }
       html, body {
         margin: 0;
-        padding: 3mm 2mm;
-        width: ${paperWidthMm}mm;
+        max-width: ${printableWidth}mm;
+        box-sizing: border-box;
         background: #fff;
         color: #000;
-        font-family: "Courier New", Courier, monospace;
+        font-family: "Inter Tight", Arial, sans-serif;
         font-size: ${fontSize};
-        line-height: 1.3;
+        font-weight: 500;
+        line-height: 1.34;
+        font-variant-numeric: tabular-nums;
       }
-      pre {
-        margin: 0;
-        white-space: pre-wrap;
-        word-break: break-word;
-        font-family: inherit;
-        font-size: inherit;
-      }
+      body { padding: 3mm 2mm; }
+      .logo { display: block; max-width: 80%; max-height: 20mm; object-fit: contain; margin: 0 auto 2mm; }
+      .divider { border-top: 1px solid #000; margin: 2mm 0; }
+      .divider.heavy { border-top-width: 2px; }
+      .space { height: 1.25mm; }
+      .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .text.heading { margin-bottom: .6mm; }
+      .heading, .total { font-weight: 750; }
+      .total { font-size: 1.1em; }
+      .center { text-align: center; overflow-wrap: anywhere; }
+      .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(2ch, max-content); gap: 2mm; align-items: baseline; padding-block: .25mm; break-inside: avoid; }
+      .columns.total { padding-block: .45mm; }
+      .columns span { min-width: 0; overflow-wrap: anywhere; }
+      .value { text-align: right; max-width: 32mm; }
+      .ruler, pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .ruler, pre { font: ${rulerSize} "Courier New", Courier, monospace; }
     </style>
   </head>
   <body>
-    <pre>${escapeHtml(text)}</pre>
+    ${logoSrc ? `<img class="logo" src="${escapeHtml(logoSrc)}" alt="" />` : ''}
+    ${renderThermalContent(text)}
   </body>
 </html>`);
   doc.close();
@@ -367,17 +476,43 @@ export function printThermalDocument(text, paperWidthMm = getSavedThermalPaperWi
     }
   };
 
-  setTimeout(() => {
-    const win = iframe.contentWindow;
-    if (!win) {
-      cleanup();
-      return;
+  const win = iframe.contentWindow;
+  if (!win) {
+    cleanup();
+    return false;
+  }
+
+  const image = doc.querySelector('.logo');
+  const pending = [];
+  if (image) pending.push(image.decode().catch(() => image.remove()));
+  if (doc.fonts && Array.isArray(text?.lines)) {
+    pending.push(doc.fonts.load('500 ' + fontSize + ' "Inter Tight"').catch(() => {}));
+    pending.push(doc.fonts.load('750 ' + fontSize + ' "Inter Tight"').catch(() => {}));
+  }
+  if (pending.length) {
+    let timeout;
+    try {
+      await Promise.race([Promise.allSettled(pending), new Promise((resolve) => { timeout = setTimeout(resolve, 1500); })]);
+      if (image && (!image.complete || !image.naturalWidth)) image.remove();
+    } finally {
+      clearTimeout(timeout);
     }
-    win.onafterprint = cleanup;
+  }
+  let cleanupTimer;
+  win.addEventListener('afterprint', () => {
+    clearTimeout(cleanupTimer);
+    cleanup();
+  }, { once: true });
+  cleanupTimer = setTimeout(cleanup, 120000);
+  try {
     win.focus();
     win.print();
-    setTimeout(cleanup, 3000);
-  }, 150);
+    return true;
+  } catch {
+    clearTimeout(cleanupTimer);
+    cleanup();
+    return false;
+  }
 }
 
 export function downloadTextFile(text, filename) {

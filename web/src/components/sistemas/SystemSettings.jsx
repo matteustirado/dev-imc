@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Plus, X, AlertTriangle, Camera, CalendarDays, Clock, Sparkles } from 'lucide-react';
 import { WEEK_DAYS } from './useSystem';
 
@@ -35,6 +35,9 @@ function formatMinutesEquivalence(rawMinutes) {
 
 export function SystemSettings({ formData, setFormData, activeTab }) {
   const logoInputRef = useRef(null);
+  const addressId = useId();
+  const [logoError, setLogoError] = useState('');
+  const logoReadRef = useRef(0);
   const scrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
 
@@ -67,12 +70,34 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
 
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    const request = ++logoReadRef.current;
+    setLogoError('');
+    const format = file.type ? /^image\/(png|jpe?g|webp|gif)$/i.test(file.type) : /\.(png|jpe?g|webp|gif)$/i.test(file.name);
+    if (!format || !file.size || file.size > 5 * 1024 * 1024) {
+      setLogoError('Escolha um PNG, JPG, WebP ou GIF de até 5 MB.');
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = (event) => setFormData((prev) => ({ ...prev, companyLogoBase64: event.target.result }));
+    reader.onerror = () => { if (logoReadRef.current === request) setLogoError('Não foi possível ler a imagem.'); };
+    reader.onload = async () => {
+      const value = file.type ? reader.result : reader.result.replace('application/octet-stream', /\.jpe?g$/i.test(file.name) ? 'image/jpeg' : 'image/' + file.name.split('.').at(-1).toLowerCase());
+      const image = new Image();
+      image.src = value;
+      try {
+        await image.decode();
+        if (logoReadRef.current !== request) return;
+        setFormData((prev) => ({ ...prev, companyLogoBase64: value }));
+      } catch {
+        if (logoReadRef.current === request) setLogoError('Não foi possível abrir a imagem.');
+      }
+    };
     reader.readAsDataURL(file);
   };
 
+  const [addressLine1 = '', addressLine2 = ''] = (formData.address || '').replace(/\r\n?/g, '\n').split('\n');
+  const updateAddress = (first, second) => setFormData((prev) => ({ ...prev, address: second ? first + '\n' + second : first }));
   const scheduleRules = formData.scheduleRules || [];
   const holidayWindows = formData.holidayWindows || [];
   const holidayDates = formData.holidayDates || [];
@@ -187,7 +212,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
             <div className="surface-solid rounded-3xl p-6 flex flex-col xl:flex-row gap-8 shadow-sm">
               <div className="flex flex-col gap-2 shrink-0">
                 <label className="text-xs font-semibold text-ink-muted pointer-events-none">Logo Oficial do Clube</label>
-                <div onClick={() => logoInputRef.current?.click()} className={`w-32 h-32 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group ${formData.companyLogoBase64 ? 'border border-solid-border-strong bg-solid-panel' : 'border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border'}`}>
+                <button type="button" aria-label="Selecionar logo da empresa" onClick={() => logoInputRef.current?.click()} className={`w-32 h-32 rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group ${formData.companyLogoBase64 ? 'border border-solid-border-strong bg-solid-panel' : 'border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border'}`}>
                   {formData.companyLogoBase64 ? (
                     <>
                       <img src={formData.companyLogoBase64} alt="Logo Preview" className="w-full h-full object-contain p-2" />
@@ -199,8 +224,9 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                       <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Upload</span>
                     </div>
                   )}
-                </div>
-                <input type="file" accept="image/*" ref={logoInputRef} onChange={handleLogoUpload} className="hidden" />
+                </button>
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" ref={logoInputRef} onChange={handleLogoUpload} className="hidden" />
+                {logoError && <p role="alert" className="max-w-40 text-xs text-danger">{logoError}</p>}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5 flex-1 relative z-10">
@@ -217,8 +243,11 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
                   <input type="text" value={formData.contactPhone} onChange={(e) => setFormData({ ...formData, contactPhone: e.target.value })} className="pos-input font-semibold tabular-nums" />
                 </div>
                 <div className="flex flex-col gap-1.5 md:col-span-2">
-                  <label className="text-[11px] font-bold uppercase text-ink-muted pointer-events-none">Endereço Completo</label>
-                  <input type="text" value={formData.address} onChange={(e) => setFormData({ ...formData, address: e.target.value })} className="pos-input font-semibold" />
+                  <label htmlFor={addressId + '-1'} className="text-[11px] font-bold uppercase text-ink-muted">Endereço do comprovante</label>
+                  <input id={addressId + '-1'} type="text" value={addressLine1} maxLength={Math.max(0, 191 - (addressLine2 ? addressLine2.length + 1 : 0))}
+                    onChange={(event) => updateAddress(event.target.value, addressLine2)} placeholder="Rua, número e complemento" className="pos-input font-semibold" />
+                  <input aria-label="Endereço, linha 2" type="text" value={addressLine2} maxLength={Math.max(0, 190 - addressLine1.length)}
+                    onChange={(event) => updateAddress(addressLine1, event.target.value)} placeholder="Bairro, cidade, UF e CEP" className="pos-input font-semibold" />
                 </div>
               </div>
             </div>
@@ -599,7 +628,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
 
               <ToggleSwitch label="Autoatendimento (Kiosks)" desc="Mantém o app web liberado para clientes criarem comandos e pedirem sozinhos." checked={formData.selfServiceEnabled} onChange={(v) => setFormData({ ...formData, selfServiceEnabled: v })} />
               <div className="h-px bg-solid-border my-2" />
-              <ToggleSwitch label="Impressão Automática de NF/Recibo" desc="Imprime instantaneamente sem exibir preview modal." checked={formData.autoPrintEnabled} onChange={(v) => setFormData({ ...formData, autoPrintEnabled: v })} />
+              <ToggleSwitch label="Impressão Automática de NF/Recibo" desc="A impressão sem confirmação depende do navegador e da impressora do terminal." checked={formData.autoPrintEnabled} onChange={(v) => setFormData({ ...formData, autoPrintEnabled: v })} />
               <ToggleSwitch label="Pulso para Abrir Gaveta" desc="Hardware: Dispara o comando RJ11 na impressora ao receber Dinheiro." checked={formData.cashDrawerPulse} onChange={(v) => setFormData({ ...formData, cashDrawerPulse: v })} />
             </div>
           )}

@@ -27,10 +27,9 @@ export function useSystem() {
   const saveMutation = useMutation({
     mutationFn: async (updatedData) => {
       await api.post('/system', updatedData);
-      return updatedData;
     },
-    onSuccess: (data) => {
-      queryClient.setQueryData(['systemSettings'], data);
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['printer-config'] });
       queryClient.invalidateQueries({ queryKey: ['systemSettings'] });
       queryClient.invalidateQueries({ queryKey: ['operational-summary'] });
     }

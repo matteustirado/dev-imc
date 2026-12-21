@@ -18,8 +18,10 @@ import { formatCurrency } from '../checkin/useCheckIn';
 import {
   getSavedThermalPaperWidth,
   setSavedThermalPaperWidth,
-  buildTestPageText,
-  buildReceiptText,
+  buildTestPageDocument,
+  buildReceiptDocument,
+  thermalDocumentText,
+  companyLogoForPrint,
   printThermalDocument,
   downloadTextFile
 } from './thermalPrinter';
@@ -36,6 +38,7 @@ export function PrinterModal({ originRect, onClose }) {
   const [searchError, setSearchError] = useState('');
   const [foundReceipt, setFoundReceipt] = useState(null);
   const [feedback, setFeedback] = useState('');
+  const [printError, setPrintError] = useState('');
 
   const { data: printerConfig } = useQuery({
     queryKey: ['printer-config'],
@@ -50,20 +53,18 @@ export function PrinterModal({ originRect, onClose }) {
     setPaperWidth(setSavedThermalPaperWidth(width));
   };
 
-  const testPageText = useMemo(() => {
-    return buildTestPageText({
+  const testPage = useMemo(() => {
+    return buildTestPageDocument({
       company: printerConfig?.company,
       operatorName: user?.name,
       paperWidth
     });
   }, [printerConfig?.company, user?.name, paperWidth]);
 
-  const receiptText = useMemo(() => {
-    if (!foundReceipt) return '';
-    return buildReceiptText(foundReceipt, paperWidth);
+  const receipt = useMemo(() => {
+    if (!foundReceipt) return null;
+    return buildReceiptDocument(foundReceipt, paperWidth);
   }, [foundReceipt, paperWidth]);
-
-  const activePreviewText = foundReceipt ? receiptText : testPageText;
 
   const showTempFeedback = (msg) => {
     setFeedback(msg);
@@ -92,23 +93,23 @@ export function PrinterModal({ originRect, onClose }) {
     }
   };
 
-  const handlePrintTest = () => {
-    printThermalDocument(testPageText, paperWidth);
-    showTempFeedback(`Teste de bobina ${paperWidth}mm enviado para a impressora.`);
+  const handlePrintTest = async () => {
+    setPrintError('');
+    const started = await printThermalDocument(testPage, paperWidth, { logo: companyLogoForPrint(printerConfig?.company) });
+    if (started) showTempFeedback(`Impressão do teste de ${paperWidth} mm solicitada.`);
+    else setPrintError('Não foi possível iniciar a impressão neste navegador.');
   };
 
-  const handlePrintReceipt = () => {
+  const handlePrintReceipt = async () => {
     if (!foundReceipt) return;
-    printThermalDocument(receiptText, paperWidth);
-    showTempFeedback(`Comprovante #${foundReceipt.shortCode} enviado para impressão.`);
+    setPrintError('');
+    const started = await printThermalDocument(receipt, paperWidth, { logo: companyLogoForPrint(foundReceipt.company) });
+    if (started) showTempFeedback(`Impressão da segunda via #${foundReceipt.shortCode} solicitada.`);
+    else setPrintError('Não foi possível iniciar a impressão neste navegador.');
   };
 
   const handleDownloadActive = () => {
-    if (foundReceipt) {
-      downloadTextFile(receiptText, `comprovante_${foundReceipt.shortCode}.txt`);
-    } else {
-      downloadTextFile(testPageText, `teste_impressora_${paperWidth}mm.txt`);
-    }
+    if (foundReceipt) downloadTextFile(thermalDocumentText(receipt), `comprovante_${foundReceipt.shortCode}.txt`);
   };
 
   const pillClass = (active) =>
@@ -127,7 +128,7 @@ export function PrinterModal({ originRect, onClose }) {
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-5xl h-[86vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl"
+        className="surface-glass-card relative w-full max-w-3xl max-h-[90dvh] rounded-4xl flex flex-col overflow-hidden shadow-2xl"
       >
         <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0" style={{ opacity: 0 }}>
 
@@ -156,18 +157,18 @@ export function PrinterModal({ originRect, onClose }) {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-6 p-6 md:p-8 overflow-y-auto lg:overflow-hidden no-scrollbar">
+          <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 md:p-6">
+            <div className="grid gap-4">
 
-            <div className="flex flex-col gap-5 min-h-0 lg:overflow-y-auto no-scrollbar">
-
+              {printError && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-xs font-semibold text-danger">{printError}</p>}
               {feedback && (
-                <div className="px-4 py-3 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
+                <div role="status" className="px-4 py-3 rounded-2xl bg-success-soft border border-success/30 text-success text-xs font-bold flex items-center gap-2 shrink-0">
                   <CheckCircle2 size={15} />
                   <span>{feedback}</span>
                 </div>
               )}
 
-              <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4 shrink-0">
+              <div className="surface-solid rounded-3xl p-4 sm:p-5 border border-solid-border-strong flex flex-col gap-4 shrink-0">
                 <div className="flex items-center justify-between gap-3 border-b border-solid-border pb-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
@@ -188,10 +189,8 @@ export function PrinterModal({ originRect, onClose }) {
                     <strong className="text-ink truncate">{printerConfig?.company?.name || 'Carregando...'}</strong>
                   </div>
                   <div className="p-3 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-0.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Auto-Impressão</span>
-                    <strong className={printerConfig?.autoPrintEnabled ? 'text-success' : 'text-ink-muted'}>
-                      {printerConfig?.autoPrintEnabled ? 'Ativada' : 'Manual'}
-                    </strong>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Bobina</span>
+                    <strong className="text-ink">{paperWidth} mm</strong>
                   </div>
                 </div>
 
@@ -204,7 +203,7 @@ export function PrinterModal({ originRect, onClose }) {
                 </button>
               </div>
 
-              <div className="surface-solid rounded-3xl p-5 border border-solid-border-strong flex flex-col gap-4 shrink-0">
+              <div className="surface-solid rounded-3xl p-4 sm:p-5 border border-solid-border-strong flex flex-col gap-4 shrink-0">
                 <div className="flex items-center justify-between gap-3 border-b border-solid-border pb-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
@@ -240,7 +239,7 @@ export function PrinterModal({ originRect, onClose }) {
                       type="text"
                       value={searchCode}
                       onChange={(e) => setSearchCode(e.target.value.toUpperCase())}
-                      placeholder="Código do cliente / comanda..."
+                      placeholder="Código da comanda, D-Code ou pulseira" aria-label="Código para reimpressão"
                       className="pos-input w-full h-11! pl-10! pr-3! rounded-xl! text-xs font-bold uppercase"
                     />
                   </div>
@@ -269,7 +268,7 @@ export function PrinterModal({ originRect, onClose }) {
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-ink-muted font-semibold">Cliente(s)</span>
-                      <strong className="text-ink truncate max-w-56">
+                      <strong className="text-ink min-w-0 truncate max-w-56">
                         {foundReceipt.accounts.map((a) => `${a.guestName} (${a.comandaCode})`).join(', ')}
                       </strong>
                     </div>
@@ -287,49 +286,18 @@ export function PrinterModal({ originRect, onClose }) {
                     </div>
                   </div>
                 )}
+                {foundReceipt && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <button type="button" onClick={handleDownloadActive} className="voucher-secondary flex items-center gap-2">
+                      <Download size={15} aria-hidden="true" /> Baixar .txt
+                    </button>
+                    <button type="button" onClick={handlePrintReceipt} className="btn-primary flex items-center gap-2">
+                      <Printer size={15} aria-hidden="true" /> Imprimir segunda via
+                    </button>
+                  </div>
+                )}
               </div>
 
-            </div>
-
-            <div className="surface-solid rounded-3xl border border-solid-border-strong flex flex-col min-h-0 overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-solid-border bg-solid-panel/60 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex flex-col min-w-0">
-                  <strong className="text-xs font-bold text-ink truncate">
-                    {foundReceipt ? `Prévia · Comprovante #${foundReceipt.shortCode}` : `Prévia · Página de Teste (${paperWidth}mm)`}
-                  </strong>
-                  <span className="text-[10px] text-ink-muted">Formatação exata enviada à bobina</span>
-                </div>
-                <span className="px-2.5 py-1 rounded-lg bg-solid-card border border-solid-border text-[10px] font-bold text-ink-muted tabular-nums shrink-0">
-                  {paperWidth}mm
-                </span>
-              </div>
-
-              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-5 flex justify-center bg-black/25">
-                <div
-                  className="bg-[#fdfaf2] text-[#111827] rounded-xl shadow-2xl p-4 h-fit border border-black/10 font-mono text-[11px] leading-[1.35] whitespace-pre overflow-x-auto"
-                  style={{ width: paperWidth === 58 ? '260px' : '335px' }}
-                >
-                  {activePreviewText}
-                </div>
-              </div>
-
-              <div className="p-4 border-t border-solid-border bg-solid-panel/60 flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleDownloadActive}
-                  className="btn-secondary h-11 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer border border-solid-border-strong shrink-0"
-                >
-                  <Download size={15} /> Baixar .txt
-                </button>
-                <button
-                  type="button"
-                  onClick={foundReceipt ? handlePrintReceipt : handlePrintTest}
-                  className="btn-primary flex-1 h-11! rounded-xl! text-xs! font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Printer size={15} />
-                  {foundReceipt ? 'Imprimir Comprovante' : 'Imprimir Teste'}
-                </button>
-              </div>
             </div>
 
           </div>
