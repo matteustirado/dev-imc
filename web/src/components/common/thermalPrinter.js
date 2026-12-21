@@ -1,3 +1,4 @@
+const receiptFontUrl = new URL('../../assets/receipt-font/inter-tight-receipt-latin.woff2', import.meta.url).href;
 const formatCurrency = (value) => 'R$ ' + (Number(value) || 0).toFixed(2).replace('.', ',');
 
 export const thermalColumns = (paperWidth) => paperWidth === 58 ? 32 : 38;
@@ -424,7 +425,7 @@ export async function printThermalDocument(text, paperWidthMm = getSavedThermalP
     <style>
       @font-face {
         font-family: "Inter Tight";
-        src: url("/fonts/inter-tight-receipt-latin.woff2") format("woff2");
+        src: url("${receiptFontUrl}") format("woff2");
         font-weight: 500 750;
         font-style: normal;
         font-display: swap;
