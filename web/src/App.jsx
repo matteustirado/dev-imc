@@ -443,6 +443,7 @@ function AppContent() {
     };
 
     const invalidateClients = () => {
+      queryClient.invalidateQueries({ queryKey: ['guest-blocks'] });
       queryClient.invalidateQueries({ queryKey: ['clients'] });
       queryClient.invalidateQueries({ queryKey: ['client-detail'] });
     };

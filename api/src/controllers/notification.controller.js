@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { CLIENT_BLOCK_APPROVAL, CLIENT_BLOCK_RESULT } from '../services/clientBlockReview.service.js';
 import {
   dispatchNotification,
   dispatchApprovalRequest,
@@ -85,8 +86,19 @@ export const getNotifications = async (req, res) => {
       })
     ]);
 
+    const feedbackIds = rows.flatMap(({ notification }) => notification.metadata?.type === CLIENT_BLOCK_RESULT && notification.metadata.incidentId ? [notification.metadata.incidentId] : []);
+    const feedback = feedbackIds.length ? await prisma.incident.findMany({
+      where: { id: { in: feedbackIds }, userId, unitId: req.user.unitId, feedbackRequestedAt: { not: null } }, select: { id: true }
+    }) : [];
+    const feedbackSent = new Set(feedback.map(({ id }) => id));
+    const notices = rows.map((row) => {
+      const record = formatNotificationRecord(row);
+      return record.metadata?.type === CLIENT_BLOCK_RESULT
+        ? { ...record, metadata: { ...record.metadata, feedbackSent: feedbackSent.has(record.metadata.incidentId) } }
+        : record;
+    });
     return res.json({
-      notifications: rows.map(formatNotificationRecord),
+      notifications: notices,
       totalUnread,
       pendingConfirmations
     });
@@ -450,6 +462,10 @@ export const decideApprovalRequest = async (req, res) => {
 
       if (!notif || !notif.metadata?.isApprovalRequest) {
         throw { status: 404, message: 'Solicitação de aprovação não encontrada.' };
+      }
+
+      if (notif.metadata.approvalType === CLIENT_BLOCK_APPROVAL) {
+        throw { status: 400, message: 'Abra os detalhes da ocorrência para decidir.' };
       }
 
       if (actor.role !== 'DEVELOPER' && notif.unitId !== actor.unitId) {

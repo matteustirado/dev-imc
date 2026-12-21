@@ -1,10 +1,11 @@
 import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
+import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ConsumptionModal } from '../components/consumo/ConsumptionModal';
 import { CheckInModal } from '../components/checkin/CheckInModal';
+import { ClientBlockModal } from '../components/checkout/ClientBlockModal';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
 import { CloseModal } from '../components/fechamento/CloseModal';
@@ -54,6 +55,7 @@ export function Operational({ unitId, currentView }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isDeveloper = user?.role === 'DEVELOPER';
+  const canRequestClientBlock = user?.role === 'SUPERVISOR';
   const [activeModalConfig, setActiveModalConfig] = useState(null);
   const [showDevOpenShift, setShowDevOpenShift] = useState(false);
 
@@ -265,10 +267,18 @@ export function Operational({ unitId, currentView }) {
                 <ShoppingCart size={18} className="opacity-70 shrink-0" aria-hidden="true" />
                 <span className="text-[11px] font-bold opacity-80 text-center leading-tight">Consumo</span>
               </button>
-              <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
+              <div className="min-w-0 rounded-2xl bg-current/5 border border-current/10 overflow-hidden">
+              <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="w-full flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Checkout</span>
               </button>
+              {canRequestClientBlock && (
+                <button type="button" onClick={(e) => handleOpenModal('client_block', e)}
+                  className="flex w-full min-h-8 items-center justify-center gap-1 border-t border-current/10 px-1 text-center text-[10px] font-bold cursor-pointer">
+                  <ShieldAlert size={12} className="shrink-0" aria-hidden="true" /> Bloquear cliente
+                </button>
+              )}
+              </div>
               <button type="button" onClick={(e) => handleOpenModal('retorno', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <RotateCcw size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Retorno</span>
@@ -393,6 +403,7 @@ export function Operational({ unitId, currentView }) {
 
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'client_block' && canRequestClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}

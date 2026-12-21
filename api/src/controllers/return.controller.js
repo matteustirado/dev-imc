@@ -57,7 +57,8 @@ export const getEligibleReturns = async (req, res) => {
         status: 'CLOSED',
         returnUntil: { gt: now },
         shift: { unitId },
-        player: { isBlocked: false }
+        player: { isBlocked: false },
+        OR: [{ clientAccountId: null }, { clientAccount: { isBlocked: false } }]
       },
       include: {
         player: true,
@@ -137,6 +138,7 @@ export const reopenCheckIn = async (req, res) => {
         where: { id: checkInId, shift: { unitId } },
         include: {
           player: true,
+          clientAccount: { select: { isBlocked: true } },
           locker: { include: { tier: true } }
         }
       });
@@ -153,7 +155,7 @@ export const reopenCheckIn = async (req, res) => {
         throw { status: 400, message: 'O prazo de retorno desta comanda já expirou.' };
       }
 
-      if (originalCheckIn.player?.isBlocked) {
+      if (originalCheckIn.player?.isBlocked || originalCheckIn.clientAccount?.isBlocked) {
         throw { status: 403, message: 'Este cliente possui bloqueio ativo e não pode retornar.' };
       }
 

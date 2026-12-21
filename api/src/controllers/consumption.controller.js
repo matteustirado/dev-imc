@@ -195,7 +195,7 @@ export const getCustomerTab = async (req, res) => {
 
     const freeAllowances = buildFreeAllowances(checkIn);
     const clientAccountBlocked = Boolean(checkIn.clientAccount?.isBlocked);
-    const isConsumptionBlocked = Boolean(checkIn.consumptionBlocked || clientAccountBlocked);
+    const isConsumptionBlocked = Boolean(checkIn.consumptionBlocked || clientAccountBlocked || checkIn.player?.isBlocked);
 
     return res.json({
       checkInId: checkIn.id,
@@ -319,7 +319,7 @@ export const createConsumptionOrder = async (req, res) => {
         throw { status: 404, message: 'Comanda ativa não encontrada.' };
       }
 
-      if (checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked) {
+      if (checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked || checkIn.player?.isBlocked) {
         throw {
           status: 403,
           message: checkIn.clientAccount?.isBlocked

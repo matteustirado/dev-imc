@@ -35,6 +35,7 @@ import healthRoutes from './routes/health.routes.js';
 import supportRoutes from './routes/support.routes.js';
 import chatRoutes from './routes/chat.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
+import clientBlockRoutes from './routes/clientBlock.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import printerRoutes from './routes/printer.routes.js';
 import djRoutes from './routes/dj/index.js';
@@ -154,6 +155,7 @@ app.use('/api/operational', defaultJson, operationalRoutes);
 app.use('/api/reports', defaultJson, reportsRoutes);
 app.use('/api/chat', defaultJson, chatRoutes);
 app.use('/api/notifications', defaultJson, notificationRoutes);
+app.use('/api/client-blocks', defaultJson, clientBlockRoutes);
 app.use('/api/printer', defaultJson, printerRoutes);
 
 app.use((err, _req, res, next) => {

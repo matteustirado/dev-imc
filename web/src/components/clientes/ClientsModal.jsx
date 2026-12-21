@@ -5,12 +5,14 @@ import { useDragScroll } from '../checkin/useCheckIn';
 import { useClients, CLIENT_FILTER_OPTIONS } from './useClients';
 import { ClientDetailPanel } from './ClientDetailPanel';
 import { ClientActionDialogs } from './ClientActionDialogs';
+import { GuestBlockList } from './GuestBlockList';
 
-export function ClientsModal({ originRect, onClose }) {
+export function ClientsModal({ originRect, onClose, unitId }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
   const filterScrollDrag = useDragScroll('x');
   const listScrollDrag = useDragScroll('y');
 
+  const [showGuestBlocks, setShowGuestBlocks] = useState(false);
   const [filter, setFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -274,7 +276,12 @@ export function ClientsModal({ originRect, onClose }) {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col p-6 md:p-8 gap-4">
+          <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-6 md:p-8 gap-4">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-secondary" aria-pressed={!showGuestBlocks} onClick={() => setShowGuestBlocks(false)}>Contas do portal</button>
+              <button type="button" className="btn-secondary" aria-pressed={showGuestBlocks} onClick={() => setShowGuestBlocks(true)}>Bloqueados avulsos</button>
+            </div>
+            {showGuestBlocks ? <GuestBlockList management unitId={unitId} /> : <>
             <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm border border-solid-border-strong">
               <div
                 {...filterScrollDrag.scrollProps}
@@ -431,6 +438,7 @@ export function ClientsModal({ originRect, onClose }) {
                 />
               </div>
             )}
+            </>}
           </div>
 
           <ClientActionDialogs

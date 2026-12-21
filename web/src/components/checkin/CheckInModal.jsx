@@ -104,6 +104,7 @@ export function CheckInModal({ unitId, onClose }) {
             )}
             <CheckInCanvas
               checkIn={checkIn}
+              unitId={unitId}
               onOpenLockerMap={(rect) => {
                 setMapOriginRect(rect);
                 setShowMap(true);

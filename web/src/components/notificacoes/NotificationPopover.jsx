@@ -15,6 +15,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useNotifications } from './useNotifications';
+import { ClientBlockReview, ClientBlockFeedback } from './ClientBlockNotification';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveEffectiveRole } from '../../utils/rbac';
 
@@ -102,7 +103,7 @@ export function NotificationPopover({ isOpen, onClose }) {
 
   const handlePointerDown = (e) => {
     if (e.button !== 0 || e.pointerType === 'touch') return;
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, input, textarea, select, a, [contenteditable]')) return;
     if (!listScrollRef.current) return;
     drag.current.isDown = true;
     drag.current.dragged = false;
@@ -226,6 +227,8 @@ export function NotificationPopover({ isOpen, onClose }) {
               const Icon = meta.icon;
               const isApproval = Boolean(item.isApprovalRequest || item.metadata?.isApprovalRequest);
               const approvalStatus = item.approvalStatus || item.metadata?.approvalStatus || null;
+              const isBlockReview = item.metadata?.approvalType === 'CLIENT_BLOCK_INCIDENT';
+              const isBlockResult = item.metadata?.type === 'CLIENT_BLOCK_RESULT';
               const isConfirming = isConfirmingId === item.id;
               const isDeciding = isDecidingId === item.id;
 
@@ -262,7 +265,9 @@ export function NotificationPopover({ isOpen, onClose }) {
                     </div>
                   </div>
 
-                  {item.requiresConfirmation && (
+                  {isBlockReview && <ClientBlockReview notification={item} canReview={user?.role === 'ADMIN'} />}
+                  {isBlockResult && <ClientBlockFeedback notification={item} />}
+                  {!isBlockReview && item.requiresConfirmation && (
                     <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-2">
                       {item.confirmedAt ? (
                         isApproval && approvalStatus === 'REJECTED' ? (

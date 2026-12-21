@@ -8,7 +8,7 @@ import { resolveEffectiveRole } from '../utils/rbac';
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
-import { BlockConsumptionModal } from '../components/checkout/BlockConsumptionModal';
+import { ClientBlockModal } from '../components/checkout/ClientBlockModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
 import { BlockReturnsModal } from '../components/retorno/BlockReturnsModal';
 import { CloseModal } from '../components/fechamento/CloseModal';
@@ -33,6 +33,7 @@ export function Dashboard({ unitId, currentView }) {
   const { user } = useAuth();
   const effectiveRole = resolveEffectiveRole(user);
   const isDeveloper = user?.role === 'DEVELOPER';
+  const canRequestClientBlock = user?.role === 'SUPERVISOR';
   const canAccessClients = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
   const canAccessReports = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
   const canAccessSystems = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
@@ -91,7 +92,7 @@ export function Dashboard({ unitId, currentView }) {
 
   const getActiveGroup = () => {
     if (!activeModalConfig) return null;
-    if (['checkin', 'checkout', 'retorno', 'fechamento', 'launch_consumption', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
+    if (['checkin', 'checkout', 'retorno', 'fechamento', 'launch_consumption', 'client_block', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
     if (['team', 'clientes', 'armarios', 'cardapio', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
     return null;
   };
@@ -177,11 +178,13 @@ export function Dashboard({ unitId, currentView }) {
               </div>
             </div>
 
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button type="button" onClick={(e) => handleOpenModal('block_consumption', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-                <span>Bloquear Consumo</span><Lock size={14} className="text-danger shrink-0" />
-              </button>
-            </div>
+            {canRequestClientBlock && (
+              <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+                <button type="button" onClick={(e) => handleOpenModal('client_block', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+                  <span>Bloquear cliente</span><Lock size={14} className="text-danger shrink-0" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div onClick={(e) => handleOpenModal('retorno', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
@@ -263,14 +266,14 @@ export function Dashboard({ unitId, currentView }) {
 
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'client_block' && canRequestClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
 
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'team' && <TeamModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'clientes' && canAccessClients && <ClientsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'clientes' && canAccessClients && <ClientsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} unitId={unitId} />}
         {activeModalConfig?.id === 'cardapio' && <MenuModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'relatorios' && canAccessReports && <ReportsModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

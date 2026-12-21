@@ -18,8 +18,9 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from './useCheckIn';
 import { ClientLocaleFlags } from '../common/ClientLocaleFlags';
+import { GuestBlockList } from '../clientes/GuestBlockList';
 
-export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
+export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
   const { state, actions, drags } = checkIn;
 
   const searchId = useId();
@@ -89,6 +90,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
         </div>
 
         {state.accessMode === 'name' ? (
+          <>
           <div className="flex items-center gap-2.5">
             <WristbandButton state={state} onToggle={handleNfcCardClick} />
             <input
@@ -105,6 +107,8 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
               onChange={actions.setClientLocale}
             />
           </div>
+          <GuestBlockList name={state.guestName} unitId={unitId} />
+          </>
         ) : (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2.5">

@@ -470,14 +470,32 @@ model Incident {
   playerId    String?
   userId      String
   category    String
-  report      String
-  actionTaken String?
-  isBlock     Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  report                 String    @db.Text
+  actionTaken            String?
+  isBlock                Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  unitId                 String?
+  subjectClientAccountId String?
+  subjectName            String?
+  subjectUsername        String?
+  incidentKind           String?   @db.VarChar(40)
+  blockReason            String?
+  location               String?
+  occurredAt             DateTime?
+  attachment             Bytes?    @db.MediumBlob
+  reviewStatus           String?   @db.VarChar(16)
+  approvalNotificationId String?   @unique
+  reviewedById           String?
+  reviewedAt             DateTime?
+  reviewNote             String?
+  feedbackRequestedAt    DateTime?
+  pendingKey             String?   @unique
 
   checkIn     CheckIn? @relation(fields: [checkInId], references: [id])
   player      Player?  @relation(fields: [playerId], references: [id])
   user        User     @relation(fields: [userId], references: [id])
+
+  @@index([unitId, createdAt])
 }
 
 model UnitSettings {

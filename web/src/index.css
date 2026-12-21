@@ -1761,6 +1761,14 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
 }
 
 @layer components {
+  .block-identification-time { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .5rem; align-items: start; }
+  .block-identification-time .glass-date-trigger { gap: .25rem; padding-inline: .45rem; white-space: nowrap; }
+  .block-identification-time .glass-date-trigger svg { width: .9rem; }
+  .block-identification-time input { width: 100%; padding-inline: .45rem; min-height: 2.85rem; }
+  .block-identification-time :is(.glass-date-label, .lost-field > span) { font-size: .8125rem; line-height: 1.2rem; }
+  .block-identification-time .lost-field { gap: .35rem; }
+  .block-incident-fields { grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 40rem) { .block-incident-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .menu-window { --lost-gutter: clamp(.85rem, 3vw, 1.5rem); }
   .menu-management, .menu-sale { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; padding: .9rem var(--lost-gutter) .5rem; }
   .menu-tools, .menu-filter-top { display: grid; min-width: 0; gap: .6rem; align-items: center; }
