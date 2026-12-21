@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { issueClosePrintGrant } from '../services/closePrintGrant.service.js';
 import { isQaShift } from '../services/qaShift.service.js';
 import {
   dispatchNotification,
@@ -677,7 +678,8 @@ export const finalizeShiftClose = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      ...outcome
+      ...outcome,
+      ...(process.env.STAFF_DIRECT_PRINT_ENABLED === 'true' ? { closePrintGrant: issueClosePrintGrant({ actorId, unitId, shiftId:outcome.shiftId }) } : {})
     });
   } catch (error) {
     if (error.status) {

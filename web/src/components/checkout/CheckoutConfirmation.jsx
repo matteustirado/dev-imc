@@ -1,7 +1,7 @@
 import { CheckCircle2, Pause, X } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
 
-export function CheckoutConfirmation({ checkout }) {
+export function CheckoutConfirmation({ checkout, printMessage }) {
   const { state, actions } = checkout;
   const { confirmationData, remainingMs, isCardHovered } = state;
 
@@ -24,7 +24,7 @@ export function CheckoutConfirmation({ checkout }) {
             </div>
             <div>
               <h2 className="text-lg font-bold tracking-tight leading-tight">Conta Fechada!</h2>
-              <p className="text-xs opacity-60 mt-0.5">Comprovante em impressão</p>
+              <p className="text-xs opacity-60 mt-0.5" role="status">{printMessage || 'Preparando comprovante…'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">

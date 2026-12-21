@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
+import { printOperationalReceipt } from './directPrint';
+import { DirectPrinterSettings } from './DirectPrinterSettings';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { formatCurrency } from '../checkin/useCheckIn';
 import {
@@ -22,7 +24,6 @@ import {
   buildReceiptDocument,
   thermalDocumentText,
   companyLogoForPrint,
-  printThermalDocument,
   downloadTextFile
 } from './thermalPrinter';
 
@@ -52,14 +53,6 @@ export function PrinterModal({ originRect, onClose }) {
   const handleSelectWidth = (width) => {
     setPaperWidth(setSavedThermalPaperWidth(width));
   };
-
-  const testPage = useMemo(() => {
-    return buildTestPageDocument({
-      company: printerConfig?.company,
-      operatorName: user?.name,
-      paperWidth
-    });
-  }, [printerConfig?.company, user?.name, paperWidth]);
 
   const receipt = useMemo(() => {
     if (!foundReceipt) return null;
@@ -95,17 +88,21 @@ export function PrinterModal({ originRect, onClose }) {
 
   const handlePrintTest = async () => {
     setPrintError('');
-    const started = await printThermalDocument(testPage, paperWidth, { logo: companyLogoForPrint(printerConfig?.company) });
-    if (started) showTempFeedback(`Impressão do teste de ${paperWidth} mm solicitada.`);
-    else setPrintError('Não foi possível iniciar a impressão neste navegador.');
+    const result = await printOperationalReceipt((targetWidth) => buildTestPageDocument({
+      company:printerConfig?.company, operatorName:user?.name, paperWidth:targetWidth
+    }), { logo:companyLogoForPrint(printerConfig?.company) });
+    if (result.ok) showTempFeedback(result.station ? 'Encaminhado à fila: ' + result.station : 'Impressão do teste solicitada.');
+    else if (!result.cancelled) setPrintError(result.message);
   };
 
   const handlePrintReceipt = async () => {
     if (!foundReceipt) return;
     setPrintError('');
-    const started = await printThermalDocument(receipt, paperWidth, { logo: companyLogoForPrint(foundReceipt.company) });
-    if (started) showTempFeedback(`Impressão da segunda via #${foundReceipt.shortCode} solicitada.`);
-    else setPrintError('Não foi possível iniciar a impressão neste navegador.');
+    const result = await printOperationalReceipt((targetWidth) => buildReceiptDocument(foundReceipt, targetWidth), {
+      logo:companyLogoForPrint(foundReceipt.company)
+    });
+    if (result.ok) showTempFeedback(result.station ? 'Encaminhado à fila: ' + result.station : 'Impressão da segunda via solicitada.');
+    else if (!result.cancelled) setPrintError(result.message);
   };
 
   const handleDownloadActive = () => {
@@ -159,6 +156,7 @@ export function PrinterModal({ originRect, onClose }) {
 
           <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 md:p-6">
             <div className="grid gap-4">
+              <DirectPrinterSettings user={user} paperWidth={paperWidth} />
 
               {printError && <p role="alert" className="rounded-xl bg-danger-soft p-3 text-xs font-semibold text-danger">{printError}</p>}
               {feedback && (

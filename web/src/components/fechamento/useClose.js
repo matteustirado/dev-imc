@@ -4,12 +4,11 @@ import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveEffectiveRole } from '../../utils/rbac';
 import { useSystem } from '../sistemas/useSystem';
+import { printOperationalReceipt } from '../common/directPrint';
 import {
-  getSavedThermalPaperWidth,
   buildCashMovementReceiptDocument,
   buildShiftCloseReceiptDocument,
-  companyLogoForPrint,
-  printThermalDocument
+  companyLogoForPrint
 } from '../common/thermalPrinter';
 
 const CONFIRMATION_DURATION_MS = 5000;
@@ -186,9 +185,8 @@ export function useClose(unitId, onShiftClosed) {
   };
 
   const printWithdrawalReceipt = useCallback(
-    ({ typeLabel, amount, reason, fiscalNumber, occurredAt, actorName, receiptCompany, shiftShortCode, isReprint = false }) => {
-      const paperWidth = getSavedThermalPaperWidth();
-      const text = buildCashMovementReceiptDocument({
+    ({ movementId, typeLabel, amount, reason, fiscalNumber, occurredAt, actorName, receiptCompany, shiftShortCode, isReprint = false }) => {
+      const build = (paperWidth) => buildCashMovementReceiptDocument({
         typeLabel,
         amount,
         reason,
@@ -201,7 +199,10 @@ export function useClose(unitId, onShiftClosed) {
         isReprint,
         paperWidth
       });
-      printThermalDocument(text, paperWidth, { logo: companyLogoForPrint(receiptCompany || company, systemState.settings) });
+      void printOperationalReceipt(build, {
+        requestKey:!isReprint && movementId ? 'movement:' + movementId : undefined,
+        logo:companyLogoForPrint(receiptCompany || company, systemState.settings)
+      }).then((result) => { if (!result.ok && !result.cancelled) setApiError(result.message); });
     },
     [company, shift?.shortCode, systemState.settings, user?.name]
   );
@@ -223,6 +224,7 @@ export function useClose(unitId, onShiftClosed) {
           printedMovementIdsRef.current.add(mov.id);
           const label = mov.kind === 'WITHDRAWAL' ? 'SANGRIA' : 'NF AVULSA';
           printWithdrawalReceipt({
+            movementId:mov.id,
             typeLabel: label,
             amount: mov.amount,
             reason: mov.kind === 'FISCAL_EXPENSE' ? mov.reason : '',
@@ -248,12 +250,16 @@ export function useClose(unitId, onShiftClosed) {
 
   const printCloseReceipt = useCallback(
     (snapshot, isReprint = false) => {
-      const paperWidth = getSavedThermalPaperWidth();
-      const text = buildShiftCloseReceiptDocument(snapshot, company, systemState.settings, {
+      const build = (paperWidth) => buildShiftCloseReceiptDocument(snapshot, company, systemState.settings, {
         isReprint,
         paperWidth
       });
-      printThermalDocument(text, paperWidth, { logo: companyLogoForPrint(snapshot.company || company, systemState.settings) });
+      void printOperationalReceipt(build, {
+        logo:companyLogoForPrint(snapshot.company || company, systemState.settings),
+        closureGrant:snapshot.closePrintGrant,
+        legacyBrowser:!snapshot.closePrintGrant,
+        requestKey:(isReprint ? 'close-copy:' : 'close:') + snapshot.shiftId
+      }).then((result) => { if (!result.ok && !result.cancelled) setApiError(result.message); });
     },
     [company, systemState.settings]
   );
@@ -320,6 +326,7 @@ export function useClose(unitId, onShiftClosed) {
       }
       const label = variables.kind === 'WITHDRAWAL' ? 'SANGRIA' : 'NF AVULSA';
       printWithdrawalReceipt({
+        movementId:data.movement.id,
         typeLabel: label,
         amount: data.movement.amount,
         reason: variables.kind === 'FISCAL_EXPENSE' ? data.movement.reason : '',

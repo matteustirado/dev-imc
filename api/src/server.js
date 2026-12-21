@@ -38,6 +38,7 @@ import notificationRoutes from './routes/notification.routes.js';
 import clientBlockRoutes from './routes/clientBlock.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import printerRoutes from './routes/printer.routes.js';
+import directPrintRoutes from './routes/directPrint.routes.js';
 import djRoutes from './routes/dj/index.js';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -156,6 +157,7 @@ app.use('/api/reports', defaultJson, reportsRoutes);
 app.use('/api/chat', defaultJson, chatRoutes);
 app.use('/api/notifications', defaultJson, notificationRoutes);
 app.use('/api/client-blocks', defaultJson, clientBlockRoutes);
+app.use('/api/printer/direct', defaultJson, directPrintRoutes);
 app.use('/api/printer', defaultJson, printerRoutes);
 
 app.use((err, _req, res, next) => {

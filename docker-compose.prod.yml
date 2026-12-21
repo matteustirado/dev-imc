@@ -38,6 +38,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      STAFF_DIRECT_PRINT_ENABLED: ${STAFF_DIRECT_PRINT_ENABLED:-false}
       TZ: America/Sao_Paulo
       DB_HOST: db
       DB_PORT: 3306
@@ -74,6 +75,8 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile
+      args:
+        VITE_VORTICE_PRINT_INSTALLER_URL: ${VITE_VORTICE_PRINT_INSTALLER_URL:-}
     container_name: vortice_web_prod
     restart: unless-stopped
     depends_on:
@@ -81,6 +84,7 @@ services:
         condition: service_healthy
     volumes:
       - /opt/vortice/updates/telao:/var/www/updates/telao:ro
+      - /opt/vortice/updates/print:/var/www/downloads:ro
     networks:
       - vortice_net
     healthcheck:

@@ -13,6 +13,8 @@ model Unit {
   isActive                   Boolean                 @default(true)
   createdAt                  DateTime                @default(now())
 
+  directPrintConfig          DirectPrintConfig?
+  directPrintStations        DirectPrintStation[]
   wristbandRecords           Wristband[]
   categoryRecords            Category[]
   productRecords             Product[]
@@ -2099,4 +2101,55 @@ model DjSuggestion {
   unit      Unit               @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   @@index([unitId, status, createdAt])
+}
+
+model DirectPrintConfig {
+  unitId        String @id
+  mainStationId String?
+  unit          Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+}
+
+model DirectPrintStation {
+  id               String    @id @default(uuid())
+  unitId           String
+  browserId        String
+  label            String
+  paperWidth       Int
+  enabled          Boolean   @default(true)
+  ready            Boolean   @default(false)
+  lastSeenAt       DateTime?
+  pairingHash      String?   @unique @db.VarChar(64)
+  pairingExpiresAt DateTime?
+  tokenHash        String?   @unique @db.VarChar(64)
+  unit             Unit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  jobs             DirectPrintJob[]
+
+  @@unique([unitId, browserId])
+}
+
+model DirectPrintJob {
+  id         String             @id @default(uuid())
+  stationId  String
+  unitId     String
+  actorId    String
+  requestKey String             @db.VarChar(96)
+  status     DirectPrintStatus  @default(QUEUED)
+  payload    Bytes?             @db.MediumBlob
+  createdAt  DateTime           @default(now())
+  expiresAt  DateTime
+  claimedAt  DateTime?
+  station    DirectPrintStation @relation(fields: [stationId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, requestKey])
+  @@index([stationId, status, expiresAt])
+  @@index([status, expiresAt])
+}
+
+enum DirectPrintStatus {
+  QUEUED
+  CLAIMED
+  SPOOLED
+  EXPIRED
+  REJECTED
+  UNKNOWN
 }
