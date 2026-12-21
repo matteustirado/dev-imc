@@ -14,6 +14,9 @@ test('lista somente bloqueios aprovados e ativos de avulsos da unidade', () => {
   assert.deepEqual(scope.AND[0].OR, [{ subjectName: { startsWith: 'Matheus' } }, { subjectName: { contains: ' Matheus' } }]);
   assert.equal(scope.AND.length, 2);
   assert.equal(guestBlockWhere('unit-a', '___'), null);
+  assert.equal(guestBlockWhere('unit-a', 'Ma', now), null);
+  assert.equal(guestBlockWhere('unit-a', 'M', now, 2), null);
+  assert.deepEqual(guestBlockWhere('unit-a', 'Ma', now, 2).AND[0].OR[0], { subjectName: { startsWith: 'Ma' } });
   assert.equal(guestBlockWhere(null, 'Matheus'), null);
 });
 

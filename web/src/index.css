@@ -1761,6 +1761,32 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
 }
 
 @layer components {
+  .guest-matches-row { display: grid; min-width: 0; border: 1px solid var(--close-line); border-radius: .7rem; overflow: hidden; }
+  .guest-matches-row > button {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center;
+    min-height: 2.5rem; padding: .45rem .6rem; background: var(--close-control); text-align: start;
+    font-size: .8125rem; font-weight: 650; cursor: pointer;
+  }
+  .guest-matches-row > button:hover { background: var(--close-summary); }
+  .guest-matches-row > button span:last-child { font-size: .6875rem; color: var(--close-muted); }
+  .guest-matches-row > div:not([hidden]) { padding: .45rem .6rem; }
+  .guest-matches-field { position: relative; height: 0; min-width: 0; margin-top: -.5rem; }
+  .guest-matches-header { display: flex; align-items: center; gap: .4rem; margin-bottom: .25rem; }
+  .guest-matches-header h3 { display: flex; align-items: center; gap: .4rem; flex: 1; font-size: .75rem; font-weight: 650; }
+  .guest-matches-header h3 svg { flex: none; color: var(--vortice-warning-ink); }
+  .guest-matches-count { min-width: 1.25rem; text-align: center; border-radius: .5rem; background: var(--close-summary); font-size: .75rem; }
+  .guest-matches-dismiss { display: grid; place-items: center; min-width: 2rem; min-height: 2rem; border-radius: .5rem; cursor: pointer; }
+  .guest-matches-dismiss:hover { background: var(--close-control); }
+  .guest-matches-popover {
+    position: absolute; z-index: 15; inset: calc(100% + .375rem) auto auto 0; box-sizing: border-box;
+    width: min(24rem, 100%); max-height: 18.75rem; margin: 0; padding: .625rem; overflow: auto;
+    overscroll-behavior: contain; border: 1px solid var(--close-rim); border-radius: .95rem;
+    background: var(--close-dock); color: var(--close-ink); box-shadow: var(--close-shadow);
+    -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  }
+  .guest-matches-popover[popover] { position: fixed; inset: auto; }
+  .guest-matches-popover :is(button, a):focus-visible { outline: 2px solid var(--close-focus); outline-offset: 2px; }
+
   .block-identification-time { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: .5rem; align-items: start; }
   .block-identification-time .glass-date-trigger { gap: .25rem; padding-inline: .45rem; white-space: nowrap; }
   .block-identification-time .glass-date-trigger svg { width: .9rem; }

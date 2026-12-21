@@ -75,7 +75,7 @@ const guestDetailSelect = { ...guestCardSelect, occurredAt: true, reviewedAt: tr
 
 async function listGuestBlockRecords(req, res, management) {
   const input = req.body?.query ?? '';
-  const where = guestBlockWhere(req.user.unitId, input);
+  const where = guestBlockWhere(req.user.unitId, input, new Date(), management ? 3 : 2);
   if (!where || (!management && !input.trim())) return res.json({ items: [], hasNext: false });
   const page = req.body?.page ?? 0;
   if (!Number.isInteger(page) || page < 0 || page > 1000 || (!management && page !== 0)) {

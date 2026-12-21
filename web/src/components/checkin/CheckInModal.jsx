@@ -37,14 +37,14 @@ export function CheckInModal({ unitId, onClose }) {
   useEffect(() => {
     const handleEsc = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
-        if (showMap) return;
+        if (showMap || modalRef.current?.querySelector('[data-guest-matches-open]')) return;
         e.stopPropagation();
         void closeCheckIn();
       }
     };
     document.addEventListener('keydown', handleEsc, true);
     return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [showMap, closeCheckIn]);
+  }, [showMap, closeCheckIn, modalRef]);
 
   return (
     <div

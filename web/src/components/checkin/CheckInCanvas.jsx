@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { WristbandButton, WristbandFeedback } from '../common/WristbandField';
 import { OperationSearchToggle, OperationSearchField } from '../common/OperationLayout';
 import {
@@ -25,6 +25,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
 
   const searchId = useId();
   const clientNameId = useId();
+  const guestNameInput = useRef(null);
   const toggleAccordion = (section) => actions.setExpandedSection(state.expandedSection === section ? null : section);
 
   const safeAdditionalSearch = (state.additionalSearch || '').trim().toLowerCase();
@@ -96,6 +97,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
             <input
               id={clientNameId}
               type="text"
+              ref={guestNameInput}
               value={state.guestName}
               onChange={(e) => actions.setGuestName(e.target.value)}
               placeholder="Digite o nome para iniciar a comanda..."
@@ -107,7 +109,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
               onChange={actions.setClientLocale}
             />
           </div>
-          <GuestBlockList name={state.guestName} unitId={unitId} />
+          <GuestBlockList name={state.guestName} unitId={unitId} anchorRef={guestNameInput} />
           </>
         ) : (
           <div className="flex flex-col gap-2">
