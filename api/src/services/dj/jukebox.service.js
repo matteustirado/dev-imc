@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../clientBlockValidity.service.js';
 import { z } from 'zod';
 import prisma from '../../config/db.js';
 import { getRioDateString } from '../../utils/siteDefaults.js';
@@ -332,7 +333,7 @@ export async function lookupJukeboxCustomer({ unitId, rawIdentifier }) {
             id: true,
             username: true,
             avatarUrl: true,
-            isBlocked: true
+            ...blockFields
           }
         },
         wristband: true,
@@ -411,8 +412,8 @@ export async function lookupJukeboxCustomer({ unitId, rawIdentifier }) {
     clientUsername: checkIn.clientAccount?.username || null,
     clientAvatarUrl: checkIn.clientAccount?.avatarUrl || null,
     isVip,
-    clientAccountBlocked: Boolean(checkIn.clientAccount?.isBlocked),
-    consumptionBlocked: Boolean(checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked),
+    clientAccountBlocked: hasActiveBlock(checkIn.clientAccount),
+    consumptionBlocked: Boolean(checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)),
     wristbandNumber: checkIn.wristband?.number || null,
     lockerNumber: checkIn.locker?.number || null,
     requestPrice: fromCents(requestPriceCents),
@@ -458,7 +459,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
         where: { id: checkInId, status: 'OPEN', shift: { unitId } },
         include: {
           player: true,
-          clientAccount: { select: { id: true, isBlocked: true } },
+          clientAccount: { select: { id: true, ...blockFields } },
           orders: {
             where: { status: 'UNPAID' },
             include: {
@@ -480,7 +481,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
       throw { status: 404, message: 'Comanda ativa não encontrada. Identifique-se novamente.' };
     }
 
-    if (checkIn.clientAccount?.isBlocked) {
+    if (hasActiveBlock(checkIn.clientAccount)) {
       throw { status: 403, message: 'Sua conta está temporariamente bloqueada. Procure a recepção.' };
     }
 
@@ -558,7 +559,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
                 : parseFloat(product.price)
             );
 
-        if (chargedCents > 0 && checkIn.consumptionBlocked) {
+        if (chargedCents > 0 && (checkIn.consumptionBlocked || hasActiveBlock(checkIn.player))) {
           throw {
             status: 403,
             message: 'Sua comanda está bloqueada para novos lançamentos. Procure a recepção.'

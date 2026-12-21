@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import prisma from '../config/db.js';
@@ -543,7 +544,7 @@ export const loginClient = async (req, res) => {
         }
 
         const mirrorClient = await ensureMirrorClientForStaffUser(staffUser);
-        if (mirrorClient.isBlocked) {
+        if (hasActiveBlock(mirrorClient)) {
           return res.status(403).json({
             code: 'ACCOUNT_BLOCKED',
             message: 'Sua conta está bloqueada pela equipe. Procure a recepção para regularizar.',
@@ -572,7 +573,7 @@ export const loginClient = async (req, res) => {
       });
     }
 
-    if (client.isBlocked) {
+    if (hasActiveBlock(client)) {
       return res.status(403).json({
         code: 'ACCOUNT_BLOCKED',
         message: 'Sua conta está bloqueada pela equipe. Procure a recepção para regularizar.',
@@ -982,14 +983,14 @@ export const getClientVouchers = async (req, res) => {
           fullName: true,
           birthDate: true,
           createdAt: true,
-          isBlocked: true
+          ...blockFields
         }
       })
     ]);
 
     const autoBenefits = [];
 
-    if (clientAccount && !clientAccount.isBlocked) {
+    if (clientAccount && !hasActiveBlock(clientAccount)) {
       const autoCandidates = await prisma.coupon.findMany({
         where: {
           unitId: clientAccount.unitId,

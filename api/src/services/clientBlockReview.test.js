@@ -59,7 +59,7 @@ test('approval claims once, blocks only the linked account and sends a private d
   const { tx, calls } = db();
   await reviewClientBlockTx(tx, { ...input, decision: 'APPROVED' });
   assert.deepEqual(calls.map(({ name }) => name), ['claim', 'account', 'notice', 'read', 'audit', 'result']);
-  assert.deepEqual(calls[1].where, { id: 'client', unitId: 'unit', isBlocked: false });
+  assert.deepEqual(calls[1].where, { id: 'client', unitId: 'unit', OR: [{ isBlocked: false }, { blockExpiresAt: { lte: now } }] });
   assert.deepEqual(calls.at(-1).data.recipients, { create: { userId: 'employee' } });
   assert.equal(calls.at(-1).data.body.includes('client'), false);
 });
@@ -76,8 +76,11 @@ test('rejection does not alter the customer and feedback is limited to the emplo
 
 test('anonymous visit affects only identified visitor and comanda, and a second decision loses', async () => {
   const { tx, calls } = db();
-  await reviewClientBlockTx(tx, { ...input, incident: { ...incident, subjectClientAccountId: null }, decision: 'APPROVED' });
-  assert.deepEqual(calls.find(({ name }) => name === 'consumption').where, { id: 'checkin', status: 'OPEN', consumptionBlocked: false });
+  await reviewClientBlockTx(tx, { ...input, incident: { ...incident, subjectClientAccountId: null, blockDurationDays: 15 }, decision: 'APPROVED' });
+  assert.equal(calls.some(({ name }) => name === 'consumption'), false);
+  assert.equal(calls.find(({ name }) => name === 'visit-event').data.checkInId, 'checkin');
+  assert.equal(calls.find(({ name }) => name === 'player').data.blockExpiresAt.toISOString(), '2027-01-05T03:05:00.000Z');
+  assert.equal(calls.find(({ name }) => name === 'claim').data.blockExpiresAt.toISOString(), '2027-01-05T03:05:00.000Z');
   assert.equal(calls.find(({ name }) => name === 'visit').where.clientAccountId, null);
   const duplicate = db(0);
   await assert.rejects(() => reviewClientBlockTx(duplicate.tx, { ...input, decision: 'APPROVED' }), { status: 409 });

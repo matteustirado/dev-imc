@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import { claimAvailableLocker } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
 import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
@@ -422,12 +423,12 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
         username: true,
         birthDate: true,
         createdAt: true,
-        isBlocked: true
+        ...blockFields
       }
     });
     if (!resolvedClientRecord) {
       resolvedClientAccountId = null;
-    } else if (resolvedClientRecord.isBlocked) {
+    } else if (hasActiveBlock(resolvedClientRecord)) {
       throw { status: 403, message: 'Esta conta de cliente está bloqueada.' };
     }
   }
@@ -460,7 +461,7 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
                 username: true,
                 birthDate: true,
                 createdAt: true,
-                isBlocked: true
+                ...blockFields
               }
             }
           }
@@ -490,7 +491,7 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
       if (voucher.issuedClientClaim.status !== 'ACTIVE') {
         throw { status: 400, message: 'Este cupom nominal já foi utilizado ou cancelado.' };
       }
-      if (voucher.issuedClientClaim.client?.isBlocked) {
+      if (hasActiveBlock(voucher.issuedClientClaim.client)) {
         throw { status: 403, message: 'A conta de cliente vinculada a este cupom está bloqueada.' };
       }
       matchedClientClaim = voucher.issuedClientClaim;
@@ -854,7 +855,7 @@ export const lookupClientByUsername = async (req, res) => {
         avatarUrl: true,
         birthDate: true,
         createdAt: true,
-        isBlocked: true,
+        ...blockFields,
         blockReason: true,
         _count: {
           select: {
@@ -966,7 +967,7 @@ export const lookupClientByUsername = async (req, res) => {
         fullName: client.fullName,
         username: client.username,
         avatarUrl: client.avatarUrl || null,
-        isBlocked: Boolean(client.isBlocked),
+        isBlocked: hasActiveBlock(client),
         blockReason: client.blockReason || '',
         visitsCount: client._count?.checkIns || 0,
         isBirthday

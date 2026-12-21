@@ -1,3 +1,4 @@
+import { hasActiveBlock, activeBlockWhere, noActiveBlockWhere } from '../services/clientBlockValidity.service.js';
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import prisma from '../config/db.js';
@@ -124,8 +125,9 @@ function formatClientSummary(client) {
     phone: client.phone || '',
     fullPhone: client.fullPhone || '',
     avatarUrl: client.avatarUrl || null,
-    isBlocked: Boolean(client.isBlocked),
-    blockReason: client.blockReason || '',
+    isBlocked: hasActiveBlock(client),
+    blockReason: hasActiveBlock(client) ? client.blockReason || '' : '',
+    blockExpiresAt: hasActiveBlock(client) ? client.blockExpiresAt : null,
     blockedAt: client.blockedAt || null,
     blockedBy: client.blockedBy
       ? { id: client.blockedBy.id, name: client.blockedBy.name }
@@ -146,10 +148,11 @@ export const getClients = async (req, res) => {
     const rawSearch = String(req.query.search || '').trim();
     const rawFilter = String(req.query.filter || 'ALL').trim().toUpperCase();
 
+    const now = new Date();
     const where = {
       unitId,
-      ...(rawFilter === 'ACTIVE' ? { isBlocked: false } : {}),
-      ...(rawFilter === 'BLOCKED' ? { isBlocked: true } : {}),
+      ...(rawFilter === 'ACTIVE' ? { AND: [noActiveBlockWhere(now)] } : {}),
+      ...(rawFilter === 'BLOCKED' ? { AND: [activeBlockWhere(now)] } : {}),
       ...(rawFilter === 'FOREIGNER' ? { isForeigner: true } : {}),
       ...(rawSearch
         ? {
@@ -180,7 +183,7 @@ export const getClients = async (req, res) => {
         take: 300
       }),
       prisma.clientAccount.count({ where: { unitId } }),
-      prisma.clientAccount.count({ where: { unitId, isBlocked: true } }),
+      prisma.clientAccount.count({ where: { unitId, ...activeBlockWhere(now) } }),
       prisma.clientAccount.count({ where: { unitId, isForeigner: true } }),
       prisma.archivedClientAccount.count({ where: { unitId } })
     ]);
@@ -542,13 +545,14 @@ export const toggleClientBlock = async (req, res) => {
     }
 
     const nextBlocked =
-      req.body?.isBlocked !== undefined ? Boolean(req.body.isBlocked) : !existing.isBlocked;
+      req.body?.isBlocked !== undefined ? Boolean(req.body.isBlocked) : !hasActiveBlock(existing);
 
     const updated = await prisma.$transaction(async (tx) => {
       const record = await tx.clientAccount.update({
         where: { id: existing.id },
         data: {
           isBlocked: nextBlocked,
+          blockExpiresAt: null,
           blockReason: nextBlocked ? reason : null,
           blockedAt: nextBlocked ? new Date() : null,
           blockedById: nextBlocked ? actor.id : null
@@ -642,7 +646,7 @@ export const deleteClientAccountByStaff = async (req, res) => {
           deletedByUserId: actor.id,
           reason,
           metadata: {
-            wasBlocked: existing.isBlocked,
+            wasBlocked: hasActiveBlock(existing),
             blockReason: existing.blockReason || null,
             voucherClaimsCount: existing.voucherClaims.length,
             checkInsCount: existing._count?.checkIns ?? 0

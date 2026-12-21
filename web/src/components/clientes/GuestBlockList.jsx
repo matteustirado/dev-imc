@@ -20,6 +20,7 @@ function GuestBlockDetails({ id }) {
     <div><dt className="inline font-semibold">Comanda da ocorrência: </dt><dd className="inline">{detail.data.comandaCode || '—'}</dd></div>
     <div><dt className="inline font-semibold">Ocorrência: </dt><dd className="inline">{formatDate(detail.data.occurredAt)}</dd></div>
     <div><dt className="inline font-semibold">Bloqueio aprovado em: </dt><dd className="inline">{formatDate(detail.data.blockedAt)}</dd></div>
+    <div><dt className="inline font-semibold">Válido até: </dt><dd className="inline">{detail.data.blockExpiresAt ? formatDate(detail.data.blockExpiresAt) : 'Indeterminado'}</dd></div>
     {detail.data.reason && <div className="wrap-anywhere"><dt className="inline font-semibold">Motivo: </dt><dd className="inline">{detail.data.reason}</dd></div>}
   </dl>;
 }

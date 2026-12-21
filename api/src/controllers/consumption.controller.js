@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import prisma from '../config/db.js';
 import { replaceWristbandTx, TAG_NFC_EVENT, validateTagReplacementOrder } from '../services/wristbandReplacement.service.js';
 import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
@@ -109,7 +110,7 @@ export const getCustomerTab = async (req, res) => {
             username: true,
             fullName: true,
             avatarUrl: true,
-            isBlocked: true,
+            ...blockFields,
             blockReason: true
           }
         },
@@ -194,8 +195,8 @@ export const getCustomerTab = async (req, res) => {
       : null;
 
     const freeAllowances = buildFreeAllowances(checkIn);
-    const clientAccountBlocked = Boolean(checkIn.clientAccount?.isBlocked);
-    const isConsumptionBlocked = Boolean(checkIn.consumptionBlocked || clientAccountBlocked || checkIn.player?.isBlocked);
+    const clientAccountBlocked = hasActiveBlock(checkIn.clientAccount);
+    const isConsumptionBlocked = Boolean(checkIn.consumptionBlocked || clientAccountBlocked || hasActiveBlock(checkIn.player));
 
     return res.json({
       checkInId: checkIn.id,
@@ -295,7 +296,7 @@ export const createConsumptionOrder = async (req, res) => {
             select: {
               id: true,
               username: true,
-              isBlocked: true,
+              ...blockFields,
               blockReason: true
             }
           },
@@ -319,10 +320,10 @@ export const createConsumptionOrder = async (req, res) => {
         throw { status: 404, message: 'Comanda ativa não encontrada.' };
       }
 
-      if (checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked || checkIn.player?.isBlocked) {
+      if (checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)) {
         throw {
           status: 403,
-          message: checkIn.clientAccount?.isBlocked
+          message: hasActiveBlock(checkIn.clientAccount)
             ? 'A conta deste cliente está bloqueada. Procure a recepção.'
             : 'O consumo está bloqueado nesta comanda. Procure a recepção.'
         };

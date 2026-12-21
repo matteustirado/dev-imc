@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import { blockFields, hasActiveBlock } from '../services/clientBlockValidity.service.js';
 import { guestBlockWhere, guestBlockView } from '../services/guestBlockList.service.js';
 import prisma from '../config/db.js';
 import { formatNotificationRecord } from '../services/notification.service.js';
@@ -7,14 +8,15 @@ import {
   clientBlockManagersWhere, canReviewClientBlock, canRequestClientBlockFeedback, parseClientBlockReport, reviewClientBlockTx
 } from '../services/clientBlockReview.service.js';
 
-const accountSelect = { id: true, fullName: true, username: true, isBlocked: true };
+const accountSelect = { id: true, fullName: true, username: true, ...blockFields };
 const visitSelect = {
   id: true, comandaCode: true, clientAccount: { select: { ...accountSelect, unitId: true } },
-  player: { select: { id: true, nickname: true, isBlocked: true } }
+  player: { select: { id: true, nickname: true, ...blockFields } }
 };
 const incidentSelect = {
   id: true, unitId: true, userId: true, subjectName: true, subjectUsername: true, subjectClientAccountId: true,
   incidentKind: true, blockReason: true, occurredAt: true, location: true, report: true, actionTaken: true,
+  blockDurationDays: true, blockExpiresAt: true,
   reviewStatus: true, reviewedAt: true, reviewedById: true, reviewNote: true, feedbackRequestedAt: true,
   approvalNotificationId: true, checkInId: true, playerId: true
 };
@@ -22,14 +24,14 @@ const notificationInclude = { createdBy: { select: { name: true } }, recipients:
 
 function accountTarget(client, visit = null) {
   return { id: client.id, targetType: 'ACCOUNT', name: client.fullName, username: client.username,
-    checkInId: visit?.id ?? null, comandaCode: visit?.comandaCode ?? null, alreadyBlocked: Boolean(client.isBlocked) };
+    checkInId: visit?.id ?? null, comandaCode: visit?.comandaCode ?? null, alreadyBlocked: hasActiveBlock(client) };
 }
 
 function visitTarget(visit, unitId) {
   if (visit.clientAccount?.unitId === unitId) return accountTarget(visit.clientAccount, visit);
   if (visit.clientAccount) return null;
   return { id: visit.id, targetType: 'VISIT', name: visit.player.nickname || 'Cliente avulso',
-    comandaCode: visit.comandaCode, checkInId: visit.id, playerId: visit.player.id, alreadyBlocked: Boolean(visit.player.isBlocked) };
+    comandaCode: visit.comandaCode, checkInId: visit.id, playerId: visit.player.id, alreadyBlocked: hasActiveBlock(visit.player) };
 }
 
 function pushNotification(req, notice) {
@@ -69,7 +71,7 @@ async function encodePhoto(value) {
 }
 
 const guestCardSelect = { id: true, subjectName: true };
-const guestDetailSelect = { ...guestCardSelect, occurredAt: true, reviewedAt: true, checkIn: { select: { comandaCode: true } } };
+const guestDetailSelect = { ...guestCardSelect, occurredAt: true, reviewedAt: true, blockExpiresAt: true, checkIn: { select: { comandaCode: true } } };
 
 async function listGuestBlockRecords(req, res, management) {
   const input = req.body?.query ?? '';
@@ -249,7 +251,8 @@ export async function getClientBlockDetail(req, res) {
       name: incident.subjectName, username: incident.subjectUsername, account: Boolean(incident.subjectClientAccountId),
       kind: incident.incidentKind, reason: incident.blockReason, location: incident.location,
       occurredAt: incident.occurredAt, report: incident.report, measures: incident.actionTaken,
-      status: incident.reviewStatus, note: incident.reviewNote, hasPhoto: Boolean(hasPhoto)
+      status: incident.reviewStatus, note: incident.reviewNote, hasPhoto: Boolean(hasPhoto),
+      blockDurationDays: incident.blockDurationDays, blockExpiresAt: incident.blockExpiresAt
     });
   } catch (error) {
     return replyError(res, error);

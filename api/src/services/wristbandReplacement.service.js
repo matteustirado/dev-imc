@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from './clientBlockValidity.service.js';
 export const TAG_NFC_EVENT = 'TAG NFC · Pulseira substituída';
 
 export const isNfcTagProduct = (name) => String(name ?? '').trim().replace(/\s+/g, ' ').toUpperCase() === 'TAG NFC';
@@ -54,10 +55,10 @@ export async function replaceWristbandTx(tx, { unitId, actorId, checkInId, expec
 
   const checkIn = await tx.checkIn.findFirst({
     where: { id: checkInId, shift: { unitId }, status: 'OPEN' },
-    select: { id: true, shiftId: true, wristbandId: true, consumptionBlocked: true, clientAccount: { select: { isBlocked: true } } }
+    select: { id: true, shiftId: true, wristbandId: true, consumptionBlocked: true, clientAccount: { select: blockFields }, player: { select: blockFields } }
   });
   if (!checkIn) throw { status: 404, message: 'Comanda ativa não encontrada.' };
-  if (checkIn.consumptionBlocked || checkIn.clientAccount?.isBlocked) {
+  if (checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)) {
     throw { status: 403, message: 'Esta comanda está bloqueada.' };
   }
   const conflict = { status: 409, message: 'A comanda mudou. Busque-a novamente antes de trocar a pulseira.' };

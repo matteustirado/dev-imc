@@ -74,6 +74,8 @@ export function ClientBlockReview({ notification, canReview }) {
         <p className="text-work-muted">{detail.account ? 'Bloqueio da conta do site' : 'Bloqueio limitado à comanda e ao retorno desta visita'}</p>
         <p className="text-work-muted wrap-break-word">{kinds[detail.kind] || 'Outro'} · {detail.location} · {formatDate(detail.occurredAt)}</p>
         <p className="wrap-break-word"><strong>Motivo:</strong> {detail.reason}</p>
+        <p><strong>Período:</strong> {detail.blockDurationDays ? detail.blockDurationDays + ' dias' : 'Indeterminado'}</p>
+        {detail.blockExpiresAt && <p><strong>Até:</strong> {formatDate(detail.blockExpiresAt)}</p>}
         <p className="whitespace-pre-wrap wrap-break-word select-text">{detail.report}</p>
         {detail.measures && <p className="wrap-break-word"><strong>Medidas tomadas:</strong> {detail.measures}</p>}
         {detail.hasPhoto && (photoUrl ? <img src={photoUrl} alt="Foto anexada à ocorrência" className="max-h-64 w-full object-contain rounded-lg" />

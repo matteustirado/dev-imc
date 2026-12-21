@@ -1,3 +1,5 @@
+import { blockExpiration, noActiveBlockWhere, parseBlockDuration } from './clientBlockValidity.service.js';
+
 export const CLIENT_BLOCK_APPROVAL = 'CLIENT_BLOCK_INCIDENT';
 export const CLIENT_BLOCK_RESULT = 'CLIENT_BLOCK_RESULT';
 export const CLIENT_BLOCK_FEEDBACK = 'CLIENT_BLOCK_FEEDBACK';
@@ -30,6 +32,7 @@ export function canRequestClientBlockFeedback(actor, incident) {
 export function parseClientBlockReport(body, now = new Date()) {
   const clean = (field) => typeof body[field] === 'string' ? body[field].trim() : '';
   const reason = clean('reason');
+  const blockDurationDays = parseBlockDuration(body.blockDurationDays);
   const location = clean('location');
   const report = clean('report');
   const actionTaken = clean('actionTaken');
@@ -41,13 +44,14 @@ export function parseClientBlockReport(body, now = new Date()) {
     occurredAt.getTime() > now.getTime() + 5 * 60_000) {
     throw { status: 400, message: 'Confira motivo, tipo, local, data e relato da ocorrência.' };
   }
-  return { blockReason: reason, location, report, actionTaken: actionTaken || null, incidentKind, occurredAt };
+  return { blockReason: reason, location, report, actionTaken: actionTaken || null, incidentKind, occurredAt, blockDurationDays };
 }
 
 export async function reviewClientBlockTx(tx, { actor, incident, notification, decision, note, now }) {
   if (!canReviewClientBlock(actor, incident, notification.recipients.map(({ userId }) => userId))) {
     throw { status: 404, message: 'Solicitação não encontrada.' };
   }
+  const blockExpiresAt = decision === 'APPROVED' ? blockExpiration(incident.blockDurationDays, now) : null;
   const claimed = await tx.incident.updateMany({
     where: { id: incident.id, unitId: actor.unitId, reviewStatus: 'PENDING' },
     data: {
@@ -56,33 +60,30 @@ export async function reviewClientBlockTx(tx, { actor, incident, notification, d
       reviewedAt: now,
       reviewedById: actor.id,
       pendingKey: null,
-      isBlock: decision === 'APPROVED'
+      isBlock: decision === 'APPROVED',
+      blockExpiresAt
     }
   });
   if (claimed.count !== 1) throw { status: 409, message: 'Esta solicitação já foi respondida.' };
 
   if (decision === 'APPROVED' && incident.subjectClientAccountId) {
     const result = await tx.clientAccount.updateMany({
-      where: { id: incident.subjectClientAccountId, unitId: actor.unitId, isBlocked: false },
-      data: { isBlocked: true, blockReason: PUBLIC_BLOCK_REASON, blockedAt: now, blockedById: actor.id }
+      where: { id: incident.subjectClientAccountId, unitId: actor.unitId, ...noActiveBlockWhere(now) },
+      data: { isBlocked: true, blockReason: PUBLIC_BLOCK_REASON, blockedAt: now, blockedById: actor.id, blockExpiresAt }
     });
     if (result.count !== 1) throw { status: 409, message: 'A conta foi alterada ou já está bloqueada. Confira o cadastro.' };
   } else if (decision === 'APPROVED') {
     const visit = await tx.checkIn.findFirst({
       where: { id: incident.checkInId, playerId: incident.playerId, clientAccountId: null, shift: { unitId: actor.unitId } },
-      select: { id: true, shiftId: true, status: true, playerId: true }
+      select: { id: true, shiftId: true, status: true, playerId: true, consumptionBlocked: true }
     });
     if (!visit) throw { status: 409, message: 'A comanda identificada não está mais disponível.' };
     const blocked = await tx.player.updateMany({
-      where: { id: visit.playerId, isBlocked: false },
-      data: { isBlocked: true, blockReason: PUBLIC_BLOCK_REASON }
+      where: { id: visit.playerId, ...noActiveBlockWhere(now) },
+      data: { isBlocked: true, blockReason: PUBLIC_BLOCK_REASON, blockExpiresAt }
     });
     if (blocked.count !== 1) throw { status: 409, message: 'Esse visitante já está bloqueado nesta visita.' };
-    const affected = await tx.checkIn.updateMany({
-      where: { id: visit.id, status: 'OPEN', consumptionBlocked: false },
-      data: { consumptionBlocked: true }
-    });
-    if (affected.count) await tx.checkInEvent.create({
+    if (visit.status === 'OPEN' && !visit.consumptionBlocked) await tx.checkInEvent.create({
       data: { checkInId: visit.id, shiftId: visit.shiftId, actorId: actor.id, kind: 'CONSUMPTION_BLOCKED', note: PUBLIC_BLOCK_REASON }
     });
   }
@@ -103,7 +104,10 @@ export async function reviewClientBlockTx(tx, { actor, incident, notification, d
       unitId: actor.unitId, actorId: actor.id,
       action: decision === 'APPROVED' ? 'CLIENT_BLOCK_APPROVED' : 'CLIENT_BLOCK_REJECTED',
       entityType: 'Incident', entityId: incident.id,
-      details: { subjectClientAccountId: incident.subjectClientAccountId, checkInId: incident.checkInId }
+      details: {
+        subjectClientAccountId: incident.subjectClientAccountId, checkInId: incident.checkInId,
+        blockDurationDays: incident.blockDurationDays ?? null, blockExpiresAt: blockExpiresAt?.toISOString() ?? null
+      }
     }
   });
   return tx.notification.create({

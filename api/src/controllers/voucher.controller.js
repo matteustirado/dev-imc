@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import prisma from '../config/db.js';
 import {
   WEEKDAY_TO_NUM,
@@ -541,7 +542,7 @@ export const validateVoucherCode = async (req, res) => {
                 username: true,
                 birthDate: true,
                 createdAt: true,
-                isBlocked: true
+                ...blockFields
               }
             }
           }
@@ -562,7 +563,7 @@ export const validateVoucherCode = async (req, res) => {
       if (voucher.issuedClientClaim.status !== 'ACTIVE') {
         return res.status(400).json({ valid: false, error: 'Este cupom nominal já foi utilizado ou cancelado.' });
       }
-      if (voucher.issuedClientClaim.client?.isBlocked) {
+      if (hasActiveBlock(voucher.issuedClientClaim.client)) {
         return res.status(403).json({ valid: false, error: 'A conta de cliente vinculada a este cupom está bloqueada.' });
       }
     }
@@ -577,12 +578,12 @@ export const validateVoucherCode = async (req, res) => {
           username: true,
           birthDate: true,
           createdAt: true,
-          isBlocked: true
+          ...blockFields
         }
       });
     }
 
-    if (resolvedClient?.isBlocked) {
+    if (hasActiveBlock(resolvedClient)) {
       return res.status(403).json({ valid: false, error: 'Esta conta de cliente está bloqueada.' });
     }
 

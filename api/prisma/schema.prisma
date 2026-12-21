@@ -169,6 +169,7 @@ model Player {
   monthSequence Int?
   isBlocked     Boolean    @default(false)
   blockReason   String?
+  blockExpiresAt DateTime?
   isTest        Boolean    @default(false)
   createdAt     DateTime   @default(now())
 
@@ -484,6 +485,8 @@ model Incident {
   occurredAt             DateTime?
   attachment             Bytes?    @db.MediumBlob
   reviewStatus           String?   @db.VarChar(16)
+  blockDurationDays      Int?
+  blockExpiresAt         DateTime?
   approvalNotificationId String?   @unique
   reviewedById           String?
   reviewedAt             DateTime?
@@ -1670,6 +1673,7 @@ model ClientAccount {
   avatarUrl         String?              @db.LongText
   isBlocked         Boolean              @default(false)
   blockReason       String?              @db.Text
+  blockExpiresAt    DateTime?
   blockedAt         DateTime?
   blockedById       String?
   passwordChangedAt DateTime             @default(now())

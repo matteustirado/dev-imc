@@ -1,3 +1,4 @@
+import { hasActiveBlock, noActiveBlockWhere, blockFields } from '../services/clientBlockValidity.service.js';
 import { claimAvailableLocker, claimCheckInReturn } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
 import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
@@ -57,8 +58,8 @@ export const getEligibleReturns = async (req, res) => {
         status: 'CLOSED',
         returnUntil: { gt: now },
         shift: { unitId },
-        player: { isBlocked: false },
-        OR: [{ clientAccountId: null }, { clientAccount: { isBlocked: false } }]
+        player: noActiveBlockWhere(now),
+        OR: [{ clientAccountId: null }, { clientAccount: noActiveBlockWhere(now) }]
       },
       include: {
         player: true,
@@ -138,7 +139,7 @@ export const reopenCheckIn = async (req, res) => {
         where: { id: checkInId, shift: { unitId } },
         include: {
           player: true,
-          clientAccount: { select: { isBlocked: true } },
+          clientAccount: { select: { ...blockFields } },
           locker: { include: { tier: true } }
         }
       });
@@ -155,7 +156,7 @@ export const reopenCheckIn = async (req, res) => {
         throw { status: 400, message: 'O prazo de retorno desta comanda já expirou.' };
       }
 
-      if (originalCheckIn.player?.isBlocked || originalCheckIn.clientAccount?.isBlocked) {
+      if (hasActiveBlock(originalCheckIn.player) || hasActiveBlock(originalCheckIn.clientAccount)) {
         throw { status: 403, message: 'Este cliente possui bloqueio ativo e não pode retornar.' };
       }
 

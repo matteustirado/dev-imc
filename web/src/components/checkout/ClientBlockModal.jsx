@@ -61,7 +61,7 @@ export function ClientBlockModal({ onClose }) {
   const [photo, setPhoto] = useState(null);
   const [photoError, setPhotoError] = useState('');
   const [readingPhoto, setReadingPhoto] = useState(false);
-  const [form, setForm] = useState(() => ({ ...localDateTime(), kind: '', location: '', reason: '', report: '', actionTaken: '' }));
+  const [form, setForm] = useState(() => ({ ...localDateTime(), kind: '', location: '', reason: '', duration: '', report: '', actionTaken: '' }));
   const [searched, setSearched] = useState(false);
   const [success, setSuccess] = useState(false);
   const nfcEnabled = Boolean(system.settings?.nfcEnabled);
@@ -149,13 +149,14 @@ export function ClientBlockModal({ onClose }) {
     save.mutate({
       targetType: target.targetType, targetId: target.id, checkInId: target.checkInId, incidentKind: form.kind,
       occurredAt: date.toISOString(), location: form.location, reason: form.reason,
-      report: form.report, actionTaken: form.actionTaken, photo
+      report: form.report, actionTaken: form.actionTaken, photo,
+      blockDurationDays: form.duration === 'INDEFINITE' ? null : Number(form.duration)
     });
   }
 
   const lookupError = lookup.error?.response?.data?.error || reader.readerError;
   const ready = target && !target.alreadyBlocked && form.kind && form.day && form.time && form.location.trim() &&
-    form.reason.trim() && form.report.trim().length >= 10;
+    form.reason.trim() && form.duration && form.report.trim().length >= 10;
   const disabled = save.isPending || success;
 
   return (
@@ -217,10 +218,10 @@ export function ClientBlockModal({ onClose }) {
                       </div>
                       {reader.isScanning && <span className="text-xs text-work-muted" role="status">Aproxime a pulseira do leitor.</span>}
                       {lookupError && <p role="alert" className="lost-error">{lookupError}</p>}
-                      {target ? <div className="text-xs text-work-muted">
-                        {target.username ? '@' + target.username + ' · Bloqueio da conta do site' : 'Comanda ' + target.comandaCode + ' · Bloqueio nesta visita e alerta em novos check-ins'}
+                      {target ? <>
+                        {target.username && <p className="text-xs text-work-muted">@{target.username}</p>}
                         {target.alreadyBlocked && <p className="lost-error" role="status">Este cliente já está bloqueado.</p>}
-                      </div> : matches.length > 0 ? <ul className="grid gap-1.5">
+                      </> : matches.length > 0 ? <ul className="grid gap-1.5">
                         {matches.map((item) => <li key={item.targetType + item.id}>
                           <button type="button" className="btn-secondary w-full justify-between min-w-0" onClick={() => setTarget(item)}>
                             <span className="truncate">{item.name}</span>
@@ -235,10 +236,21 @@ export function ClientBlockModal({ onClose }) {
                           <input className="pos-input" type="time" required value={form.time} onChange={(event) => set('time', event.target.value)} />
                         </label>
                       </div>
-                      <label className="lost-field">
-                        <span>Motivo do bloqueio</span>
-                        <input className="pos-input" required maxLength={160} value={form.reason} onChange={(event) => set('reason', event.target.value)} />
-                      </label>
+                      <div className="block-reason-period">
+                        <label className="lost-field">
+                          <span>Motivo do bloqueio</span>
+                          <input className="pos-input" required maxLength={160} value={form.reason} onChange={(event) => set('reason', event.target.value)} />
+                        </label>
+                        <label className="lost-field">
+                          <span>Período</span>
+                          <select className="pos-input glass-select" required value={form.duration} onChange={(event) => set('duration', event.target.value)}>
+                            <option value="">Selecionar</option>
+                            <option value="15">15 dias</option>
+                            <option value="30">30 dias</option>
+                            <option value="INDEFINITE">Indeterminado</option>
+                          </select>
+                        </label>
+                      </div>
                     </div>
                   </section>
                   <section className="lost-work block-incident-fields" aria-label="Detalhes da ocorrência">

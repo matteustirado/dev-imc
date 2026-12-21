@@ -1,3 +1,4 @@
+import { noActiveBlockWhere } from '../services/clientBlockValidity.service.js';
 import { getActiveLockerHold } from '../services/lockerHold.service.js';
 import prisma from '../config/db.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
@@ -59,7 +60,8 @@ export const getOperationalSummary = async (req, res) => {
           status: 'CLOSED',
           returnUntil: { gt: now },
           shift: { unitId },
-          player: { isBlocked: false }
+          player: noActiveBlockWhere(now),
+          OR: [{ clientAccountId: null }, { clientAccount: noActiveBlockWhere(now) }]
         }
       }),
       prisma.wristband.count({

@@ -1,3 +1,4 @@
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { getPasswordVersion } from './authMiddleware.js';
@@ -67,7 +68,7 @@ export const requireClientAuth = async (req, res, next) => {
         phone: true,
         fullPhone: true,
         avatarUrl: true,
-        isBlocked: true,
+        ...blockFields,
         blockReason: true,
         password: true,
         createdAt: true
@@ -91,7 +92,7 @@ export const requireClientAuth = async (req, res, next) => {
       });
     }
 
-    if (client.isBlocked) {
+    if (hasActiveBlock(client)) {
       return res.status(403).json({
         code: 'ACCOUNT_BLOCKED',
         message: 'Sua conta está bloqueada. Procure a recepção para regularizar.',
