@@ -7,8 +7,6 @@ import {
   X,
   Lock,
   ChevronDown,
-  Clock,
-  ArrowRight,
   PackagePlus,
   Plus,
   Minus,
@@ -16,7 +14,7 @@ import {
   Ban
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
-import { formatReturnDeadline } from './useReturn';
+import { ReturnCardDetails } from './ReturnCardDetails';
 
 export function ReturnCanvas({ retorno, onOpenLockerMap }) {
   const { state, actions, drags } = retorno;
@@ -93,23 +91,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
                   onClick={() => actions.handleSelectComanda(c)}
                   className="surface-solid p-4 rounded-2xl flex flex-col text-left hover:border-accent hover:bg-current/5 transition-all group cursor-pointer shadow-sm hover:shadow-md active:scale-95"
                 >
-                  <div className="flex justify-between items-start mb-3">
-                    <div className="flex flex-col min-w-0 pr-2">
-                      <span className="text-sm font-bold group-hover:text-accent transition-colors truncate">{c.guestName}</span>
-                      <span className="text-xs font-semibold text-sky-500 mt-0.5 truncate">Cód: {c.comandaCode}</span>
-                    </div>
-                    <span className="w-8 h-8 rounded-full bg-current/5 flex items-center justify-center opacity-50 group-hover:opacity-100 group-hover:text-accent group-hover:bg-accent-soft transition-all shrink-0">
-                      <ArrowRight size={14} />
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs mt-auto pt-3 border-t border-current/10">
-                    <span className="opacity-60 flex items-center gap-1.5">
-                      <Lock size={12} /> Anterior: {c.oldLockerTierName}
-                    </span>
-                    <span className="text-warning font-bold flex items-center gap-1.5">
-                      <Clock size={12} /> {formatReturnDeadline(c.returnUntil)}
-                    </span>
-                  </div>
+                  <ReturnCardDetails item={c} />
                 </button>
               ))}
               {state.filteredReturns.length === 0 && (

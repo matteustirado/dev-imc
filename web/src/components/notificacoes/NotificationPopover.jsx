@@ -228,6 +228,7 @@ export function NotificationPopover({ isOpen, onClose }) {
               const isApproval = Boolean(item.isApprovalRequest || item.metadata?.isApprovalRequest);
               const approvalStatus = item.approvalStatus || item.metadata?.approvalStatus || null;
               const isBlockReview = item.metadata?.approvalType === 'CLIENT_BLOCK_INCIDENT';
+              const isReturnBlockReview = item.metadata?.approvalType === 'RETURN_BLOCK_APPROVAL';
               const isBlockResult = item.metadata?.type === 'CLIENT_BLOCK_RESULT';
               const isConfirming = isConfirmingId === item.id;
               const isDeciding = isDecidingId === item.id;
@@ -267,7 +268,26 @@ export function NotificationPopover({ isOpen, onClose }) {
 
                   {isBlockReview && <ClientBlockReview notification={item} canReview={user?.role === 'ADMIN'} />}
                   {isBlockResult && <ClientBlockFeedback notification={item} />}
-                  {!isBlockReview && item.requiresConfirmation && (
+                  {isReturnBlockReview && user?.role === 'ADMIN' && effectiveRole !== 'SYSTEM' && !item.confirmedAt && (
+                    <details className="grid gap-2 border-t border-current/10 pt-2 text-xs">
+                      <summary className="cursor-pointer font-semibold">Revisar solicitação</summary>
+                      <p className="mt-2 font-semibold wrap-break-word">{item.metadata?.payload?.guestName} · {item.metadata?.payload?.comandaCode}</p>
+                      <p className="mt-1 wrap-break-word whitespace-pre-wrap"><strong>Justificativa:</strong> {item.metadata?.payload?.reason}</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        <button type="button" disabled={isDeciding} className="voucher-secondary disabled:opacity-50" onClick={(event) => {
+                          event.stopPropagation();
+                          clearDecideError();
+                          decideApproval(item.id, 'REJECTED');
+                        }}>Recusar</button>
+                        <button type="button" disabled={isDeciding} className="btn-primary disabled:opacity-50" onClick={(event) => {
+                          event.stopPropagation();
+                          clearDecideError();
+                          decideApproval(item.id, 'APPROVED');
+                        }}>Aprovar remoção</button>
+                      </div>
+                    </details>
+                  )}
+                  {!isBlockReview && item.requiresConfirmation && (!isReturnBlockReview || item.confirmedAt) && (
                     <div className="pt-2 border-t border-current/10 flex items-center justify-between gap-2">
                       {item.confirmedAt ? (
                         isApproval && approvalStatus === 'REJECTED' ? (

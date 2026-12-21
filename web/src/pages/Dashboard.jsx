@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Lock, RotateCcw, Archive, ShoppingCart } from 'lucide-react';
+import { ArrowUpRight, Ban, Lock, RotateCcw, Archive, ShoppingCart } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { canRequestClientBlock, resolveEffectiveRole } from '../utils/rbac';
@@ -64,6 +64,7 @@ export function Dashboard({ unitId, currentView }) {
 
   const handleOpenModal = (id, e, tab = null) => {
     if (e && e.stopPropagation) e.stopPropagation();
+    if (id === 'block_returns' && !showClientBlock) return;
     if (id === 'clientes' && !canAccessClients) return;
     if (id === 'relatorios' && !canAccessReports) return;
     if (id === 'sistemas' && !canAccessSystems) return;
@@ -205,11 +206,13 @@ export function Dashboard({ unitId, currentView }) {
               </div>
             </div>
 
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button type="button" onClick={(e) => handleOpenModal('block_returns', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-                <span>Bloquear Retornos</span><Lock size={14} className="text-danger shrink-0" />
-              </button>
-            </div>
+            {showClientBlock && (
+              <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
+                <button type="button" onClick={(e) => handleOpenModal('block_returns', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+                  <span>Bloquear retornos</span><Ban size={14} className="text-danger shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
 
           <div onClick={(e) => handleOpenModal('fechamento', e)} className="min-h-40 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
@@ -267,7 +270,7 @@ export function Dashboard({ unitId, currentView }) {
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'client_block' && showClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'block_returns' && showClientBlock && <BlockReturnsModal unitId={unitId} onClose={handleCloseModal} />}
 
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

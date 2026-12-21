@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { RETURN_BLOCK_APPROVAL, applyReturnBlockTx, persistReturnBlockOutcomeTx, requireReturnBlockReviewer } from '../services/returnBlockReview.service.js';
 import { CLIENT_BLOCK_APPROVAL, CLIENT_BLOCK_RESULT } from '../services/clientBlockReview.service.js';
 import {
   dispatchNotification,
@@ -187,6 +188,9 @@ export const confirmNotification = async (req, res) => {
     }
 
     if (notif.metadata?.isApprovalRequest) {
+      if (notif.metadata.approvalType === RETURN_BLOCK_APPROVAL) {
+        return res.status(400).json({ error: 'Use Aprovar ou Recusar para registrar a decisão da Gerência.' });
+      }
       req.body = { ...(req.body || {}), decision: 'APPROVED' };
       return decideApprovalRequest(req, res);
     }
@@ -483,6 +487,8 @@ export const decideApprovalRequest = async (req, res) => {
       const currentMeta = notif.metadata && typeof notif.metadata === 'object' ? notif.metadata : {};
       const payload = currentMeta.payload || {};
       const targetUnitId = notif.unitId || actor.unitId;
+      const isReturnBlock = currentMeta.approvalType === RETURN_BLOCK_APPROVAL;
+      if (isReturnBlock) requireReturnBlockReviewer(actor, notif);
 
       let createdMovement = null;
       let shiftShortCode = null;
@@ -574,6 +580,12 @@ export const decideApprovalRequest = async (req, res) => {
         throw { status: 409, message: 'Esta solicitação já foi respondida por outro gestor.' };
       }
 
+      if (isReturnBlock && decision === 'APPROVED') {
+        await applyReturnBlockTx(tx, { actor, notification: notif, now: new Date() });
+      }
+      const returnBlockOutcome = isReturnBlock
+        ? await persistReturnBlockOutcomeTx(tx, { actor, notification: notif, decision }) : null;
+
       await tx.notificationRecipient.updateMany({
         where: { notificationId: notif.id, userId: actor.id, readAt: null },
         data: { readAt: now }
@@ -600,6 +612,7 @@ export const decideApprovalRequest = async (req, res) => {
         notif,
         targetUnitId,
         approvalType: currentMeta.approvalType,
+        returnBlockOutcome,
         payload,
         createdMovement: createdMovement ? formatMovement(createdMovement) : null,
         shiftId: payload.shiftId || null,
@@ -634,6 +647,19 @@ export const decideApprovalRequest = async (req, res) => {
           company: result.company
         });
       }
+    }
+
+    if (io?.toUser && result.returnBlockOutcome) {
+      for (const recipient of result.returnBlockOutcome.recipients) {
+        io.toUser(recipient.userId, 'notification_new', {
+          notification: formatNotificationRecord({ ...recipient, notification: result.returnBlockOutcome })
+        });
+      }
+    }
+
+    if (io && result.returnBlockOutcome && decision === 'APPROVED') {
+      if (io.toUnit) io.toUnit(result.targetUnitId, 'returns_updated', { unitId: result.targetUnitId });
+      else io.emit('returns_updated', { unitId: result.targetUnitId });
     }
 
     if (io && result.createdMovement) {

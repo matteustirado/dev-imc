@@ -92,6 +92,11 @@ test('visibility and reconnect recover missed updates, and a different unit neve
   const unsubscribe = subscribeOperationalRealtime({ socket, queryClient, unitId: 'a', page });
   socket.emit('checkout_completed', { unitId: 'b' });
   assert.deepEqual(invalidations, []);
+  socket.emit('returns_updated', { unitId: 'b' });
+  assert.deepEqual(invalidations, []);
+  socket.emit('returns_updated', { unitId: 'a' });
+  assert.deepEqual(invalidations, [['eligible-returns', 'a'], ['operational-summary', 'a'], ['reports', 'a', 'port_return']]);
+  invalidations.length = 0;
   socket.emit('cash_movements_updated', { unitId: 'a' });
   assert.deepEqual(invalidations, [['close-shift-data', 'a'], ['reports', 'a', 'fin_dre'], ['reports', 'a', 'fin_sangrias']]);
   invalidations.length = 0;

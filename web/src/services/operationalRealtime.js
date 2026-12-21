@@ -9,7 +9,7 @@ const events = {
   checkout_completed: [[...historyKeys, 'eligible-returns', 'close-shift-data'], checkoutReports],
   return_reopened: [[...historyKeys, 'eligible-returns'], operationalReports],
   consumption_updated: [historyKeys, []],
-  returns_updated: [['eligible-returns'], []],
+  returns_updated: [['eligible-returns', 'operational-summary'], ['port_return']],
   lockers_updated: [['lockers', 'operational-summary'], []],
   shift_opened: [shiftKeys, ['fin_auditoria']],
   shift_closed: [shiftKeys, ['fin_auditoria']],

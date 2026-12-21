@@ -826,6 +826,41 @@
     padding:1.5rem 2rem;
   }
 
+
+  .return-block-card-motion {
+    animation:return-block-wiggle .38s ease-in-out 4;
+  }
+
+  .return-block-card-motion:is(:hover,:focus-within) { animation:none; }
+
+  .return-block-remove {
+    position:absolute;
+    inset-block-start:-.55rem;
+    inset-inline-end:.4rem;
+    display:grid;
+    place-items:center;
+    width:36px;
+    height:36px;
+    border-radius:50%;
+    border:1px solid var(--close-line);
+    background:var(--close-control);
+    color:var(--color-danger);
+    cursor:pointer;
+  }
+
+  .return-block-remove:hover { background:var(--color-danger-soft); }
+  .return-block-remove:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+
+  @keyframes return-block-wiggle {
+    0%,100% { transform:rotate(0); }
+    25% { transform:rotate(-.55deg); }
+    75% { transform:rotate(.55deg); }
+  }
+
+  @media (prefers-reduced-motion:reduce) {
+    .return-block-card-motion { animation:none; }
+  }
+
   .operation-main, .operation-aside { min-width:0; }
   .operation-main :is(.surface-solid,.pos-input) {
     border-color:var(--close-line);
