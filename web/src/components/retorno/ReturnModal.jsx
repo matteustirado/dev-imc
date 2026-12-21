@@ -8,7 +8,6 @@ import { ReturnCanvas } from './ReturnCanvas';
 import { ReturnCommand } from './ReturnCommand';
 import { ReturnConfirmation } from './ReturnConfirmation';
 import { LockerMapModal } from '../armarios/LockerMapModal';
-import { FullMenuModal } from '../cardapio/FullMenuModal';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 
 export function ReturnModal({ unitId, onClose }) {
@@ -27,20 +26,17 @@ export function ReturnModal({ unitId, onClose }) {
   const [showMap, setShowMap] = useState(false);
   const [mapOriginRect, setMapOriginRect] = useState(null);
 
-  const [menuInitialGroup, setMenuInitialGroup] = useState(null);
-  const [menuOriginRect, setMenuOriginRect] = useState(null);
-
   useEffect(() => {
     const handleEsc = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
-        if (showMap || menuInitialGroup) return;
+        if (showMap) return;
         e.stopPropagation();
         triggerClose();
       }
     };
     document.addEventListener('keydown', handleEsc, true);
     return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [showMap, menuInitialGroup, triggerClose]);
+  }, [showMap, triggerClose]);
 
   return (
     <div
@@ -58,20 +54,6 @@ export function ReturnModal({ unitId, onClose }) {
             setMapOriginRect(null);
           }}
           onSelectLocker={retorno.actions.selectSpecificLocker}
-        />
-      )}
-
-      {menuInitialGroup && (
-        <FullMenuModal
-          initialGroup={menuInitialGroup}
-          originRect={menuOriginRect}
-          onClose={() => {
-            setMenuInitialGroup(null);
-            setMenuOriginRect(null);
-          }}
-          onConfirm={(localCart) => {
-            retorno.actions.mergeMenuSelection(localCart);
-          }}
         />
       )}
 
@@ -103,10 +85,6 @@ export function ReturnModal({ unitId, onClose }) {
               onOpenLockerMap={(rect) => {
                 setMapOriginRect(rect);
                 setShowMap(true);
-              }}
-              onOpenFullMenu={(group, rect) => {
-                setMenuInitialGroup(group || 'Adicionais');
-                setMenuOriginRect(rect);
               }}
             />
           </OperationLayout>

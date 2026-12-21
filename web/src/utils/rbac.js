@@ -204,7 +204,7 @@ export function getAllowedViewsForUser(user) {
   if (effectiveRole === 'PROCUREMENT') return ['compras'];
   if (effectiveRole === 'DJ') return ['dj'];
   if (effectiveRole === 'SUPERVISOR') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'consumo', 'operacional', 'admin'];
+    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'operacional', 'admin'];
   }
   if (effectiveRole === 'ADMIN') {
     return [
@@ -213,7 +213,6 @@ export function getAllowedViewsForUser(user) {
       'bar_soft',
       'bar_prep',
       'pdv',
-      'consumo',
       'operacional',
       'admin',
       'compras',
@@ -228,7 +227,6 @@ export function getAllowedViewsForUser(user) {
       'bar_soft',
       'bar_prep',
       'pdv',
-      'consumo',
       'operacional',
       'admin',
       'compras',

@@ -20,7 +20,7 @@ import {
 import { formatCurrency } from './useCheckIn';
 import { ClientLocaleFlags } from '../common/ClientLocaleFlags';
 
-export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
+export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
   const { state, actions, drags } = checkIn;
 
   const searchId = useId();
@@ -411,19 +411,10 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
         {state.expandedSection === 'extras' && (
           <div className="py-4 border-t border-current/10 flex flex-col gap-3.5 relative w-full">
               {state.showAdditionalSearch && <OperationSearchField id={searchId} value={state.additionalSearch} onChange={actions.setAdditionalSearch} />}
-            <div className="px-4 w-full flex justify-end">
-              <button
-                type="button"
-                onClick={(e) => onOpenFullMenu('Adicionais', e.currentTarget.getBoundingClientRect())}
-                className="text-xs text-accent font-semibold hover:underline cursor-pointer"
-              >
-                Escolher no cardápio
-              </button>
-            </div>
 
-            {filteredAdditionals.length === 0 ? (
+            {state.showAdditionalSearch && safeAdditionalSearch && (filteredAdditionals.length === 0 ? (
               <div className="mx-4 py-6 text-center text-xs opacity-60 border border-dashed border-current/15 rounded-xl">
-                {safeAdditionalSearch ? 'Nenhum adicional encontrado.' : 'Nenhum adicional disponível no cardápio.'}
+                Nenhum adicional encontrado.
               </div>
             ) : (
               <div className="relative w-full">
@@ -463,7 +454,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, onOpenFullMenu }) {
                   <div aria-hidden="true" className="pointer-events-none absolute top-0 right-0 bottom-0 w-16 z-20 backdrop-blur-sm bg-linear-to-l from-solid via-solid/35 to-transparent" style={{ WebkitMaskImage: 'linear-gradient(to left, black 45%, transparent 100%)', maskImage: 'linear-gradient(to left, black 45%, transparent 100%)' }} />
                 )}
               </div>
-            )}
+            ))}
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
+export { MENU_GROUPS } from './menuCategories';
 
 export const INITIAL_FORM = {
   id: null,
@@ -10,7 +11,7 @@ export const INITIAL_FORM = {
   stockComponents: [],
   allergyAlert: '',
   group: 'Bebidas',
-  category: 'Drinks',
+  category: '',
   fulfillmentStation: 'SOFT',
   preparationMethod: '',
   price: '',
@@ -20,13 +21,6 @@ export const INITIAL_FORM = {
   isActive: true,
   imageBase64: null,
   promotions: []
-};
-
-export const MENU_GROUPS = {
-  'Bebidas': ['Drinks', 'Doses', 'Cervejas', 'Refrigerantes', 'Sucos', 'Vinhos'],
-  'Alimentação': ['Porções', 'Lanches', 'Pratos Prontos', 'Sobremesas'],
-  'Adicionais': ['Fichas Extras', 'Acompanhamentos', 'Kits', 'Toalhas'],
-  'Serviços': ['Quartos', 'Massagens']
 };
 
 export const FULFILLMENT_STATIONS = [
@@ -53,7 +47,7 @@ export function useMenu() {
   const [formData, setFormData] = useState(INITIAL_FORM);
   const [error, setError] = useState('');
 
-  const { data: menuItems, isLoading } = useQuery({
+  const { data: menuItems, isLoading, isError, refetch } = useQuery({
     queryKey: ['menuItems'],
     queryFn: async () => {
       const response = await api.get('/catalog');
@@ -92,6 +86,7 @@ export function useMenu() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['menuCategories'] });
       setFormData(INITIAL_FORM);
       setError('');
       setViewMode('list');
@@ -114,16 +109,18 @@ export function useMenu() {
     mutationFn: async (id) => {
       await api.delete(`/catalog/${id}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['menuItems'] })
+    onSuccess: () => { setError(''); queryClient.invalidateQueries({ queryKey: ['menuItems'] }); },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao retirar produto do cardápio.')
   });
 
   const togglePromoMutation = useMutation({
     mutationFn: async () => null,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['menuItems'] })
+    onSuccess: () => { setError(''); queryClient.invalidateQueries({ queryKey: ['menuItems'] }); },
+    onError: (err) => setError(err.response?.data?.error || 'Erro ao retirar produto do cardápio.')
   });
 
   return {
-    state: { viewMode, formData, error, menuItems, isLoading },
+    state: { viewMode, formData, error, menuItems, isLoading, isError, refetch },
     actions: { setViewMode, setFormData, setError },
     mutations: { saveMutation, toggleAvailabilityMutation, deleteMutation, togglePromoMutation }
   };

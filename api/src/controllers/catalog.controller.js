@@ -1,3 +1,4 @@
+import { getCatalogStockLimits, SELLABLE_RECIPE_INCLUDE } from '../services/stockLedger.service.js';
 import prisma from '../config/db.js';
 import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
@@ -24,6 +25,12 @@ export const getCatalog = async (req, res) => {
         where: { unitId, isActive: true },
         include: {
           category: true,
+          recipeRecords: {
+            where: { unitId, isActive: true, isDraft: false },
+            orderBy: { id: 'asc' },
+            take: 1,
+            include: SELLABLE_RECIPE_INCLUDE
+          },
           ingredients: {
             orderBy: { position: 'asc' }
           },
@@ -54,7 +61,10 @@ export const getCatalog = async (req, res) => {
       }
     }
 
+    const stockLimits = await getCatalogStockLimits(prisma, { unitId, products });
     const formattedProducts = products.map((p) => {
+      const availableUnits = stockLimits.get(p.id) ?? null;
+      const stockUnavailable = availableUnits === 0;
       const stockComponents = p.productStockComponentRecords.map((comp) => ({
         id: comp.id,
         inventoryItemId: comp.inventoryItemId,
@@ -91,13 +101,16 @@ export const getCatalog = async (req, res) => {
         description: p.description,
         allergyAlert: p.allergyAlert,
         group: p.category?.group || 'Outros',
-        category: p.category?.name || 'Geral',
+        category: p.category?.name || '',
         price: parsedPrice,
         vipPrice: p.vipPrice !== null && p.vipPrice !== undefined ? parseFloat(p.vipPrice) : null,
         costPrice: p.costPrice !== null && p.costPrice !== undefined ? parseFloat(p.costPrice) : null,
         isFree: Boolean(p.isFree),
         isDraft,
-        isAvailable: isDraft ? false : Boolean(p.isAvailable),
+        manualAvailable: Boolean(p.isAvailable),
+        isAvailable: !isDraft && Boolean(p.isAvailable) && !stockUnavailable,
+        stockUnavailable,
+        availableUnits,
         isActive: p.isActive,
         imageBase64: p.imageBase64,
         kind: p.kind,
@@ -114,6 +127,20 @@ export const getCatalog = async (req, res) => {
   } catch (error) {
     console.error('Erro ao buscar catálogo:', error);
     return res.status(500).json({ error: 'Erro interno ao buscar cardápio.' });
+  }
+};
+
+export const listCatalogCategories = async (req, res) => {
+  try {
+    const categories = await prisma.category.findMany({
+      where: { unitId: req.user.unitId, isActive: true },
+      select: { group: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }]
+    });
+    return res.json(categories.map(({ group, name }) => ({ group: group || 'Outros', category: name })));
+  } catch (error) {
+    console.error('Erro ao buscar categorias do cardápio:', error);
+    return res.status(500).json({ error: 'Não foi possível carregar as categorias.' });
   }
 };
 
@@ -153,18 +180,10 @@ export const saveProduct = async (req, res) => {
       }
     }
 
-    let categoryRecord = null;
-    const cleanCategory = String(data.category || '').trim();
+    const cleanCategory = String(data.category || '').trim().replace(/\s+/g, ' ').normalize('NFC');
     const cleanGroup = String(data.group || '').trim() || null;
-    if (cleanCategory) {
-      categoryRecord = await prisma.category.findFirst({
-        where: { unitId, name: cleanCategory, group: cleanGroup }
-      });
-      if (!categoryRecord) {
-        categoryRecord = await prisma.category.create({
-          data: { unitId, name: cleanCategory, group: cleanGroup }
-        });
-      }
+    if (cleanCategory.length > 80 || cleanGroup?.length > 80 || /^todos$/i.test(cleanCategory) || /[\p{Cc}]/u.test(cleanCategory)) {
+      return res.status(400).json({ error: 'Informe um nome válido para a categoria (até 80 caracteres).' });
     }
 
     const aggregatedComponents = new Map();
@@ -240,7 +259,6 @@ export const saveProduct = async (req, res) => {
       vipPrice,
       costPrice: calculatedCostPrice,
       allergyAlert: data.allergyAlert ? String(data.allergyAlert).trim().slice(0, 300) : null,
-      categoryId: categoryRecord?.id || null,
       imageBase64: imageSync.value,
       kind: isAdditionalOrService ? 'ADDITIONAL' : 'MENU',
       fulfillmentStation,
@@ -253,6 +271,16 @@ export const saveProduct = async (req, res) => {
     let product;
 
     await prisma.$transaction(async (tx) => {
+      let categoryRecord = null;
+      if (cleanCategory) {
+        const scope = { unitId, group: cleanGroup === 'Outros' ? null : cleanGroup, name: cleanCategory };
+        categoryRecord = await tx.category.findFirst({
+          where: { ...scope, isActive: true },
+          orderBy: { id: 'asc' }
+        }) || await tx.category.create({ data: scope });
+      }
+      payload.categoryId = categoryRecord?.id ?? null;
+
       if (data.id) {
         const updated = await tx.product.updateMany({
           where: { id: String(data.id), unitId },

@@ -4,7 +4,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Dashboard } from './pages/Dashboard';
 import { Operational } from './pages/Operational';
-import { Consumption } from './pages/Consumption';
 import { Procurement } from './pages/Procurement';
 import { Marketing } from './pages/Marketing';
 import { DjMode } from './pages/DjMode';
@@ -407,6 +406,7 @@ function AppContent() {
 
     const invalidateCatalog = () => {
       queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['menuCategories'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
     };
 
@@ -772,7 +772,6 @@ function AppContent() {
     if (activeView === 'marketing') return 'Marketing';
     if (activeView === 'dj') return 'Modo DJ';
     if (activeView === 'operacional') return 'Operacional';
-    if (activeView === 'consumo') return 'Consumo';
     if (activeView === 'autoatendimento') return 'Totem Autoatendimento';
     if (activeView === 'jukebox') return 'Totem Jukebox';
     if (activeView === 'bar_soft') return 'Tablet Atendente';
@@ -785,15 +784,14 @@ function AppContent() {
     { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
     { id: 'bar_soft', label: 'Tablet Atendente', group: 'terminals' },
     { id: 'bar_prep', label: 'Tablet Barman', group: 'terminals' },
-    { id: 'pdv', label: 'PDV', group: 'main' },
-    { id: 'consumo', label: 'Consumo', group: 'main' },
     { id: 'operacional', label: 'Operacional', group: 'main' },
     { id: 'admin', label: 'Administração', group: 'main' },
+    { id: 'pessoas', label: 'Gestão de Pessoas', group: 'main', requires: 'admin', pending: true },
     { id: 'compras', label: 'Compras e Estoque', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dj', label: 'Modo DJ', group: 'main' },
     { id: 'dev', label: 'Desenvolvedor', group: 'main' }
-  ].filter((item) => allowedViews.includes(item.id));
+  ].filter((item) => allowedViews.includes(item.requires || item.id));
 
   const terminalModes = MODE_ITEMS.filter((i) => i.group === 'terminals');
   const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
@@ -1042,6 +1040,12 @@ function AppContent() {
                           <div className="h-px bg-white/10 my-1 mx-2" />
                         )}
                         {mainModes.map((item) => (
+                          item.pending ? (
+                            <button key={item.id} type="button" disabled className="flex w-full items-center justify-between gap-2 rounded-xl px-4 py-3 text-left text-sm font-bold opacity-60">
+                              <span>{item.label}</span>
+                              <span className="shrink-0 text-[11px] font-semibold">Em breve</span>
+                            </button>
+                          ) : (
                           <button
                             key={item.id}
                             type="button"
@@ -1057,7 +1061,7 @@ function AppContent() {
                           >
                             {item.label}
                           </button>
-                        ))}
+                        )))}
                       </div>
                     )}
                   </div>
@@ -1090,14 +1094,12 @@ function AppContent() {
                 <Procurement unitId={user.unitId} />
               ) : activeView === 'operacional' ? (
                 <Operational unitId={user.unitId} currentView={activeView} />
-              ) : activeView === 'consumo' ? (
-                <Consumption unitId={user.unitId} currentView={activeView} />
               ) : (
                 <Dashboard unitId={user.unitId} currentView={activeView} />
               )}
             </main>
 
-            <footer className={`relative min-h-11 items-center justify-between pointer-events-none shrink-0 px-2 ${activeView === 'consumo' ? 'hidden lg:flex' : 'flex'}`}>
+            <footer className="relative flex min-h-11 items-center justify-between pointer-events-none shrink-0 px-2">
               <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
                 <button
                   type="button"
@@ -1148,7 +1150,7 @@ function AppContent() {
             tone="over-media"
             className={`absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 transition-opacity duration-500 motion-reduce:transition-none ${
               isWorkspaceVisible ? 'opacity-100' : 'opacity-0'
-            } ${activeView === 'consumo' ? 'hidden lg:block' : 'block'}`}
+            } block`}
           />
 
           {renderTransientBanner()}

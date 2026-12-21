@@ -7,6 +7,34 @@ import { getItemCostPerBaseUnit } from './recipeEngine.service.js';
 
 const EPSILON = 0.0001;
 
+export const SELLABLE_RECIPE_INCLUDE = {
+  versions: {
+    where: { isCurrent: true },
+    take: 1,
+    include: {
+      components: {
+        include: {
+          inventoryItem: true,
+          subRecipe: {
+            include: {
+              outputInventoryItem: true,
+              versions: {
+                where: { isCurrent: true },
+                take: 1,
+                include: {
+                  components: {
+                    include: { inventoryItem: true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+};
+
 function sortById(a, b) {
   return String(a.inventoryItemId).localeCompare(String(b.inventoryItemId));
 }
@@ -21,40 +49,10 @@ async function resolveProductRequirementsTx(tx, { unitId, product, soldQuantity 
     };
   }
 
-  const activeRecipe = await tx.recipe.findFirst({
-    where: {
-      unitId,
-      productId: product.id,
-      isActive: true,
-      isDraft: false
-    },
-    include: {
-      versions: {
-        where: { isCurrent: true },
-        take: 1,
-        include: {
-          components: {
-            include: {
-              inventoryItem: true,
-              subRecipe: {
-                include: {
-                  outputInventoryItem: true,
-                  versions: {
-                    where: { isCurrent: true },
-                    take: 1,
-                    include: {
-                      components: {
-                        include: { inventoryItem: true }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
+  const activeRecipe = product.recipeRecords ? product.recipeRecords[0] : await tx.recipe.findFirst({
+    where: { unitId, productId: product.id, isActive: true, isDraft: false },
+    orderBy: { id: 'asc' },
+    include: SELLABLE_RECIPE_INCLUDE
   });
 
   const currentVersion = activeRecipe?.versions?.[0] || null;
@@ -153,6 +151,50 @@ async function resolveProductRequirementsTx(tx, { unitId, product, soldQuantity 
     recipeVersionId: currentVersion?.id || null,
     costSource: 'STOCK_COMPONENT'
   };
+}
+
+export async function getCatalogStockLimits(tx, { unitId, products, now = new Date() }) {
+  const plans = await Promise.all(products.map(async (product) => ({
+    id: product.id,
+    ...(await resolveProductRequirementsTx(tx, { unitId, product, soldQuantity: 1 }))
+  })));
+  const itemIds = [...new Set(plans.flatMap(({ requirements }) => requirements.map((entry) => entry.inventoryItemId)))];
+  if (!itemIds.length) return new Map();
+
+  const [items, lots] = await Promise.all([
+    tx.inventoryItem.findMany({
+      where: { unitId, id: { in: itemIds }, isActive: true, isDraft: false },
+      select: { id: true, currentStock: true, reservedStock: true, isPreparedItem: true, requiresValidityLabel: true }
+    }),
+    tx.inventoryLot.findMany({
+      where: { unitId, inventoryItemId: { in: itemIds }, status: 'ACTIVE', remainingQty: { gt: 0 } },
+      select: { inventoryItemId: true, remainingQty: true, expiresAt: true }
+    })
+  ]);
+
+  const lotTotals = new Map();
+  for (const lot of lots) {
+    const totals = lotTotals.get(lot.inventoryItemId) || { valid: 0, expired: 0 };
+    const bucket = new Date(lot.expiresAt) > now ? 'valid' : 'expired';
+    totals[bucket] = roundQty(totals[bucket] + Number(lot.remainingQty));
+    lotTotals.set(lot.inventoryItemId, totals);
+  }
+
+  const availableById = new Map(items.map((item) => {
+    const current = Number(item.currentStock);
+    const reserved = Math.max(0, Number(item.reservedStock || 0));
+    const totals = lotTotals.get(item.id) || { valid: 0, expired: 0 };
+    const usable = item.isPreparedItem || item.requiresValidityLabel
+      ? Math.min(current, totals.valid)
+      : current - totals.expired;
+    return [item.id, Math.max(0, roundQty(usable - reserved))];
+  }));
+
+  return new Map(plans.filter(({ requirements }) => requirements.length).map(({ id, requirements }) => [
+    id,
+    Math.min(...requirements.map(({ inventoryItemId, stockQty }) =>
+      Math.floor(((availableById.get(inventoryItemId) || 0) + 1e-9) / stockQty)))
+  ]));
 }
 
 async function inspectLotsForItemTx(tx, { unitId, inventoryItemId, now }) {

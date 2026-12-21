@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
-import { useMenu, MENU_GROUPS } from '../cardapio/useMenu';
+import { useMenu } from '../cardapio/useMenu';
 
 export const INITIAL_VOUCHER_FORM = {
   id: null,
@@ -91,8 +91,6 @@ export const TARGET_SCOPES = [
 ];
 
 export const WEEK_DAYS = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB', 'DOM'];
-
-export const ALL_MENU_CATEGORIES = Object.values(MENU_GROUPS).flat();
 
 export function useVoucher() {
   const queryClient = useQueryClient();

@@ -89,18 +89,19 @@ export function LockerMapModal({
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-70 grid place-items-center p-6 bg-black/70 backdrop-blur-md"
+      className="fixed inset-0 z-70 grid place-items-center p-2 sm:p-6 bg-black/70 backdrop-blur-md"
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
         ref={modalRef}
+        role="dialog" aria-modal="true" aria-label="Mapa de Armários"
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-[calc(100vw-48px)] max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl"
+        className="surface-glass-card relative w-full max-w-6xl h-[min(44rem,calc(100dvh-1rem))] rounded-2xl sm:rounded-4xl flex flex-col overflow-hidden shadow-2xl"
       >
         <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.03)_0%,transparent_60%)] relative" style={{ opacity: 0 }}>
 
-          <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0">
-            <div className="flex items-center gap-5">
+          <div className="flex justify-between items-center px-3 py-3 sm:px-8 sm:py-5 border-b border-current/10 bg-current/5 shrink-0">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-5">
               <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer">
                 <X size={18} strokeWidth={2.5} />
               </button>
@@ -116,10 +117,10 @@ export function LockerMapModal({
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col p-8 pb-4">
+          <div className="flex-1 min-h-0 flex flex-col p-2 pb-3 sm:p-8 sm:pb-4">
 
-            <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-4 mb-6 shrink-0 shadow-sm border border-solid-border-strong">
-              <div className="flex items-center gap-2 flex-1 overflow-x-auto no-scrollbar py-1">
+            <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-2 mb-2 sm:gap-4 sm:mb-6 shrink-0 shadow-sm border border-solid-border-strong">
+              <div className="flex items-center gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar py-1">
                 {filterOptions.map((tierName) => (
                   <button
                     key={tierName}
@@ -135,7 +136,7 @@ export function LockerMapModal({
                 ))}
               </div>
 
-              <div className="relative w-72 shrink-0">
+              <div className="relative w-full sm:w-72 shrink-0">
                 <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-40 text-ink" />
                 <input
                   type="text"
@@ -147,7 +148,7 @@ export function LockerMapModal({
               </div>
             </div>
 
-            <div className="flex-1 bg-current/5 border border-current/10 rounded-3xl p-6 overflow-hidden relative flex min-h-0">
+            <div className="flex-1 bg-current/5 border border-current/10 rounded-2xl p-2 sm:rounded-3xl sm:p-6 overflow-hidden relative flex min-h-0">
 
               <div className="flex flex-col justify-between items-center w-8 border-r border-current/10 pr-3 shrink-0 h-full py-1">
                 <span className="text-[10px] font-bold opacity-40">2m</span>

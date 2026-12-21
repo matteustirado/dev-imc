@@ -20,12 +20,12 @@ import {
   BIRTHDAY_WINDOWS,
   TARGET_SCOPES,
   WEEK_DAYS,
-  INITIAL_VOUCHER_FORM,
-  ALL_MENU_CATEGORIES
+  INITIAL_VOUCHER_FORM
 } from './useVoucher';
 import { VoucherCustomSelect, VoucherMenuAutocomplete } from './VoucherSelectControls';
 import { VoucherSmartMode } from './VoucherSmartMode';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
+import { getMenuCategories } from '../cardapio/menuCategories';
 
 export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg, menuItems }) {
   const formGrab = useScrollGrab({ inner: '.voucher-form-scroll' });
@@ -537,7 +537,7 @@ export function VoucherForm({ formData, setFormData, onSave, isPending, errorMsg
                   <div className="flex flex-col gap-2 pt-2">
                     <label className="text-[10px] font-bold uppercase text-ink-muted">Categorias Participantes</label>
                     <div className="flex flex-wrap gap-2">
-                      {ALL_MENU_CATEGORIES.map((cat) => {
+                      {getMenuCategories(menuItems).map((cat) => {
                         const selected = (rules.targetCategories || []).includes(cat);
                         return (
                           <button

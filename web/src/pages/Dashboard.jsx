@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, Lock, RotateCcw, Archive, Replace } from 'lucide-react';
+import { ArrowUpRight, Lock, RotateCcw, Archive, ShoppingCart } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { resolveEffectiveRole } from '../utils/rbac';
@@ -16,7 +16,7 @@ import { TeamModal } from '../components/team/TeamModal';
 import { ClientsModal } from '../components/clientes/ClientsModal';
 import { MenuModal } from '../components/cardapio/MenuModal';
 import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
-import { SwapLockerModal } from '../components/armarios/SwapLockerModal';
+import { ConsumptionModal } from '../components/consumo/ConsumptionModal';
 import { ReportsModal } from '../components/relatorios/ReportsModal';
 import { VoucherModal } from '../components/vouchers/VoucherModal';
 import { LostFoundModal } from '../components/ap/LostFoundModal';
@@ -91,7 +91,7 @@ export function Dashboard({ unitId, currentView }) {
 
   const getActiveGroup = () => {
     if (!activeModalConfig) return null;
-    if (['checkin', 'checkout', 'retorno', 'fechamento', 'swap_locker', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
+    if (['checkin', 'checkout', 'retorno', 'fechamento', 'launch_consumption', 'block_consumption', 'block_returns'].includes(activeModalConfig.id)) return 'operation';
     if (['team', 'clientes', 'armarios', 'cardapio', 'promos', 'cupons', 'ap', 'relatorios', 'sistemas', 'suporte_dev'].includes(activeModalConfig.id)) return 'tools';
     return null;
   };
@@ -153,8 +153,8 @@ export function Dashboard({ unitId, currentView }) {
             </div>
 
             <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button type="button" onClick={(e) => handleOpenModal('swap_locker', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
-                <span>Trocar Armário</span><Replace size={14} className="text-accent shrink-0" />
+              <button type="button" onClick={(e) => handleOpenModal('launch_consumption', e)} className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer">
+                <span>Lançar consumo</span><ShoppingCart size={14} className="text-accent shrink-0" />
               </button>
             </div>
           </div>
@@ -262,7 +262,7 @@ export function Dashboard({ unitId, currentView }) {
         )}
 
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'swap_locker' && <SwapLockerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
+        {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'block_consumption' && <BlockConsumptionModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'block_returns' && <BlockReturnsModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
 

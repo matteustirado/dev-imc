@@ -1,14 +1,12 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
-import { useMenu, MENU_GROUPS } from '../cardapio/useMenu';
+import { useMenu } from '../cardapio/useMenu';
+import { getMenuCategories } from '../cardapio/menuCategories';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
 
-export const SELF_SERVICE_GROUPS = {
-  Bebidas: MENU_GROUPS.Bebidas || [],
-  Alimentação: MENU_GROUPS['Alimentação'] || []
-};
+export const SELF_SERVICE_GROUPS = ['Bebidas', 'Alimentação'];
 
 const INACTIVITY_TIMEOUT_MS = 30000;
 const SUCCESS_RESET_MS = 6000;
@@ -130,6 +128,7 @@ export function useSelfService(unitId) {
   const consumptionItems = useMemo(() => {
     return (menuState.menuItems || []).filter(
       (item) =>
+        item.isAvailable && !item.isDraft &&
         item.kind !== 'ADDITIONAL' &&
         item.group !== 'Adicionais' &&
         item.group !== 'Serviços'
@@ -303,6 +302,7 @@ export function useSelfService(unitId) {
       detailItem,
       isHistoryOpen,
       filteredItems,
+      currentCategories: getMenuCategories(consumptionItems, activeGroup),
       freeAllowanceMap,
       localCart,
       cartLines,

@@ -215,6 +215,7 @@ export function useStock({ includeOverview = true, includeMovements = true } = {
     queryClient.invalidateQueries({ queryKey: ['procurement-overview'] });
     queryClient.invalidateQueries({ queryKey: ['stockItems'] });
     queryClient.invalidateQueries({ queryKey: ['stockItems-all'] });
+    queryClient.invalidateQueries({ queryKey: ['menuItems'] });
     queryClient.invalidateQueries({ queryKey: ['purchases'] });
     queryClient.invalidateQueries({ queryKey: ['invoices'] });
     queryClient.invalidateQueries({ queryKey: ['stock-movements'] });

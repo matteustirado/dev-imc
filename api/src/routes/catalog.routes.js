@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getCatalog,
+  listCatalogCategories,
   saveProduct,
   toggleProductAvailability,
   deactivateProduct
@@ -14,6 +15,7 @@ const MANAGE_CATALOG_ROLES = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'];
 router.use(requireAuth);
 
 router.get('/', getCatalog);
+router.get('/categories', listCatalogCategories);
 router.post('/', requireRole(MANAGE_CATALOG_ROLES), saveProduct);
 router.patch('/:id/availability', requireRole(MANAGE_CATALOG_ROLES), toggleProductAvailability);
 router.delete('/:id', requireRole(MANAGE_CATALOG_ROLES), deactivateProduct);

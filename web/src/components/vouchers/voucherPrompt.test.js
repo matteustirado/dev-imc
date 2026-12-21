@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { analyzeVoucherPrompt, VOUCHER_PROMPT_PRESETS } from './voucherPrompt.js';
 
-const get = (id) => analyzeVoucherPrompt(VOUCHER_PROMPT_PRESETS.find((preset) => preset.id === id).prompt);
+const get = (id) => analyzeVoucherPrompt(VOUCHER_PROMPT_PRESETS.find((preset) => preset.id === id).prompt, {}, [{ category: 'Drinks' }, { category: 'Cervejas' }]);
 const noRestrictions = 'Para todos os clientes, sem data, sem horário, sem limite total e sem limite por cliente.';
 
 test('os cinco exemplos de texto geram rascunhos completos coerentes', () => {
@@ -30,7 +30,7 @@ test('os cinco exemplos de texto geram rascunhos completos coerentes', () => {
   assert.equal(buy.timeStart, '20:00');
   assert.equal(buy.timeEnd, '23:00');
   assert.equal(buy.rules.getQty, '1');
-  assert.deepEqual(buy.rules.targetCategories, ['Drinks', 'Cervejas']);
+  assert.deepEqual(buy.rules.targetCategories, ['Cervejas', 'Drinks']);
 });
 
 test('interpreta texto livre de desconto fixo com valor em reais e janela noturna', () => {

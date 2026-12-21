@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
+import { ConsumptionModal } from '../components/consumo/ConsumptionModal';
 import { CheckInModal } from '../components/checkin/CheckInModal';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
@@ -255,10 +256,14 @@ export function Operational({ unitId, currentView }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-2.5 px-4 sm:px-6 pb-4 sm:pb-6 shrink-0 relative z-10">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 sm:gap-2.5 px-4 sm:px-6 pb-4 sm:pb-6 shrink-0 relative z-10">
               <button type="button" onClick={(e) => handleOpenModal('checkin', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <UserPlus size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
                 <span className="text-[11px] font-bold opacity-80 group-hover/btn:opacity-100 text-center leading-tight">Check-in</span>
+              </button>
+              <button type="button" onClick={(e) => handleOpenModal('launch_consumption', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer">
+                <ShoppingCart size={18} className="text-accent shrink-0" aria-hidden="true" />
+                <span className="text-[11px] font-bold text-center leading-tight">Lançar consumo</span>
               </button>
               <button type="button" onClick={(e) => handleOpenModal('checkout', e)} className="flex flex-col items-center justify-center gap-1.5 h-16 px-2 rounded-2xl bg-current/5 border border-current/10 border-b-2 hover:bg-current/10 hover:border-current/20 transition-all cursor-pointer group/btn active:translate-y-px active:border-b-transparent">
                 <ShoppingCart size={18} className="opacity-70 group-hover/btn:opacity-100 group-hover/btn:text-accent transition-all group-hover/btn:-translate-y-0.5 shrink-0" />
@@ -386,6 +391,7 @@ export function Operational({ unitId, currentView }) {
           </div>
         )}
 
+        {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}

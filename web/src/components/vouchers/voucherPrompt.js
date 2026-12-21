@@ -1,7 +1,8 @@
+import { getMenuCategories } from '../cardapio/menuCategories.js';
+
 const norm = (value) => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 const options = (values) => values.map(([value, label]) => ({ value, label }));
 const MONEY = '(\\d+(?:\\.\\d{3})+,\\d{1,2}|\\d+(?:[.,]\\d{1,2})|\\d+(?:\\.\\d{3})*)';
-const CATEGORIES = ['Drinks', 'Doses', 'Cervejas', 'Refrigerantes', 'Sucos', 'Vinhos', 'Porções', 'Lanches', 'Pratos Prontos', 'Sobremesas', 'Fichas Extras', 'Acompanhamentos', 'Kits', 'Toalhas', 'Quartos', 'Massagens'];
 const DAYS = [['SEG', 'segunda'], ['TER', 'terca'], ['QUA', 'quarta'], ['QUI', 'quinta'], ['SEX', 'sexta'], ['SAB', 'sabado'], ['DOM', 'domingo']];
 const BENEFITS = options([['vip', 'Isenção total'], ['percent', 'Desconto em %'], ['fixed', 'Desconto em reais'], ['fixed_price', 'Preço promocional'], ['free_item', 'Itens grátis'], ['companion_entry', 'Entrada em dupla ou grupo'], ['buy_x_get_y', 'Compre X, leve Y']]);
 const TARGETS = options([['ENTRY', 'Entrada'], ['LOCKER', 'Armário'], ['CONSUMPTION', 'Consumo'], ['TOTAL', 'Conta total']]);
@@ -191,7 +192,7 @@ export function analyzeVoucherPrompt(prompt, answers = {}, menuItems = []) {
     set(rules, 'buyQty', take('buyQty', 'Quantas unidades o cliente deve comprar?', 'Ex.: 1', buy || undefined));
     set(rules, 'getQty', take('getQty', 'Quantas unidades extras do mesmo produto ele ganha?', 'Ex.: 1', free || undefined));
     const scopeText = norm(answer('targetScope')) || text;
-    const categories = CATEGORIES.filter((category) => words(scopeText, literal(category)));
+    const categories = getMenuCategories(menuItems.filter((item) => !item.isDraft && item.isActive !== false)).filter((category) => words(scopeText, literal(category)));
     const products = catalogEntries(scopeText, menuItems, 1);
     const scope = /\b(?:todo o cardapio|tudo do cardapio|todos os produtos)\b/.test(scopeText) ? 'ALL' : categories.length && !products.length ? 'CATEGORIES' : products.length && !categories.length ? 'PRODUCTS' : '';
     set(rules, 'targetScope', take('targetScope', 'Em quais categorias ou produtos do cardápio a promoção vale?', 'Ex.: Drinks e Cervejas, ou Todo o cardápio', scope || undefined));

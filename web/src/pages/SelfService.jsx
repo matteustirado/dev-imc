@@ -35,6 +35,7 @@ export function SelfService({ unitId, onExitDisplay }) {
     detailItem,
     isHistoryOpen,
     filteredItems,
+    currentCategories,
     freeAllowanceMap,
     localCart,
     cartLines,
@@ -48,7 +49,6 @@ export function SelfService({ unitId, onExitDisplay }) {
 
   const clientLocale = normalizeClientLocale(customerTab?.locale);
   const copy = getClientDisplayCopy(clientLocale).selfService;
-  const currentCategories = SELF_SERVICE_GROUPS[activeGroup] || [];
 
   return (
     <div className="w-full h-screen overflow-hidden relative flex flex-col bg-[#050a07] text-white" data-theme="night">
@@ -209,7 +209,7 @@ export function SelfService({ unitId, onExitDisplay }) {
                     </button>
                     {isGroupOpen && (
                       <div className="absolute top-14 left-0 w-48 bg-[#1a1f24] rounded-2xl shadow-2xl border border-white/10 flex flex-col p-2 z-50">
-                        {Object.keys(SELF_SERVICE_GROUPS).map((group) => (
+                        {SELF_SERVICE_GROUPS.map((group) => (
                           <button
                             key={group}
                             type="button"

@@ -8,7 +8,6 @@ import { CheckInCanvas } from './CheckInCanvas';
 import { CheckInCommand } from './CheckInCommand';
 import { CheckInConfirmation } from './CheckInConfirmation';
 import { LockerMapModal } from '../armarios/LockerMapModal';
-import { FullMenuModal } from '../cardapio/FullMenuModal';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 
 export function CheckInModal({ unitId, onClose }) {
@@ -27,9 +26,6 @@ export function CheckInModal({ unitId, onClose }) {
   const [showMap, setShowMap] = useState(false);
   const [mapOriginRect, setMapOriginRect] = useState(null);
 
-  const [menuInitialGroup, setMenuInitialGroup] = useState(null);
-  const [menuOriginRect, setMenuOriginRect] = useState(null);
-
   const groupSize = checkIn.state.appliedVoucher?.effect?.admissionGroupSize;
   const phaseTitle = checkIn.state.groupStep ? `Pessoa ${checkIn.state.groupStep.stage} de ${checkIn.state.groupStep.total}` : groupSize > 1 ? `Pessoa 1 de ${groupSize}` : 'Novo Check-in';
 
@@ -41,14 +37,14 @@ export function CheckInModal({ unitId, onClose }) {
   useEffect(() => {
     const handleEsc = (e) => {
       if (e.key === 'Escape' || e.key === 'Esc') {
-        if (showMap || menuInitialGroup) return;
+        if (showMap) return;
         e.stopPropagation();
         void closeCheckIn();
       }
     };
     document.addEventListener('keydown', handleEsc, true);
     return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [showMap, menuInitialGroup, closeCheckIn]);
+  }, [showMap, closeCheckIn]);
 
   return (
     <div
@@ -66,20 +62,6 @@ export function CheckInModal({ unitId, onClose }) {
             setMapOriginRect(null);
           }}
           onSelectLocker={checkIn.actions.selectSpecificLocker}
-        />
-      )}
-
-      {menuInitialGroup && (
-        <FullMenuModal
-          initialGroup={menuInitialGroup}
-          originRect={menuOriginRect}
-          onClose={() => {
-            setMenuInitialGroup(null);
-            setMenuOriginRect(null);
-          }}
-          onConfirm={(localCart) => {
-            checkIn.actions.mergeMenuSelection(localCart);
-          }}
         />
       )}
 
@@ -125,10 +107,6 @@ export function CheckInModal({ unitId, onClose }) {
               onOpenLockerMap={(rect) => {
                 setMapOriginRect(rect);
                 setShowMap(true);
-              }}
-              onOpenFullMenu={(group, rect) => {
-                setMenuInitialGroup(group || 'Adicionais');
-                setMenuOriginRect(rect);
               }}
             />
           </OperationLayout>

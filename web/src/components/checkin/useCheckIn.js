@@ -320,17 +320,6 @@ export function useCheckIn(unitId, shiftId) {
     });
   };
 
-  const mergeMenuSelection = (cartMap) => {
-    if (!cartMap) return;
-    Object.entries(cartMap).forEach(([productId, qty]) => {
-      if (!qty || qty <= 0) return;
-      const product = additionalCatalog.find((p) => p.id === productId);
-      if (product) {
-        updateAdditionalQty(productId, qty);
-      }
-    });
-  };
-
   const entryPrice = isGuestActive && preparedSession ? preparedSession.entryPrice : 0;
   const lockerPrice = selectedTier ? Number(selectedTier.price) || 0 : 0;
   const wristbandCharge = nfcEnabled && nfcLinked
@@ -883,7 +872,6 @@ export function useCheckIn(unitId, shiftId) {
       setAdditionalSearch,
       setShowAdditionalSearch,
       updateAdditionalQty,
-      mergeMenuSelection
     },
     drags: { comandaScrollDrag, additionalsDrag },
     mutations: { launchMutation }

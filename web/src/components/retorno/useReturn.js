@@ -256,17 +256,6 @@ export function useReturn(unitId, shiftId) {
     });
   };
 
-  const mergeMenuSelection = (cartMap) => {
-    if (!cartMap) return;
-    Object.entries(cartMap).forEach(([productId, qty]) => {
-      if (!qty || qty <= 0) return;
-      const product = additionalCatalog.find((p) => p.id === productId);
-      if (product) {
-        updateAdditionalQty(productId, qty);
-      }
-    });
-  };
-
   const oldLockerPrice = selectedComanda ? Number(selectedComanda.oldLockerPrice || 0) : 0;
   const lockerDiff = selectedTier ? Math.max(0, Number((Number(selectedTier.price || 0) - oldLockerPrice).toFixed(2))) : 0;
   const wristbandCharge = nfcEnabled && nfcLinked
@@ -579,7 +568,6 @@ export function useReturn(unitId, shiftId) {
       setAdditionalSearch,
       setShowAdditionalSearch,
       updateAdditionalQty,
-      mergeMenuSelection,
       setConfirmationData,
       setRemainingMs,
       setIsCardHovered

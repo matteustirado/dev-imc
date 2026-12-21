@@ -1,7 +1,8 @@
 import { ShoppingCart, Loader2, AlertTriangle, CheckCircle2, Gift } from 'lucide-react';
+import { OperationAction } from '../common/OperationLayout';
 import { formatCurrency } from '../checkin/useCheckIn';
 
-export function ConsumptionCommand({ consumo }) {
+export function ConsumptionCommand({ consumo, dock }) {
   const { state, actions, drags, mutations } = consumo;
 
   const totalCount =
@@ -9,7 +10,7 @@ export function ConsumptionCommand({ consumo }) {
     state.processedConsumption.reduce((sum, i) => sum + i.qty + (i.bonusQty || 0), 0);
 
   return (
-    <div className="surface-solid rounded-3xl p-6 flex flex-col h-full min-h-0 overflow-hidden shadow-xl border-l lg:border-none border-solid-border-strong w-full">
+    <div className="operation-command consumption-command">
       <div className="flex items-start justify-between mb-2 shrink-0">
         <div>
           <h2 className="text-lg font-bold tracking-tight">Novos Pedidos</h2>
@@ -87,6 +88,7 @@ export function ConsumptionCommand({ consumo }) {
       <div className="shrink-0 pt-3 flex flex-col gap-3">
         <button
           type="button"
+          aria-pressed={state.markDelivered}
           onClick={() => actions.setMarkDelivered(!state.markDelivered)}
           className="h-10 px-3.5 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-between cursor-pointer hover:border-ink/30 transition-colors"
         >
@@ -115,6 +117,7 @@ export function ConsumptionCommand({ consumo }) {
           <span className="text-2xl font-black text-accent tabular leading-none tracking-tight">{formatCurrency(state.grandTotal)}</span>
         </div>
 
+        <OperationAction dock={dock}>
         <button
           type="button"
           onClick={actions.handleLaunch}
@@ -132,6 +135,7 @@ export function ConsumptionCommand({ consumo }) {
                   ? 'Consumo Bloqueado'
                   : 'Lançar na Conta'}
         </button>
+        </OperationAction>
       </div>
     </div>
   );

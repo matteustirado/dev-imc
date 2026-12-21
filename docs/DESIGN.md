@@ -42,7 +42,7 @@ O Vórtice usa Liquid Glass como identidade, não como obrigação para toda sup
 
 ## Responsividade e revisão
 
-* Check-in, Checkout, Retorno, Histórico de Movimentação, Vouchers e Achados e Perdidos usam o mesmo tamanho externo de painel, definido no CSS global. No celular, ocupam a tela.
+* Check-in, Checkout, Retorno, Histórico de Movimentação, Vouchers, Achados e Perdidos e Cardápio PDV usam o mesmo tamanho externo de painel, definido no CSS global. No celular, ocupam a tela.
 * Campos de texto multilinha mantêm a altura prevista no layout; textos longos rolam dentro do campo, sem redimensionar o painel.
 
 * Valide por largura disponível, não pelo nome do dispositivo. Compare 360, 390, 768 e 1280 px e desktop com 125% de zoom. Teste temas claro e escuro, textos longos, notificações e teclado virtual. Terminais dedicados como Telão precisam de revisão no formato de saída real.

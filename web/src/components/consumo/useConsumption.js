@@ -27,8 +27,6 @@ export function useConsumption(unitId, shiftId) {
 
   const [additionalSearch, setAdditionalSearch] = useState('');
   const [consumptionSearch, setConsumptionSearch] = useState('');
-  const [showAdditionalSearch, setShowAdditionalSearch] = useState(false);
-  const [showConsumptionSearch, setShowConsumptionSearch] = useState(false);
 
   const [additionalQuantities, setAdditionalQuantities] = useState({});
   const [consumptionQuantities, setConsumptionQuantities] = useState({});
@@ -37,11 +35,9 @@ export function useConsumption(unitId, shiftId) {
   const [orderError, setOrderError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
-  const additionalsDrag = useDragScroll('x');
-  const consumptionDrag = useDragScroll('x');
   const comandaScrollDrag = useDragScroll('y');
 
-  const nfcEnabled = systemState.settings?.nfcEnabled ?? true;
+  const nfcEnabled = Boolean(systemState.settings?.nfcEnabled);
 
   const lookupCustomer = useCallback(async (rawIdentifier) => {
     const clean = String(rawIdentifier || '').trim();
@@ -56,6 +52,7 @@ export function useConsumption(unitId, shiftId) {
       const response = await api.get(`/consumption/tab/${encodeURIComponent(clean)}`);
       setCustomerTab(response.data);
       setSearchComanda(response.data.comandaCode);
+      setMarkDelivered(false);
       setAdditionalQuantities({});
       setConsumptionQuantities({});
     } catch (err) {
@@ -154,22 +151,6 @@ export function useConsumption(unitId, shiftId) {
     });
   };
 
-  const mergeMenuSelection = (cartMap) => {
-    if (!cartMap) return;
-    const allProducts = menuState.menuItems || [];
-    Object.entries(cartMap).forEach(([productId, qty]) => {
-      if (!qty || qty <= 0) return;
-      const product = allProducts.find((p) => p.id === productId);
-      if (!product) return;
-      const isAdditional =
-        product.kind === 'ADDITIONAL' ||
-        product.group === 'Adicionais' ||
-        product.group === 'Serviços';
-      if (isAdditional) updateAdditionalQty(productId, qty);
-      else updateConsumptionQty(productId, qty);
-    });
-  };
-
   const processedAdditionals = useMemo(() => {
     return Object.entries(additionalQuantities)
       .filter(([, qty]) => qty > 0)
@@ -262,6 +243,7 @@ export function useConsumption(unitId, shiftId) {
     },
     onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
       setAdditionalQuantities({});
       setConsumptionQuantities({});
@@ -285,6 +267,9 @@ export function useConsumption(unitId, shiftId) {
     nfcReader.stopScanning();
     setCustomerTab(null);
     setSearchComanda('');
+    setAdditionalSearch('');
+    setConsumptionSearch('');
+    setMarkDelivered(false);
     setLookupError('');
     setOrderError('');
     setSuccessMessage('');
@@ -317,8 +302,6 @@ export function useConsumption(unitId, shiftId) {
       nfcReader,
       additionalSearch,
       consumptionSearch,
-      showAdditionalSearch,
-      showConsumptionSearch,
       additionalQuantities,
       consumptionQuantities,
       consumptionCatalog,
@@ -338,20 +321,22 @@ export function useConsumption(unitId, shiftId) {
     actions: {
       setSearchComanda,
       lookupCustomer,
+      refreshCustomer: async () => {
+        if (!customerTab?.comandaCode) return;
+        const { data } = await api.get(`/consumption/tab/${encodeURIComponent(customerTab.comandaCode)}`);
+        setCustomerTab((current) => current?.checkInId === data.checkInId ? data : current);
+      },
       clearCustomer,
       setAdditionalSearch,
       setConsumptionSearch,
-      setShowAdditionalSearch,
-      setShowConsumptionSearch,
       updateAdditionalQty,
       updateConsumptionQty,
-      mergeMenuSelection,
       setMarkDelivered,
       handleLaunch,
       getProductAutoPromo,
       getEffectivePrice
     },
-    drags: { comandaScrollDrag, additionalsDrag, consumptionDrag },
+    drags: { comandaScrollDrag },
     mutations: { launchMutation }
   };
 }
