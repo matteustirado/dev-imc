@@ -263,6 +263,7 @@ internal static class Program
                 doc.PrinterSettings.Copies = 1;
                 doc.DocumentName = "Vortice " + jobId.Substring(0, 8);
                 doc.PrintController = new StandardPrintController();
+                doc.DefaultPageSettings.Landscape = false;
                 doc.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
                 int at = 0;
                 doc.PrintPage += (sender, page) =>
@@ -271,10 +272,11 @@ internal static class Program
                     page.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
                     var natural = config.paperWidth == 58 ? 204.72f : 267.72f;
                     var target = Math.Min(natural, page.PageSettings.PrintableArea.Width);
+                    var left = Math.Max(0, (page.PageSettings.PrintableArea.Width - target) / 2);
                     if (target < natural * 0.85f || page.PageSettings.PrintableArea.Height < 100) throw new InvalidOperationException();
                     var sourceHeight = Math.Min(h - at, (int)Math.Floor(page.PageSettings.PrintableArea.Height * w / target));
                     if (sourceHeight < 1) throw new InvalidOperationException();
-                    page.Graphics.DrawImage(image, new RectangleF(0, 0, target, target*sourceHeight/w),
+                    page.Graphics.DrawImage(image, new RectangleF(left, 0, target, target * sourceHeight / w),
                         new RectangleF(0, at, w, sourceHeight), GraphicsUnit.Pixel);
                     at += sourceHeight;
                     page.HasMorePages = at < h;

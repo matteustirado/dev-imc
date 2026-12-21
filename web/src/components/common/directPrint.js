@@ -72,7 +72,7 @@ async function loadLogo(logo) {
   }
 }
 
-export async function renderDirectReceipt(receipt, width, logo) {
+export async function renderDirectReceipt(receipt, width, logo, compact = false) {
   fontPromise ||= new FontFace('Vortice Print', 'url(' + fontUrl + ')', {weight:'500 750'}).load().then((font) => {
     document.fonts.add(font);
     return true;
@@ -85,9 +85,13 @@ export async function renderDirectReceipt(receipt, width, logo) {
   const margin = 16;
   const right = canvas.width - margin;
   const contentWidth = right - margin;
-  const lineHeight = width === 58 ? 30 : 34;
+  const lineHeight = width === 58 ? (compact ? 30 : 34) : (compact ? 34 : 39);
+  const sectionGap = compact ? 10 : 16;
+  const dividerBefore = compact ? 7 : 13;
+  const dividerAfter = compact ? 11 : 16;
+  const bottom = compact ? 22 : 30;
   const fontSize = width === 58 ? 23 : 26;
-  let y = 20;
+  let y = compact ? 20 : 26;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#000';
@@ -97,14 +101,14 @@ export async function renderDirectReceipt(receipt, width, logo) {
     const w = image.naturalWidth * scale;
     const h = image.naturalHeight * scale;
     ctx.drawImage(image, (canvas.width - w) / 2, y, w, h);
-    y += h + 13;
+    y += h + (compact ? 13 : 19);
   }
   const lines = receipt?.lines || String(receipt).split('\n');
   for (const line of lines) {
-    if (!line) { y += 10; continue; }
+    if (!line) { y += sectionGap; continue; }
     if (line.kind === 'divider') {
-      ctx.fillRect(margin, y + 7, contentWidth, line.symbol === '=' ? 4 : 2);
-      y += 18;
+      ctx.fillRect(margin, y + dividerBefore, contentWidth, line.symbol === '=' ? 4 : 2);
+      y += dividerBefore + dividerAfter;
       continue;
     }
     const total = line.kind === 'columns' && /^(?:TOTAL(?:$| )|TROCO$|RECEBIDO$|VALOR:)/.test(line.label);
@@ -128,11 +132,15 @@ export async function renderDirectReceipt(receipt, width, logo) {
       rows.forEach((row,i) => ctx.fillText(row,centered ? canvas.width/2 : margin,y+i*lineHeight));
       y += rows.length*lineHeight;
     }
-    if (y + 24 > 3200) throw new Error('Comprovante excede a altura do conector.');
+    if (y + bottom > canvas.height) break;
+  }
+  if (y + bottom > canvas.height) {
+    if (!compact) return renderDirectReceipt(receipt, width, logo, true);
+    throw new Error('Comprovante excede a altura do conector.');
   }
   const out = document.createElement('canvas');
   out.width = canvas.width;
-  out.height = Math.ceil(y + 22);
+  out.height = Math.ceil(y + bottom);
   out.getContext('2d').drawImage(canvas, 0, 0);
   return out.toDataURL('image/png').split(',')[1];
 }
