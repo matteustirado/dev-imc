@@ -133,7 +133,6 @@ function GuestBlockMatches({ items, hasNext, anchorRef }) {
       className="guest-matches-popover" aria-label="Possíveis correspondências" {...grab}>
       <div className="guest-matches-header">
         <h3><ShieldAlert size={15} aria-hidden="true" /> Possíveis correspondências</h3>
-        <span className="guest-matches-count">{items.length}{hasNext ? '+' : ''}</span>
         <button type="button" className="guest-matches-dismiss" aria-label="Fechar correspondências" onClick={() => close(true)}>
           <X size={16} aria-hidden="true" />
         </button>
