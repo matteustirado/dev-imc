@@ -31,8 +31,7 @@ export async function isDirectPrintEnabled() {
 const notice = {
   offline: 'Nenhuma impressora vinculada está disponível. O comprovante pode ser reimpresso.',
   uncertain: 'Não foi possível confirmar o envio. Confira a fila antes de reimprimir.',
-  failed: 'Não foi possível enviar o comprovante. Reimprima a via salva.',
-  cancelled: 'Impressão não solicitada.'
+  failed: 'Não foi possível enviar o comprovante. Reimprima a via salva.'
 };
 
 function wrap(ctx, input, width) {
@@ -160,9 +159,6 @@ export async function printOperationalReceipt(build, { logo, requestKey, closure
       return await printThermalDocument(build(width), width, {logo}) ? {ok:true} : {ok:false,message:notice.failed};
     }
     if (!destination.printer) return {ok:false,message:notice.offline};
-    if (destination.mode === 'main' && !window.confirm('Imprimir em ' + destination.printer.label + '?')) {
-      return {ok:false,cancelled:true,message:notice.cancelled};
-    }
     const image = await renderDirectReceipt(build(destination.printer.paperWidth), destination.printer.paperWidth, logo);
     requested = true;
     const {data} = await api.post('/printer/direct/jobs', {
