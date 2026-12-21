@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Bell,
+  Eye,
   X,
   CheckCheck,
   CheckCircle2,
@@ -270,7 +271,10 @@ export function NotificationPopover({ isOpen, onClose }) {
                   {isBlockResult && <ClientBlockFeedback notification={item} />}
                   {isReturnBlockReview && user?.role === 'ADMIN' && effectiveRole !== 'SYSTEM' && !item.confirmedAt && (
                     <details className="grid gap-2 border-t border-current/10 pt-2 text-xs">
-                      <summary className="cursor-pointer font-semibold">Revisar solicitação</summary>
+                      <summary className="voucher-secondary flex w-full cursor-pointer items-center justify-center gap-2">
+                        <Eye size={14} aria-hidden="true" />
+                        Revisar solicitação
+                      </summary>
                       <p className="mt-2 font-semibold wrap-break-word">{item.metadata?.payload?.guestName} · {item.metadata?.payload?.comandaCode}</p>
                       <p className="mt-1 wrap-break-word whitespace-pre-wrap"><strong>Justificativa:</strong> {item.metadata?.payload?.reason}</p>
                       <div className="mt-2 grid grid-cols-2 gap-2">
