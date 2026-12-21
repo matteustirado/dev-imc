@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useCallback } from 'react';
 
 export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
-  const { isOverlay = false, verticalInset = 156 } = options;
+  const { isOverlay = false, verticalInset = 156, fluid = false } = options;
 
   const backdropRef = useRef(null);
   const modalRef = useRef(null);
@@ -127,6 +127,13 @@ export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
       ], { duration, easing, fill: 'forwards' });
 
       expandAnim.onfinish = () => {
+        if (fluid) {
+          el.style.position = '';
+          el.style.margin = '';
+          expandAnim.cancel();
+          if (contentEl) contentEl.style.opacity = '1';
+          return;
+        }
         el.style.position = 'fixed';
         el.style.margin = '0';
         el.style.top = `${targetRect.top}px`;
@@ -162,7 +169,7 @@ export function useSpatialMorph(originRect, onCloseCallback, options = {}) {
         };
       }
     }
-  }, [originRect, verticalInset]);
+  }, [originRect, verticalInset, fluid]);
 
   useLayoutEffect(() => {
     const handleKeyDown = (e) => {
