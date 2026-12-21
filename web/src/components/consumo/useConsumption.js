@@ -277,13 +277,29 @@ export function useConsumption(unitId, shiftId) {
     setConsumptionQuantities({});
   };
 
+  const replaceWristbandMutation = useMutation({
+    mutationFn: async (scannedTag) => {
+      if (!customerTab?.checkInId) throw new Error('Busque uma comanda aberta.');
+      const { data } = await api.post('/consumption/wristband', {
+        checkInId: customerTab.checkInId,
+        expectedWristbandId: customerTab.wristbandId ?? null,
+        scannedTag
+      });
+      return data;
+    },
+    onSuccess: (data) => {
+      setCustomerTab((current) => current?.checkInId === customerTab?.checkInId ? { ...current, ...data } : current);
+      queryClient.invalidateQueries({ queryKey: ['active-checkins'] });
+    }
+  });
+
   const hasItems = processedAdditionals.length > 0 || processedConsumption.length > 0;
   const canLaunch =
     Boolean(customerTab) &&
     !customerTab?.consumptionBlocked &&
     !limitExceeded &&
     hasItems &&
-    !launchMutation.isPending;
+    !launchMutation.isPending && !replaceWristbandMutation.isPending;
 
   const handleLaunch = () => {
     if (!canLaunch) return;
@@ -337,6 +353,6 @@ export function useConsumption(unitId, shiftId) {
       getEffectivePrice
     },
     drags: { comandaScrollDrag },
-    mutations: { launchMutation }
+    mutations: { launchMutation, replaceWristbandMutation }
   };
 }

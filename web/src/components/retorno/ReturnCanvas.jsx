@@ -1,8 +1,9 @@
 import { useId } from 'react';
+import { WristbandField } from '../common/WristbandField';
 import { OperationSearchToggle, OperationSearchField } from '../common/OperationLayout';
 import {
   Search,
-  Fingerprint,
+  X,
   Lock,
   ChevronDown,
   Clock,
@@ -11,7 +12,6 @@ import {
   Plus,
   Minus,
   Loader2,
-  Smartphone,
   Ban
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -117,99 +117,15 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between p-4 rounded-2xl bg-current/5 border border-current/10 shrink-0">
-            <div>
-              <p className="text-xs font-semibold opacity-60 mb-1">Comanda Localizada</p>
-              <h3 className="text-xl font-black">{state.selectedComanda.guestName}</h3>
-              <p className="text-sm font-semibold text-sky-500 mt-0.5">
-                Cód: {state.selectedComanda.comandaCode} · Anterior: Tam. {state.selectedComanda.oldLockerTierName}
-              </p>
-            </div>
-            <button type="button" onClick={actions.handleClearSelection} className="text-xs font-bold opacity-60 hover:opacity-100 underline cursor-pointer transition-opacity">
-              Trocar Cliente
+          <div className="history-search w-full">
+            <Search size={18} aria-hidden="true" />
+            <input className="history-search-input" aria-label="Cliente do retorno" value={state.selectedComanda.guestName ?? ''} readOnly />
+            <button type="button" className="history-clear" onClick={actions.handleClearSelection} aria-label="Trocar cliente" title="Trocar cliente">
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
 
-          {state.nfcEnabled ? (
-            <div className="flex flex-col gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleNfcCardClick}
-                className={`w-full p-3.5 rounded-2xl border-2 flex items-center justify-between gap-4 text-left transition-all duration-300 cursor-pointer ${
-                  state.nfcLinked
-                    ? 'bg-success-soft border-success'
-                    : state.nfcReader.isScanning
-                      ? 'bg-accent-soft/40 border-accent shadow-md'
-                      : 'surface-solid border-dashed border-current/20 hover:bg-current/10'
-                }`}
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                    state.nfcLinked
-                      ? 'bg-success text-white shadow-md'
-                      : state.nfcReader.isScanning
-                        ? 'bg-accent text-white animate-pulse'
-                        : 'bg-current/10'
-                  }`}>
-                    {state.isValidatingNfc ? (
-                      <Loader2 size={20} className="animate-spin" />
-                    ) : state.nfcReader.isScanning && state.nfcReader.supportsWebNfc ? (
-                      <Smartphone size={22} />
-                    ) : (
-                      <Fingerprint size={22} />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <strong className={`text-sm block truncate transition-colors ${
-                      state.nfcLinked ? 'text-success' : state.nfcReader.isScanning ? 'text-accent' : ''
-                    }`}>
-                      {state.nfcLinked
-                        ? 'Nova Pulseira NFC Vinculada'
-                        : state.nfcReader.isScanning
-                          ? 'Aproxime a Pulseira NFC no Leitor'
-                          : 'Vincular Nova Pulseira NFC'}
-                    </strong>
-                    <span className="text-xs opacity-60 block truncate">
-                      {state.nfcLinked
-                        ? `Hash: ${state.nfcData}`
-                        : state.nfcReader.isScanning
-                          ? (state.nfcReader.supportsWebNfc
-                            ? 'Escutando NFC do aparelho e leitor USB...'
-                            : 'Aguardando aproximação no leitor NFC-USB...')
-                          : 'Clique para ativar a leitura por aproximação'}
-                    </span>
-                  </div>
-                </div>
-                <span className={`text-xs font-bold px-3 py-1 rounded-full shrink-0 transition-colors ${
-                  state.nfcLinked
-                    ? 'bg-success text-white shadow-sm'
-                    : state.nfcReader.isScanning
-                      ? 'bg-accent text-white'
-                      : 'bg-current/10 opacity-70 border border-current/15'
-                }`}>
-                  {state.nfcLinked ? 'Desvincular' : state.nfcReader.isScanning ? 'Cancelar' : 'Ativar Leitor'}
-                </span>
-              </button>
-
-              {(state.nfcError || state.nfcReader.readerError) && (
-                <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3.5 py-2.5 rounded-xl">
-                  {state.nfcError || state.nfcReader.readerError}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="w-full px-3.5 py-2.5 rounded-2xl border border-current/10 bg-current/5 flex items-center justify-between gap-3 shrink-0 opacity-75">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Fingerprint size={16} className="opacity-60 shrink-0" />
-                <span className="text-xs font-semibold truncate">
-                  Modo NFC desativado — reabertura pelo código da comanda
-                </span>
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-current/10 opacity-80 shrink-0 uppercase">
-                NFC Off
-              </span>
-            </div>
-          )}
+          <WristbandField state={state} onToggle={handleNfcCardClick} />
 
           <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
             <div onClick={() => toggleAccordion('lockers')} className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-current/5">

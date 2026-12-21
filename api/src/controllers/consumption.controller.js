@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { normalizeScannedWristband, replaceWristbandTx, TAG_NFC_EVENT } from '../services/wristbandReplacement.service.js';
 import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
 import {
   reserveOrderItemStockTx,
@@ -113,6 +114,10 @@ export const getCustomerTab = async (req, res) => {
           }
         },
         wristband: true,
+        checkInEventRecords: {
+          where: { kind: 'WRISTBAND_LINKED', note: TAG_NFC_EVENT },
+          orderBy: { createdAt: 'desc' }, take: 1, select: { createdAt: true }
+        },
         locker: { include: { tier: true } },
         coupon: {
           include: {
@@ -208,6 +213,8 @@ export const getCustomerTab = async (req, res) => {
       checkInType: checkIn.type,
       consumptionBlocked: isConsumptionBlocked,
       wristbandNumber: checkIn.wristband?.number || null,
+      wristbandId: checkIn.wristbandId,
+      replacementAt: checkIn.checkInEventRecords[0]?.createdAt ?? null,
       lockerNumber: checkIn.locker?.number || null,
       lockerTier: checkIn.locker?.tier?.name || null,
       entryNet,
@@ -224,6 +231,31 @@ export const getCustomerTab = async (req, res) => {
   } catch (error) {
     console.error('Erro ao buscar comanda de consumo:', error);
     return res.status(500).json({ error: 'Erro interno ao consultar comanda do cliente.' });
+  }
+};
+
+export const replaceConsumptionWristband = async (req, res) => {
+  const { checkInId, expectedWristbandId, scannedTag } = req.body || {};
+  const uid = normalizeScannedWristband(scannedTag);
+  if (!uid || typeof checkInId !== 'string' || !checkInId.trim() || checkInId.length > 64 ||
+    (expectedWristbandId !== null && (typeof expectedWristbandId !== 'string' || !expectedWristbandId.trim() || expectedWristbandId.length > 64))) {
+    return res.status(400).json({ error: 'Selecione a comanda e faça a leitura da nova TAG NFC.' });
+  }
+
+  const { unitId, id: actorId } = req.user;
+  try {
+    const link = await prisma.$transaction((tx) => replaceWristbandTx(tx, {
+      unitId, actorId, checkInId, expectedWristbandId, uid
+    }));
+    req.app.get('io')?.emit('consumption_updated', { unitId, checkInId });
+    return res.json({ success: true, ...link });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    if (['P2002', 'P2034'].includes(error.code)) {
+      return res.status(409).json({ error: 'A pulseira ou a comanda mudou. Busque a comanda novamente.' });
+    }
+    console.error('Falha ao trocar pulseira:', error.code || error.name);
+    return res.status(500).json({ error: 'Não foi possível trocar a TAG NFC.' });
   }
 };
 

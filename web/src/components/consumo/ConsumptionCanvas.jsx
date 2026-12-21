@@ -1,4 +1,5 @@
 import { Gift, Minus, Plus, Search, X } from 'lucide-react';
+import { WristbandReplacement } from './WristbandReplacement';
 import { formatCurrency } from '../checkin/useCheckIn';
 
 const normalize = (value) => String(value || '').trim().normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -13,8 +14,9 @@ export function ConsumptionCanvas({ consumo, section, disabled }) {
   const quantities = additional ? state.additionalQuantities : state.consumptionQuantities;
   const changeQty = additional ? actions.updateAdditionalQty : actions.updateConsumptionQty;
   const query = normalize(search);
+  const showTag = additional && (!query || normalize('TAG NFC pulseira troca').includes(query));
   const visible = additional && !query ? [] : catalog.filter((item) =>
-    normalize([item.name, item.category, item.description].filter(Boolean).join(' ')).includes(query)
+    normalize(item.name) !== 'tag nfc' && normalize([item.name, item.category, item.description].filter(Boolean).join(' ')).includes(query)
   );
 
   return (
@@ -27,9 +29,10 @@ export function ConsumptionCanvas({ consumo, section, disabled }) {
           <X size={16} aria-hidden="true" />
         </button>}
       </div>
+      {showTag && <WristbandReplacement consumo={consumo} disabled={disabled} />}
       {state.isLoadingMenu ? <p role="status" className="p-3 text-sm text-work-muted">Carregando itens…</p>
         : additional && !query ? <p className="p-3 text-sm text-work-muted">Busque um adicional pelo nome.</p>
-        : !visible.length ? <p role="status" className="p-3 text-sm text-work-muted">Nenhum item encontrado.</p>
+        : !visible.length ? (showTag ? null : <p role="status" className="p-3 text-sm text-work-muted">Nenhum item encontrado.</p>)
         : <ul className="grid gap-2">
           {visible.map((item) => {
             const quantity = quantities[item.id] || 0;

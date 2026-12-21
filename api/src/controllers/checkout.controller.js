@@ -739,7 +739,7 @@ export const processCheckout = async (req, res) => {
         const isLast = i === perAccountTotals.length - 1;
 
         const closedResult = await tx.checkIn.updateMany({
-          where: { id: ci.id, status: 'OPEN' },
+          where: { id: ci.id, status: 'OPEN', wristbandId: ci.wristbandId },
           data: {
             status: 'CLOSED',
             checkoutAt: now,
@@ -750,7 +750,7 @@ export const processCheckout = async (req, res) => {
         if (closedResult.count !== 1) {
           throw {
             status: 409,
-            message: `A comanda ${ci.comandaCode} já foi fechada em outra operação simultânea.`
+            message: `A comanda ${ci.comandaCode} mudou em outra operação. Confira os dados e tente novamente.`
           };
         }
 

@@ -1,5 +1,6 @@
 import { claimAvailableLocker } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
+import { claimWristbandTx } from '../services/wristbandReplacement.service.js';
 import { isQaUnit, isQaShift, resolveQaClientCode } from '../services/qaShift.service.js';
 import {
   checkVoucherEligibility,
@@ -327,14 +328,7 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
         throw { status: 409, message: 'Esta pulseira está indisponível para uso.' };
       }
 
-      wristband = await tx.wristband.update({
-        where: { id: existingWristband.id },
-        data: {
-          status: 'IN_USE',
-          unitId,
-          nfcUid: existingWristband.nfcUid || cleanHash
-        }
-      });
+      wristband = await claimWristbandTx(tx, existingWristband, { unitId, uid: cleanHash });
     } else {
       wristband = await tx.wristband.create({
         data: {

@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, CookingPot, Fingerprint, Loader2, Lock, PackagePlus, Search, X } from 'lucide-react';
+import { ChevronDown, CookingPot, Loader2, Lock, PackagePlus, Search, X } from 'lucide-react';
 import { api } from '../../services/api';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { LockerMapModal } from '../armarios/LockerMapModal';
 import { useLockers } from '../armarios/useLockers';
 import { formatCurrency } from '../checkin/useCheckIn';
+import { NfcButton } from '../common/NfcButton';
 import { OperationHeader, OperationLayout } from '../common/OperationLayout';
 import { ConsumptionCanvas } from './ConsumptionCanvas';
 import { ConsumptionCommand } from './ConsumptionCommand';
@@ -32,7 +33,7 @@ export function ConsumptionModal({ unitId, onClose }) {
   const [mapOrigin, setMapOrigin] = useState(null);
   const [lockerNotice, setLockerNotice] = useState(null);
   const lockerButtonRef = useRef(null);
-  const pending = mutations.launchMutation.isPending || swapLockerMutation.isPending;
+  const pending = mutations.launchMutation.isPending || mutations.replaceWristbandMutation.isPending || swapLockerMutation.isPending;
   const tab = state.customerTab;
   const lookupError = state.lookupError || (state.nfcEnabled ? state.nfcReader.readerError : '');
 
@@ -113,14 +114,10 @@ export function ConsumptionModal({ unitId, onClose }) {
                       state.nfcReader.setReaderError('');
                       void actions.lookupCustomer(state.searchComanda);
                     }}>
-                      <button type="button" className="operation-search-toggle consumption-nfc"
-                        aria-label={state.nfcReader.isScanning ? 'Parar leitura NFC' : 'Buscar com NFC'}
+                      <NfcButton label={state.nfcReader.isScanning ? 'Parar leitura NFC' : 'Buscar com NFC'}
                         title={state.nfcEnabled ? 'Ler pulseira NFC' : 'NFC desativado nesta unidade'}
-                        aria-pressed={state.nfcReader.isScanning}
-                        disabled={!state.nfcEnabled || state.isLookingUp}
-                        onClick={() => state.nfcReader.isScanning ? state.nfcReader.stopScanning() : void state.nfcReader.startScanning()}>
-                        <Fingerprint size={19} aria-hidden="true" />
-                      </button>
+                        active={state.nfcReader.isScanning} disabled={!state.nfcEnabled || state.isLookingUp}
+                        onClick={() => state.nfcReader.isScanning ? state.nfcReader.stopScanning() : void state.nfcReader.startScanning()} />
                       <div className="history-search">
                         <Search size={16} aria-hidden="true" />
                         <input className="history-search-input" type="search" aria-label="Buscar comanda"
@@ -143,7 +140,7 @@ export function ConsumptionModal({ unitId, onClose }) {
                     return (
                       <section key={id} className="surface-solid consumption-section rounded-2xl border">
                         <h2>
-                          <button id={headingId} type="button" className="consumption-section-toggle"
+                          <button id={headingId} type="button" className="consumption-section-toggle" disabled={pending}
                             aria-expanded={expanded} aria-controls={panelId}
                             onClick={() => setSection(expanded ? null : id)}>
                             <Icon size={17} aria-hidden="true" />
