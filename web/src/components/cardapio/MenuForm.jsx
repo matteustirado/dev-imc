@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Camera, Coffee, DollarSign, Loader2, Tag, Plus, AlertTriangle, Layers, Tablet, BookOpen, ChevronDown, X } from 'lucide-react';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useStock } from '../estoque/useStock';
+import { isNfcTagName } from './menuCategories';
 import { FULFILLMENT_STATIONS } from './useMenu';
 import { MenuCustomSelect } from './MenuCustomSelect';
 import { IngredientAutocomplete } from './IngredientAutocomplete';
@@ -49,7 +50,10 @@ function compressImageToDataUrl(file, maxDimension = 1200, quality = 0.84) {
 export function MenuForm({ formData, setFormData, onSave, isPending, error, categoryOptions = [], setGroup, groupOptions = [] }) {
   const fileInputRef = useRef(null);
   const [creatingCategory, setCreatingCategory] = useState(false);
+  const categoryId = useId();
+  const categorySelectRef = useRef(null);
   const categoryMode = '\u0000nova';
+  const isTag = isNfcTagName(formData.name);
   const updateCategory = (category) => setFormData((previous) => ({ ...previous, category }));
   const { state: stockState } = useStock();
   const stockItems = stockState.stockItems || [];
@@ -76,11 +80,11 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
     const sanitized = sanitizeDecimal(value);
     setFormData((prev) => {
       if (field === 'price') {
-        const hasPositive = parseFloat(sanitized) > 0;
+        const hasValidPrice = sanitized !== '' && (isNfcTagName(prev.name) ? parseFloat(sanitized) >= 0 : parseFloat(sanitized) > 0);
         return {
           ...prev,
           price: sanitized,
-          isDraft: hasPositive ? prev.isDraft : true
+          isDraft: hasValidPrice ? prev.isDraft : true
         };
       }
       return { ...prev, [field]: sanitized };
@@ -106,7 +110,7 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
 
   const isServiceOrAdd = formData.group === 'Adicionais' || formData.group === 'Serviços';
   const activeStation = isServiceOrAdd ? 'NONE' : (formData.fulfillmentStation || 'SOFT');
-  const priceMissing = formData.price === '' || formData.price === null || formData.price === undefined || !(parseFloat(formData.price) > 0);
+  const priceMissing = formData.price === '' || formData.price === null || formData.price === undefined || !(isTag ? parseFloat(formData.price) >= 0 : parseFloat(formData.price) > 0);
   const isEffectiveDraft = Boolean(formData.isDraft || priceMissing);
 
   return (
@@ -150,27 +154,36 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
                     setCreatingCategory(false);
                     setGroup(next);
                   }} />
-                  <div className="grid min-w-0 gap-2">
-                    <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-work-muted">Categoria</span>
-                      <select className="pos-input glass-select w-full" value={creatingCategory ? categoryMode : formData.category}
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <label htmlFor={categoryId} className="text-xs font-semibold text-work-muted">Categoria</label>
+                    {creatingCategory ? (
+                      <div className="relative min-w-0">
+                        <input id={categoryId} autoFocus required maxLength={80} className="pos-input w-full pr-11!"
+                          placeholder="Nome da nova categoria" value={formData.category}
+                          onChange={(event) => updateCategory(event.target.value)} />
+                        <button type="button" className="history-clear absolute top-1/2 right-2 -translate-y-1/2" aria-label="Voltar à lista de categorias"
+                          onClick={() => {
+                            setCreatingCategory(false);
+                            updateCategory('');
+                            requestAnimationFrame(() => categorySelectRef.current?.focus());
+                          }}>
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <select id={categoryId} ref={categorySelectRef} className="pos-input glass-select w-full" value={formData.category}
                         onChange={(event) => {
                           const next = event.target.value;
                           setCreatingCategory(next === categoryMode);
                           updateCategory(next === categoryMode ? '' : next);
                         }}>
                         <option value="">Selecione</option>
-                        {formData.category && !creatingCategory && !categoryOptions.includes(formData.category) &&
+                        <option value={categoryMode}>+ Criar nova categoria</option>
+                        {formData.category && !categoryOptions.includes(formData.category) &&
                           <option value={formData.category}>{formData.category}</option>}
                         {categoryOptions.map((option) => <option key={option}>{option}</option>)}
-                        <option value={categoryMode}>+ Nova categoria</option>
                       </select>
-                    </label>
-                    {creatingCategory && <label className="flex min-w-0 flex-col gap-1.5">
-                      <span className="text-xs font-semibold text-work-muted">Nome da nova categoria</span>
-                      <input autoFocus required maxLength={80} className="pos-input w-full" value={formData.category}
-                        onChange={(event) => updateCategory(event.target.value)} />
-                    </label>}
+                    )}
                   </div>
                 </div>
 
@@ -292,7 +305,7 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-ink-muted">Valor Padrão (PDV) — vazio = rascunho</label>
+                <label className="text-xs font-semibold text-ink-muted">{isTag ? 'Valor da troca (R$ 0 para não cobrar)' : 'Valor Padrão (PDV) - vazio = rascunho'}</label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50 font-bold text-sm">R$</span>
                   <input
@@ -312,7 +325,8 @@ export function MenuForm({ formData, setFormData, onSave, isPending, error, cate
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={formData.vipPrice}
+                    value={isTag ? '' : formData.vipPrice}
+                    disabled={isTag}
                     onChange={(e) => handleMoneyInput('vipPrice', e.target.value)}
                     placeholder="0.00"
                     className="pos-input pl-10! pr-4! tabular-nums font-bold border-success/40 bg-success-soft focus:border-success text-[15px]"

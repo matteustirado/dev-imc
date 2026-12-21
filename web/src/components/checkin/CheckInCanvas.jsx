@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { WristbandField } from '../common/WristbandField';
+import { WristbandButton, WristbandFeedback } from '../common/WristbandField';
 import { OperationSearchToggle, OperationSearchField } from '../common/OperationLayout';
 import {
   User,
@@ -23,6 +23,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
   const { state, actions, drags } = checkIn;
 
   const searchId = useId();
+  const clientNameId = useId();
   const toggleAccordion = (section) => actions.setExpandedSection(state.expandedSection === section ? null : section);
 
   const safeAdditionalSearch = (state.additionalSearch || '').trim().toLowerCase();
@@ -54,7 +55,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
 
       <div className="flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <label className="text-xs font-semibold opacity-60 flex items-center gap-2">
+          <label htmlFor={clientNameId} className="text-xs font-semibold opacity-60 flex items-center gap-2">
             {state.accessMode === 'username' ? (
               <>
                 <AtSign size={14} /> Acesso por Username (Cliente Cadastrado)
@@ -89,7 +90,9 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
 
         {state.accessMode === 'name' ? (
           <div className="flex items-center gap-2.5">
+            <WristbandButton state={state} onToggle={handleNfcCardClick} />
             <input
+              id={clientNameId}
               type="text"
               value={state.guestName}
               onChange={(e) => actions.setGuestName(e.target.value)}
@@ -105,10 +108,12 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
         ) : (
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2.5">
+              <WristbandButton state={state} onToggle={handleNfcCardClick} />
               <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="relative flex-1 min-w-0">
                   <AtSign size={16} className="absolute left-4 top-1/2 -translate-y-1/2 opacity-50" />
                   <input
+                    id={clientNameId}
                     type="text"
                     value={state.usernameQuery}
                     onChange={(e) => actions.setUsernameQuery(e.target.value.toLowerCase().replace(/[^a-z0-9._@]/g, ''))}
@@ -220,7 +225,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap }) {
         )}
       </div>
 
-      <WristbandField state={state} onToggle={handleNfcCardClick} />
+      <WristbandFeedback state={state} />
 
       <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
         <div onClick={() => toggleAccordion('lockers')} className="flex items-center justify-between px-4 py-2.5 min-h-11 cursor-pointer hover:bg-current/5">

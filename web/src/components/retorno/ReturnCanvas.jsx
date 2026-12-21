@@ -1,8 +1,9 @@
 import { useId } from 'react';
-import { WristbandField } from '../common/WristbandField';
+import { WristbandButton, WristbandFeedback } from '../common/WristbandField';
 import { OperationSearchToggle, OperationSearchField } from '../common/OperationLayout';
 import {
   Search,
+  User,
   X,
   Lock,
   ChevronDown,
@@ -21,6 +22,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
   const { state, actions, drags } = retorno;
 
   const searchId = useId();
+  const clientNameId = useId();
   const toggleAccordion = (section) => actions.setExpandedSection(state.expandedSection === section ? null : section);
 
   const safeAdditionalSearch = (state.additionalSearch || '').trim().toLowerCase();
@@ -61,16 +63,19 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
       {!state.selectedComanda ? (
         <div className="flex flex-col gap-4 max-w-full w-full mt-2">
 
-          <div className="flex surface-solid rounded-2xl focus-within:border-accent overflow-hidden h-14 shrink-0 transition-colors">
-            <div className="px-4 flex items-center opacity-40"><Search size={20} /></div>
-            <input
-              type="text"
-              placeholder="Buscar por nome ou código da comanda..."
-              value={state.searchQuery}
-              onChange={(e) => actions.setSearchQuery(e.target.value)}
-              autoFocus
-              className="flex-1 h-full text-base font-medium outline-none placeholder:opacity-50 pr-4 text-current bg-transparent"
-            />
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={clientNameId} className="flex items-center gap-2 text-xs font-semibold opacity-60">
+              <User size={14} aria-hidden="true" /> Nome do cliente
+            </label>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <WristbandButton state={state} disabled />
+              <div className="history-search w-full">
+                <Search size={18} aria-hidden="true" />
+                <input id={clientNameId} className="history-search-input" type="search"
+                  placeholder="Buscar por nome ou código da comanda" value={state.searchQuery}
+                  onChange={(event) => actions.setSearchQuery(event.target.value)} autoFocus />
+              </div>
+            </div>
           </div>
 
           {state.isLoadingReturns ? (
@@ -117,15 +122,21 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
         </div>
       ) : (
         <>
-          <div className="history-search w-full">
-            <Search size={18} aria-hidden="true" />
-            <input className="history-search-input" aria-label="Cliente do retorno" value={state.selectedComanda.guestName ?? ''} readOnly />
-            <button type="button" className="history-clear" onClick={actions.handleClearSelection} aria-label="Trocar cliente" title="Trocar cliente">
-              <X size={16} aria-hidden="true" />
-            </button>
+          <div className="grid min-w-0 gap-2">
+            <label htmlFor={clientNameId} className="flex items-center gap-2 text-xs font-semibold opacity-60">
+              <User size={14} aria-hidden="true" /> Nome do cliente
+            </label>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <WristbandButton state={state} onToggle={handleNfcCardClick} />
+              <div className="history-search w-full">
+                <input id={clientNameId} className="history-search-input" value={state.selectedComanda.guestName ?? ''} readOnly />
+                <button type="button" className="history-clear" onClick={actions.handleClearSelection} aria-label="Trocar cliente" title="Trocar cliente">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <WristbandFeedback state={state} />
           </div>
-
-          <WristbandField state={state} onToggle={handleNfcCardClick} />
 
           <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
             <div onClick={() => toggleAccordion('lockers')} className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-current/5">

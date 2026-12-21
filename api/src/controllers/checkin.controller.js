@@ -1,6 +1,6 @@
 import { claimAvailableLocker } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
-import { claimWristbandTx } from '../services/wristbandReplacement.service.js';
+import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
 import { isQaUnit, isQaShift, resolveQaClientCode } from '../services/qaShift.service.js';
 import {
   checkVoucherEligibility,
@@ -399,7 +399,10 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
       })
     : [];
 
-  const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+  if (dbProducts.some((product) => isNfcTagProduct(product.name))) {
+      throw { status: 400, message: 'Lance a TAG NFC na opção Consumo de uma comanda aberta.' };
+    }
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
   let appliedVoucher = null;
   let matchedClientClaim = null;

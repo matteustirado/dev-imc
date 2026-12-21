@@ -14,9 +14,10 @@ export function ConsumptionCanvas({ consumo, section, disabled }) {
   const quantities = additional ? state.additionalQuantities : state.consumptionQuantities;
   const changeQty = additional ? actions.updateAdditionalQty : actions.updateConsumptionQty;
   const query = normalize(search);
-  const showTag = additional && (!query || normalize('TAG NFC pulseira troca').includes(query));
+  const tagProduct = additional ? catalog.find((item) => item.requiresNfcReplacement) : null;
+  const showTag = tagProduct && (!query || normalize('TAG NFC pulseira troca').includes(query));
   const visible = additional && !query ? [] : catalog.filter((item) =>
-    normalize(item.name) !== 'tag nfc' && normalize([item.name, item.category, item.description].filter(Boolean).join(' ')).includes(query)
+    !item.requiresNfcReplacement && normalize([item.name, item.category, item.description].filter(Boolean).join(' ')).includes(query)
   );
 
   return (
@@ -29,7 +30,7 @@ export function ConsumptionCanvas({ consumo, section, disabled }) {
           <X size={16} aria-hidden="true" />
         </button>}
       </div>
-      {showTag && <WristbandReplacement consumo={consumo} disabled={disabled} />}
+      {showTag && <WristbandReplacement consumo={consumo} product={tagProduct} disabled={disabled} />}
       {state.isLoadingMenu ? <p role="status" className="p-3 text-sm text-work-muted">Carregando itens…</p>
         : additional && !query ? <p className="p-3 text-sm text-work-muted">Busque um adicional pelo nome.</p>
         : !visible.length ? (showTag ? null : <p role="status" className="p-3 text-sm text-work-muted">Nenhum item encontrado.</p>)

@@ -6,7 +6,7 @@ import { MenuForm } from './MenuForm';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { useMenu, INITIAL_FORM, MENU_GROUPS } from './useMenu';
-import { getMenuCategories, normalizeCategory } from './menuCategories';
+import { getMenuCategories, isNfcTagName, normalizeCategory } from './menuCategories';
 
 export function MenuModal({ onClose }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(null, onClose, { verticalInset: 0 });
@@ -71,6 +71,7 @@ export function MenuModal({ onClose }) {
     event.preventDefault();
     if (saving) return;
     if (!formData.name?.trim()) return actions.setError('Informe o nome do produto.');
+    if (isNfcTagName(formData.name) && formData.group !== 'Adicionais') return actions.setError('Cadastre a TAG NFC no grupo Adicionais.');
     const selectedCategory = normalizeCategory(formData.category);
     if (!selectedCategory && (!formData.id || !formData.originalGroup || formData.group !== formData.originalGroup)) {
       return actions.setError('Selecione ou crie uma categoria.');

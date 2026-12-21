@@ -1,5 +1,5 @@
 import prisma from '../config/db.js';
-import { normalizeScannedWristband, replaceWristbandTx, TAG_NFC_EVENT } from '../services/wristbandReplacement.service.js';
+import { replaceWristbandTx, TAG_NFC_EVENT, validateTagReplacementOrder } from '../services/wristbandReplacement.service.js';
 import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
 import {
   reserveOrderItemStockTx,
@@ -234,36 +234,11 @@ export const getCustomerTab = async (req, res) => {
   }
 };
 
-export const replaceConsumptionWristband = async (req, res) => {
-  const { checkInId, expectedWristbandId, scannedTag } = req.body || {};
-  const uid = normalizeScannedWristband(scannedTag);
-  if (!uid || typeof checkInId !== 'string' || !checkInId.trim() || checkInId.length > 64 ||
-    (expectedWristbandId !== null && (typeof expectedWristbandId !== 'string' || !expectedWristbandId.trim() || expectedWristbandId.length > 64))) {
-    return res.status(400).json({ error: 'Selecione a comanda e faça a leitura da nova TAG NFC.' });
-  }
-
-  const { unitId, id: actorId } = req.user;
-  try {
-    const link = await prisma.$transaction((tx) => replaceWristbandTx(tx, {
-      unitId, actorId, checkInId, expectedWristbandId, uid
-    }));
-    req.app.get('io')?.emit('consumption_updated', { unitId, checkInId });
-    return res.json({ success: true, ...link });
-  } catch (error) {
-    if (error.status) return res.status(error.status).json({ error: error.message });
-    if (['P2002', 'P2034'].includes(error.code)) {
-      return res.status(409).json({ error: 'A pulseira ou a comanda mudou. Busque a comanda novamente.' });
-    }
-    console.error('Falha ao trocar pulseira:', error.code || error.name);
-    return res.status(500).json({ error: 'Não foi possível trocar a TAG NFC.' });
-  }
-};
-
 export const createConsumptionOrder = async (req, res) => {
   const unitId = req.user.unitId;
   const actorId = req.user.id;
   const actorRole = req.user.role;
-  const { checkInId, shiftId, items = [], markDelivered = false } = req.body || {};
+  const { checkInId, shiftId, items = [], markDelivered = false, tagReplacement } = req.body || {};
 
   if (!checkInId || typeof checkInId !== 'string') {
     return res.status(400).json({ error: 'Comanda do cliente não informada.' });
@@ -377,6 +352,7 @@ export const createConsumptionOrder = async (req, res) => {
       });
 
       const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+      const replacement = validateTagReplacementOrder({ actorRole, requestedItems, productMap, tagReplacement });
 
       const usedFreeMap = computeUsedFreeQuotas(checkIn.orders || []);
       const freeAllowanceMap = new Map();
@@ -401,7 +377,7 @@ export const createConsumptionOrder = async (req, res) => {
         }
 
         const qty = reqItem.quantity;
-        const unitPriceCents = product.isFree
+        const unitPriceCents = replacement ? replacement.priceCents : product.isFree
           ? 0
           : toCents(isVip && product.vipPrice !== null ? parseFloat(product.vipPrice) : parseFloat(product.price));
 
@@ -411,7 +387,7 @@ export const createConsumptionOrder = async (req, res) => {
           ? 'NONE'
           : (canImmediateDeliver ? 'DELIVERED' : 'PENDING');
 
-        const freeQuota = freeAllowanceMap.get(product.id) || 0;
+        const freeQuota = replacement ? 0 : (freeAllowanceMap.get(product.id) || 0);
         const freeUnits = Math.min(qty, freeQuota);
         const paidUnits = qty - freeUnits;
 
@@ -433,7 +409,7 @@ export const createConsumptionOrder = async (req, res) => {
         if (paidUnits > 0) {
           const lineCents = unitPriceCents * paidUnits;
           newOrderCents += lineCents;
-          paidByProduct.push({ product, paidUnits, station, initialStatus });
+          if (!replacement) paidByProduct.push({ product, paidUnits, station, initialStatus });
 
           orderLines.push({
             productId: product.id,
@@ -510,6 +486,7 @@ export const createConsumptionOrder = async (req, res) => {
         }
       }
 
+      const tagLink = replacement ? await replaceWristbandTx(tx, { unitId, actorId, checkInId, ...replacement }) : null;
       const order = await tx.order.create({
         data: {
           checkInId: checkIn.id,
@@ -574,6 +551,7 @@ export const createConsumptionOrder = async (req, res) => {
         order,
         createdItems,
         touchedStations: Array.from(touchedStations),
+        tagLink,
         guestName: checkIn.player?.nickname || 'Cliente',
         comandaCode: checkIn.comandaCode
       };
@@ -598,13 +576,18 @@ export const createConsumptionOrder = async (req, res) => {
       itemsCount: outcome.createdItems.reduce((sum, i) => sum + i.quantity, 0),
       stationsNotified: outcome.touchedStations,
       comandaCode: outcome.comandaCode,
-      guestName: outcome.guestName
+      guestName: outcome.guestName,
+      ...(outcome.tagLink ? { tagReplacement: outcome.tagLink } : {})
     });
   } catch (error) {
     if (error.status) {
       return res.status(error.status).json({ error: error.message });
     }
-    console.error('Erro ao registrar pedido de consumo:', error);
+    if (tagReplacement && ['P2002', 'P2034'].includes(error.code)) {
+      return res.status(409).json({ error: 'A pulseira ou a comanda mudou. Busque a comanda novamente.' });
+    }
+    if (tagReplacement) console.error('Falha ao trocar TAG NFC:', error.code || error.name);
+    else console.error('Erro ao registrar pedido de consumo:', error);
     return res.status(500).json({ error: 'Erro interno ao lançar pedido na comanda.' });
   }
 };

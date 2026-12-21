@@ -1,6 +1,6 @@
 import { claimAvailableLocker, claimCheckInReturn } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
-import { claimWristbandTx } from '../services/wristbandReplacement.service.js';
+import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
 import {
   checkVoucherEligibility,
   calculateVoucherEffect
@@ -255,7 +255,10 @@ export const reopenCheckIn = async (req, res) => {
           })
         : [];
 
-      const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+      if (dbProducts.some((product) => isNfcTagProduct(product.name))) {
+      throw { status: 400, message: 'Lance a TAG NFC na opção Consumo de uma comanda aberta.' };
+    }
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
 
       let appliedVoucher = null;
       let discountAmount = 0;

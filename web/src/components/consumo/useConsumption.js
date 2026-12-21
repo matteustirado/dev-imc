@@ -78,7 +78,7 @@ export function useConsumption(unitId, shiftId) {
     return (menuState.menuItems || []).filter(
       (item) =>
         item.isAvailable &&
-        item.kind !== 'ADDITIONAL' &&
+        !item.requiresNfcReplacement && item.kind !== 'ADDITIONAL' &&
         item.group !== 'Adicionais' &&
         item.group !== 'Serviços'
     );
@@ -278,18 +278,25 @@ export function useConsumption(unitId, shiftId) {
   };
 
   const replaceWristbandMutation = useMutation({
-    mutationFn: async (scannedTag) => {
+    mutationFn: async ({ product, scannedTag, expectedPriceCents }) => {
       if (!customerTab?.checkInId) throw new Error('Busque uma comanda aberta.');
-      const { data } = await api.post('/consumption/wristband', {
+      const { data } = await api.post('/consumption/order', {
         checkInId: customerTab.checkInId,
-        expectedWristbandId: customerTab.wristbandId ?? null,
-        scannedTag
+        shiftId: shiftId || null,
+        items: [{ productId: product.id, quantity: 1 }],
+        tagReplacement: { expectedWristbandId: customerTab.wristbandId ?? null, scannedTag, expectedPriceCents }
       });
       return data;
     },
     onSuccess: (data) => {
-      setCustomerTab((current) => current?.checkInId === customerTab?.checkInId ? { ...current, ...data } : current);
+      setCustomerTab((current) => current?.checkInId === customerTab?.checkInId ? {
+        ...current, ...data.tagReplacement,
+        tabTotal: Number(current.tabTotal || 0) + Number(data.totalAmount || 0),
+        consumptionTotal: Number(current.consumptionTotal || 0) + Number(data.totalAmount || 0)
+      } : current);
       queryClient.invalidateQueries({ queryKey: ['active-checkins'] });
+      queryClient.invalidateQueries({ queryKey: ['menuItems'] });
+      queryClient.invalidateQueries({ queryKey: ['stockItems'] });
     }
   });
 

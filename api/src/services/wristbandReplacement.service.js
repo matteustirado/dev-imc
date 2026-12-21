@@ -1,5 +1,33 @@
 export const TAG_NFC_EVENT = 'TAG NFC · Pulseira substituída';
 
+export const isNfcTagProduct = (name) => String(name ?? '').trim().replace(/\s+/g, ' ').toUpperCase() === 'TAG NFC';
+
+export function validateTagReplacementOrder({ actorRole, requestedItems, productMap, tagReplacement }) {
+  const tagLines = requestedItems.filter(({ productId }) => isNfcTagProduct(productMap.get(productId)?.name));
+  if (!tagLines.length && !tagReplacement) return null;
+  if (!['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(actorRole)) {
+    throw { status: 403, message: 'A troca de TAG NFC só pode ser feita pela recepção.' };
+  }
+  if (tagLines.length !== 1 || requestedItems.length !== 1 || tagLines[0].quantity !== 1) {
+    throw { status: 400, message: 'Confirme uma TAG NFC por troca.' };
+  }
+  const uid = normalizeScannedWristband(tagReplacement?.scannedTag);
+  const expectedWristbandId = tagReplacement?.expectedWristbandId;
+  if (!uid || (expectedWristbandId !== null && (typeof expectedWristbandId !== 'string' || !expectedWristbandId.trim() || expectedWristbandId.length > 64))) {
+    throw { status: 400, message: 'Faça a leitura da nova TAG NFC para confirmar o lançamento.' };
+  }
+
+  const product = productMap.get(tagLines[0].productId);
+  if (product.kind !== 'ADDITIONAL' || !product.isAvailable || product.isDraft || product.price === null) {
+    throw { status: 409, message: 'A TAG NFC não está liberada no Cardápio.' };
+  }
+  const priceCents = Math.round(Number(product.price) * 100);
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0 || tagReplacement.expectedPriceCents !== priceCents) {
+    throw { status: 409, message: 'O preço da TAG NFC mudou. Confira o Cardápio antes de confirmar novamente.' };
+  }
+  return { uid, expectedWristbandId, priceCents };
+}
+
 export function normalizeScannedWristband(value) {
   if (typeof value !== 'string') return '';
   const uid = value.trim().replace(/:/g, '').toUpperCase();

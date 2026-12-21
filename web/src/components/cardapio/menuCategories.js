@@ -1,3 +1,5 @@
+export const isNfcTagName = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase() === 'TAG NFC';
+
 export const MENU_GROUPS = ['Bebidas', 'Alimentação', 'Adicionais', 'Serviços'];
 
 export function normalizeCategory(value) {

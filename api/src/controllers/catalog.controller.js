@@ -1,5 +1,6 @@
 import { getCatalogStockLimits, SELLABLE_RECIPE_INCLUDE } from '../services/stockLedger.service.js';
 import prisma from '../config/db.js';
+import { isNfcTagProduct } from '../services/wristbandReplacement.service.js';
 import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
 function parseMoney(raw, { required = false } = {}) {
@@ -106,6 +107,7 @@ export const getCatalog = async (req, res) => {
         vipPrice: p.vipPrice !== null && p.vipPrice !== undefined ? parseFloat(p.vipPrice) : null,
         costPrice: p.costPrice !== null && p.costPrice !== undefined ? parseFloat(p.costPrice) : null,
         isFree: Boolean(p.isFree),
+        requiresNfcReplacement: isNfcTagProduct(p.name),
         isDraft,
         manualAvailable: Boolean(p.isAvailable),
         isAvailable: !isDraft && Boolean(p.isAvailable) && !stockUnavailable,
@@ -152,16 +154,18 @@ export const saveProduct = async (req, res) => {
     const actorId = req.user.id;
     const data = req.body || {};
 
-    const cleanName = String(data.name || '').trim();
+    const requestedName = String(data.name || '').trim();
+    const isNfcTag = isNfcTagProduct(requestedName);
+    const cleanName = isNfcTag ? 'TAG NFC' : requestedName;
     if (!cleanName || cleanName.length > 120) {
       return res.status(400).json({ error: 'Informe um nome válido para o produto (até 120 caracteres).' });
     }
 
-    const isFree = Boolean(data.isFree);
     const rawPriceEmpty = data.price === null || data.price === undefined || String(data.price).trim() === '';
-    const isDraft = Boolean(data.isDraft) || (!isFree && rawPriceEmpty);
     const price = rawPriceEmpty ? null : parseMoney(data.price, { required: false });
-    const vipPrice = parseMoney(data.vipPrice, { required: false });
+    const isFree = isNfcTag ? price === 0 : Boolean(data.isFree);
+    const isDraft = Boolean(data.isDraft) || (!isFree && rawPriceEmpty);
+    const vipPrice = isNfcTag ? null : parseMoney(data.vipPrice, { required: false });
 
     if (!isDraft && !isFree && (price === null || price <= 0)) {
       return res.status(400).json({
@@ -182,6 +186,15 @@ export const saveProduct = async (req, res) => {
 
     const cleanCategory = String(data.category || '').trim().replace(/\s+/g, ' ').normalize('NFC');
     const cleanGroup = String(data.group || '').trim() || null;
+    if (isNfcTag && (cleanGroup !== 'Adicionais' || !cleanCategory)) {
+      return res.status(400).json({ error: 'Cadastre a TAG NFC no grupo Adicionais e escolha uma categoria.' });
+    }
+    if (isNfcTag && await prisma.product.findFirst({
+      where: { unitId, name: 'TAG NFC', isActive: true, ...(data.id ? { id: { not: String(data.id) } } : {}) },
+      select: { id: true }
+    })) {
+      return res.status(409).json({ error: 'Já existe uma TAG NFC neste cardápio. Edite o valor do item existente.' });
+    }
     if (cleanCategory.length > 80 || cleanGroup?.length > 80 || /^todos$/i.test(cleanCategory) || /[\p{Cc}]/u.test(cleanCategory)) {
       return res.status(400).json({ error: 'Informe um nome válido para a categoria (até 80 caracteres).' });
     }

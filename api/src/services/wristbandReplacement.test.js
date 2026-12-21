@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeScannedWristband, replaceWristbandTx } from './wristbandReplacement.service.js';
+import { normalizeScannedWristband, replaceWristbandTx, validateTagReplacementOrder } from './wristbandReplacement.service.js';
+
+test('TAG NFC depende de item do Cardápio, leitura e preço confirmado', () => {
+  const product = { name: 'TAG NFC', kind: 'ADDITIONAL', isAvailable: true, isDraft: false, price: 12.5, vipPrice: 1 };
+  const input = {
+    actorRole: 'RECEPTION',
+    requestedItems: [{ productId: 'tag', quantity: 1 }],
+    productMap: new Map([['tag', product]]),
+    tagReplacement: { expectedWristbandId: 'old', scannedTag: 'A1:B2:C3', expectedPriceCents: 1250 }
+  };
+  assert.deepEqual(validateTagReplacementOrder(input), { uid: 'A1B2C3', expectedWristbandId: 'old', priceCents: 1250 });
+  assert.throws(() => validateTagReplacementOrder({ ...input, actorRole: 'SYSTEM' }), { status: 403 });
+  assert.throws(() => validateTagReplacementOrder({ ...input, tagReplacement: null }), { status: 400 });
+  assert.throws(() => validateTagReplacementOrder({ ...input, requestedItems: [{ productId: 'tag', quantity: 2 }] }), { status: 400 });
+  product.price = 13;
+  assert.throws(() => validateTagReplacementOrder(input), { status: 409 });
+  product.price = 0;
+  input.tagReplacement.expectedPriceCents = 0;
+  assert.equal(validateTagReplacementOrder(input).priceCents, 0);
+  product.isDraft = true;
+  assert.throws(() => validateTagReplacementOrder(input), { status: 409 });
+});
 
 const input = { unitId: 'unit', actorId: 'staff', checkInId: 'checkin', expectedWristbandId: 'old', uid: 'A1B2C3' };
 

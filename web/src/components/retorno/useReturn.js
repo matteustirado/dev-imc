@@ -169,7 +169,7 @@ export function useReturn(unitId, shiftId) {
 
   const additionalCatalog = useMemo(() => {
     return (menuState.menuItems || []).filter(
-      (item) => item.isAvailable && (item.kind === 'ADDITIONAL' || item.group === 'Adicionais' || item.group === 'Serviços')
+      (item) => item.isAvailable && !item.requiresNfcReplacement && (item.kind === 'ADDITIONAL' || item.group === 'Adicionais' || item.group === 'Serviços')
     );
   }, [menuState.menuItems]);
 
