@@ -19,7 +19,8 @@ import {
   Music2
 } from 'lucide-react';
 import { StageReveal } from '../components/common/StageReveal';
-import { useDragToScroll } from '../hooks/useDragToScroll';
+import { useScrollGrab } from '../hooks/useScrollGrab';
+import { WorkspaceSectionMotion } from '../hooks/useSpatialMorph';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 import {
   useMarketingSiteConfig,
@@ -27,7 +28,7 @@ import {
   useMarketingCoupons,
   useMarketingContacts
 } from '../components/marketing/useMarketing';
-import { MarketingQuickNav } from '../components/marketing/MarketingQuickNav';
+import { MarketingQuickNav, getMarketingNavigation } from '../components/marketing/MarketingQuickNav';
 import { MarketingSectionModal } from '../components/marketing/MarketingSectionModal';
 import { MarketingSiteTab } from '../components/marketing/MarketingSiteTab';
 import { MarketingSpacesTab } from '../components/marketing/MarketingSpacesTab';
@@ -68,8 +69,8 @@ export function Marketing() {
   const couponsData = useMarketingCoupons();
   const contactsData = useMarketingContacts();
 
-  const contactsFeedDrag = useDragToScroll('y');
-  const pulseDrag = useDragToScroll('y');
+  const contactsFeedDrag = useScrollGrab();
+  const pulseDrag = useScrollGrab();
 
   const config = siteConfigData.config;
   const livePreview = siteConfigData.livePreview;
@@ -111,8 +112,9 @@ export function Marketing() {
 
   const handleOpenSection = (id, e, options = {}) => {
     if (e && e.stopPropagation) e.stopPropagation();
-    const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
-    setActiveModal({ id, rect, ...options });
+    const anchor = e?.currentTarget ?? null;
+    const rect = anchor?.getBoundingClientRect() ?? null;
+    setActiveModal({ id, rect, ...options, motion: { anchor, openRect: rect, returnRect: rect } });
   };
 
   const handleCloseModal = () => setActiveModal(null);
@@ -122,7 +124,13 @@ export function Marketing() {
       handleCloseModal();
       return;
     }
-    setActiveModal({ id: sectionId, rect: null });
+    setActiveModal((previous) => {
+      const navigation = getMarketingNavigation(previous);
+      if (!navigation?.modules.some((module) => module.id === sectionId)) return previous;
+      if (previous.id === 'site') return { ...previous, initialSubTab: sectionId };
+      if (previous.id === 'spaces') return { ...previous, initialSpaceId: sectionId };
+      return { id: sectionId, rect: null, motion: { ...previous.motion, openRect: null } };
+    });
   };
 
   const handleQuickToggleOccupancy = (e) => {
@@ -144,6 +152,8 @@ export function Marketing() {
   const pricingGroups = livePreview?.pricing?.groups || [];
   const holidaysCount = livePreview?.pricing?.holidays?.length || 0;
 
+  const navigation = getMarketingNavigation(activeModal, metrics.unreadContactsCount);
+
   const getModalRightMeta = () => {
     if (!activeModal) return null;
     if (activeModal.id === 'site') {
@@ -151,7 +161,7 @@ export function Marketing() {
         <div className="flex flex-col items-end">
           <span className="text-[10px] font-semibold uppercase tracking-wider opacity-60">Lotação Site</span>
           <span className={`text-sm font-bold tabular-nums ${metrics.occupancyVisible ? 'text-emerald-400' : 'text-amber-400'}`}>
-            {metrics.occupancyVisible ? `Visível (${metrics.occupancyCount})` : 'Oculta'}
+            {metrics.occupancyVisible ? 'Visível' : 'Oculta'}
           </span>
         </div>
       );
@@ -201,342 +211,113 @@ export function Marketing() {
 
   return (
     <>
-      <StageReveal className="pointer-events-auto w-[min(1360px,calc(100vw-16px))] md:w-[min(1360px,calc(100vw-32px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-5 md:gap-6 px-3 py-4 md:px-5 md:py-5">
-
-        <MarketingQuickNav
-          activeModule={activeModal?.id || null}
-          onSwitch={handleQuickSwitch}
-          unreadContacts={metrics.unreadContactsCount}
-        />
-
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 shrink-0">
-
-          <div
-            onClick={(e) => handleOpenSection('site', e, { initialSubTab: 'hero' })}
-            className="min-h-42 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative"
-          >
-            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
-              <div className="flex items-start justify-between gap-3 w-full shrink-0">
-                <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Site & Identidade</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Hero, Redes & Legal</p>
-                </div>
-                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Globe size={15} strokeWidth={2.5} />
+      <StageReveal className="workspace-dashboard workspace-marketing pointer-events-auto no-scrollbar">
+        <div className="workspace-operations marketing-card-grid">
+          {[
+            { id: 'site', title: 'Site & Identidade', subtitle: 'Hero, redes e legal', Icon: Globe, tone: 'entrada',
+              value: metrics.occupancyVisible ? 'Visível' : 'Oculta', caption: 'Lotação ao vivo',
+              options: { initialSubTab: 'hero' }, actions: [
+                { label: 'Redes', Icon: Share2, options: { initialSubTab: 'social' } },
+                { label: 'Localização', Icon: MapPin, options: { initialSubTab: 'location' } }
+              ] },
+            { id: 'spaces', title: 'Espaços & Drinks', subtitle: 'Tour virtual e carta', Icon: Layers, tone: 'cash',
+              value: `${metrics.zonesCount} zonas · ${metrics.drinksCount} drinks`, caption: 'Cadastrados',
+              options: { initialSpaceId: 'space-1' }, actions: [
+                { label: 'Zonas', Icon: Layers, options: { initialSpaceId: 'space-1' } },
+                { label: 'Drinks', Icon: Wine, options: { initialSpaceId: 'drinks' } }
+              ] },
+            { id: 'posts', title: 'Novidades & Blog', subtitle: 'Agenda e artigos', Icon: Newspaper, tone: 'return',
+              value: `${metrics.publishedPostsCount} no ar · ${metrics.draftPostsCount} rasc.`, caption: 'Publicações',
+              options: { initialMode: 'list' }, actions: [{ label: 'Nova publicação', Icon: Plus, options: { initialMode: 'editor' } }] },
+            { id: 'coupons', title: 'Cupons do Site', subtitle: 'Convites nominais', Icon: Ticket, tone: 'entrada',
+              value: `${metrics.publishedCouponsCount} ${metrics.publishedCouponsCount === 1 ? 'ativo' : 'ativos'} · ${metrics.totalClaims} ${metrics.totalClaims === 1 ? 'emitido' : 'emitidos'}`, caption: 'No portal',
+              options: {}, actions: [{ label: 'Campanhas', Icon: ArrowUpRight, options: {} }] }
+          ].map(({ id, title, subtitle, Icon, tone, value, caption, options, actions }) => (
+            <article key={id} className="workspace-operation-card surface-glass-card marketing-overview-card">
+              <button type="button" className="workspace-operation-main marketing-overview-main" onClick={(event) => handleOpenSection(id, event, options)}>
+                <span className="marketing-card-heading">
+                  <span className="workspace-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
+                  <span className="marketing-card-title"><strong>{title}</strong><small>{subtitle}</small></span>
                 </span>
-              </div>
-
-              <div className="flex-1 flex items-center justify-between w-full mt-3 gap-2">
-                <span className="text-[13px] font-semibold opacity-70 shrink-0">Lotação ao vivo</span>
-                <span className={`text-[13px] font-bold tabular-nums text-right truncate ${metrics.occupancyVisible ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {metrics.occupancyVisible ? `Visível (${metrics.occupancyCount})` : 'Oculta'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('site', e, { initialSubTab: 'social' })}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
-              >
-                <Share2 size={13} className="text-accent shrink-0" />
-                <span>Redes</span>
+                <span className="marketing-card-metric"><span>{caption}</span><b>{value}</b></span>
               </button>
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('site', e, { initialSubTab: 'location' })}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <MapPin size={13} className="text-accent shrink-0" />
-                <span>Localização</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            onClick={(e) => handleOpenSection('spaces', e, { initialSpaceId: 'space-1' })}
-            className="min-h-42 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative"
-          >
-            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
-              <div className="flex items-start justify-between gap-3 w-full shrink-0">
-                <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Espaços & Drinks</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Tour Virtual & Carta</p>
-                </div>
-                <span className="w-8 h-8 rounded-full icon-amber flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Layers size={15} strokeWidth={2.5} />
-                </span>
+              <div className="workspace-card-shortcuts">
+                {actions.map(({ label, Icon: ActionIcon, options: actionOptions }) => (
+                  <button type="button" key={label} onClick={(event) => handleOpenSection(id, event, actionOptions)} title={label}>
+                    <ActionIcon size={14} aria-hidden="true" /><span>{label}</span>
+                  </button>
+                ))}
               </div>
-
-              <div className="flex-1 flex items-center justify-between w-full mt-3 gap-2">
-                <span className="text-[13px] font-semibold opacity-70 shrink-0">Cadastrados</span>
-                <span className="text-[13px] font-bold tabular-nums text-right truncate">
-                  {metrics.zonesCount} zonas · {metrics.drinksCount} drinks
-                </span>
-              </div>
-            </div>
-
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('spaces', e, { initialSpaceId: 'space-1' })}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity border-r border-current/10 cursor-pointer"
-              >
-                <Layers size={13} className="text-amber-400 shrink-0" />
-                <span>Zonas</span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('spaces', e, { initialSpaceId: 'drinks' })}
-                className="flex-1 flex items-center justify-center gap-1.5 px-3 text-[12px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <Wine size={13} className="text-amber-400 shrink-0" />
-                <span>Drinks</span>
-              </button>
-            </div>
-          </div>
-
-          <div
-            onClick={(e) => handleOpenSection('posts', e, { initialMode: 'list' })}
-            className="min-h-42 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative"
-          >
-            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
-              <div className="flex items-start justify-between gap-3 w-full shrink-0">
-                <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Novidades & Blog</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Agenda & Artigos</p>
-                </div>
-                <span className="w-8 h-8 rounded-full icon-emerald flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Newspaper size={15} strokeWidth={2.5} />
-                </span>
-              </div>
-
-              <div className="flex-1 flex items-center justify-between w-full mt-3 gap-2">
-                <span className="text-[13px] font-semibold opacity-70 shrink-0">Publicações</span>
-                <span className="text-[13px] font-bold tabular-nums text-right truncate">
-                  {metrics.publishedPostsCount} no ar · {metrics.draftPostsCount} rasc.
-                </span>
-              </div>
-            </div>
-
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('posts', e, { initialMode: 'editor' })}
-                className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <span>Nova Publicação</span>
-                <Plus size={15} className="text-emerald-400 shrink-0" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            onClick={(e) => handleOpenSection('coupons', e)}
-            className="min-h-42 lg:aspect-4/3 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative"
-          >
-            <div className="flex-1 p-5 md:p-6 flex flex-col relative z-10">
-              <div className="flex items-start justify-between gap-3 w-full shrink-0">
-                <div className="min-w-0">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">Cupons do Site</h2>
-                  <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">Convites Nominais</p>
-                </div>
-                <span className="w-8 h-8 rounded-full icon-sky flex items-center justify-center group-hover:scale-110 transition-transform shrink-0">
-                  <Ticket size={15} strokeWidth={2.5} />
-                </span>
-              </div>
-
-              <div className="flex-1 flex items-center justify-between w-full mt-3 gap-2">
-                <span className="text-[13px] font-semibold opacity-70 shrink-0">No portal</span>
-                <span className="text-[13px] font-bold tabular-nums text-right truncate">
-                  {metrics.publishedCouponsCount} ativos · {metrics.totalClaims} emitidos
-                </span>
-              </div>
-            </div>
-
-            <div className="flex h-11 md:h-12 border-t border-current/10 bg-current/5 shrink-0 relative z-10">
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('coupons', e)}
-                className="flex-1 flex items-center justify-between px-5 md:px-6 text-[12.5px] font-bold opacity-75 hover:opacity-100 transition-opacity cursor-pointer"
-              >
-                <span>Gerenciar Campanhas</span>
-                <ArrowUpRight size={14} className="text-accent shrink-0" />
-              </button>
-            </div>
-          </div>
+            </article>
+          ))}
         </div>
-
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-6 lg:h-76 shrink-0">
-
-          <div className="lg:col-span-7 surface-glass rounded-3xl md:rounded-4xl flex flex-col overflow-hidden relative">
-            <div className="flex items-start justify-between gap-3 p-5 md:p-6 pb-4 shrink-0">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">
-                    Contato Geral
-                  </h2>
-                  {metrics.unreadContactsCount > 0 && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-accent text-white text-[10.5px] font-black tabular-nums shadow-sm">
-                      {metrics.unreadContactsCount} {metrics.unreadContactsCount === 1 ? 'nova' : 'novas'}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">
-                  Mensagens recebidas pelo formulário do ipanema-rio
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={(e) => handleOpenSection('contacts', e)}
-                className="btn-primary h-9! px-4! text-[12px]! shadow-sm cursor-pointer shrink-0 flex items-center gap-1.5"
-              >
-                <span>Abrir Caixa</span>
-                <ArrowRight size={14} />
+        <div className="marketing-overview-bottom">
+          <section className="surface-glass marketing-overview-panel marketing-inbox-overview">
+            <header className="marketing-overview-header">
+              <div><h2>Contato Geral</h2><p>{metrics.unreadContactsCount === 1 ? '1 mensagem nova' : `${metrics.unreadContactsCount} mensagens novas`}</p></div>
+              <button type="button" className="marketing-open-inbox" onClick={(event) => handleOpenSection('contacts', event)} aria-label="Abrir caixa de entrada">
+                <span>Abrir caixa</span><ArrowRight size={16} aria-hidden="true" />
               </button>
-            </div>
-
-            <div
-              {...contactsFeedDrag.dragProps}
-              className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 md:px-6 pb-5 flex flex-col gap-2 cursor-grab active:cursor-grabbing select-none"
-            >
+            </header>
+            <div {...contactsFeedDrag} className="marketing-contact-feed no-scrollbar">
               {contactsData.isLoading ? (
-                <div className="flex-1 flex items-center justify-center py-6">
-                  <Loader2 size={22} className="animate-spin text-accent" />
-                </div>
+                <div className="marketing-empty"><Loader2 size={23} className="animate-spin" /></div>
               ) : recentMessages.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center gap-2 py-6 opacity-60 text-center">
-                  <Mail size={22} />
-                  <span className="text-xs font-semibold">Nenhuma mensagem recebida ainda.</span>
-                </div>
-              ) : (
-                recentMessages.map((msg) => {
-                  const statusMeta = CONTACT_STATUS_BADGE[msg.status] || CONTACT_STATUS_BADGE.RECEIVED;
-                  return (
-                    <button
-                      key={msg.id}
-                      type="button"
-                      onClick={(e) => handleOpenSection('contacts', e, { initialSelectedId: msg.id })}
-                      className="w-full text-left flex items-center justify-between gap-3 py-2.5 px-3.5 rounded-2xl bg-current/5 hover:bg-current/10 border border-current/10 transition-colors cursor-pointer shrink-0"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase shrink-0 ${statusMeta.cls}`}>
-                          {statusMeta.label}
-                        </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-[13px] font-bold truncate">{msg.fullName}</span>
-                          <span className="text-[11px] opacity-65 truncate">{msg.topic} · {msg.protocol}</span>
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-semibold opacity-55 tabular-nums shrink-0">
-                        {formatShortDate(msg.createdAt)}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
+                <div className="marketing-empty"><Mail size={23} /><span>Nenhuma mensagem recebida.</span></div>
+              ) : recentMessages.map((msg) => {
+                const statusMeta = CONTACT_STATUS_BADGE[msg.status] || CONTACT_STATUS_BADGE.RECEIVED;
+                return (
+                  <button key={msg.id} type="button" data-grab-option className="marketing-contact-row"
+                    onClick={(event) => handleOpenSection('contacts', event, { initialSelectedId: msg.id })}>
+                    <span className={`marketing-contact-badge ${statusMeta.cls}`}>{statusMeta.label}</span>
+                    <span className="marketing-contact-copy"><strong title={msg.fullName}>{msg.fullName}</strong><small>{msg.topic} · {msg.protocol}</small></span>
+                    <time>{formatShortDate(msg.createdAt)}</time>
+                  </button>
+                );
+              })}
             </div>
-          </div>
-
-          <div className="lg:col-span-5 surface-glass rounded-3xl md:rounded-4xl flex flex-col overflow-hidden relative">
-            <div className="flex items-start justify-between gap-3 p-5 md:p-6 pb-3 shrink-0">
-              <div className="min-w-0">
-                <h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">
-                  Pulso do Site
-                </h2>
-                <p className="text-[12.5px] md:text-[13px] opacity-75 mt-1 leading-snug">
-                  Preços sincronizados e status ao vivo
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-                <button
-                  type="button"
-                  disabled={siteConfigData.isLoading || siteConfigData.saveConfigMutation.isPending}
-                  onClick={handleQuickToggleOccupancy}
-                  className={`h-8 px-3 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 ${
-                    metrics.occupancyVisible
-                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
-                      : 'bg-amber-500/15 border-amber-500/35 text-amber-400 hover:bg-amber-500/25'
-                  }`}
-                  title="Alternar visibilidade da lotação ao vivo no site"
-                >
-                  {metrics.occupancyVisible ? <Eye size={12} /> : <EyeOff size={12} />}
-                  <span>{metrics.occupancyVisible ? 'Lotação ON' : 'Lotação OFF'}</span>
+          </section>
+          <section className="surface-glass marketing-overview-panel">
+            <header className="marketing-overview-header"><div><h2>Pulso do Site</h2><p className="marketing-pulse-subtitle">Visibilidade e preços sincronizados</p></div><Activity size={18} aria-hidden="true" /></header>
+            <div {...pulseDrag} className="marketing-pulse-feed no-scrollbar">
+              <div className="marketing-pulse-controls">
+                <button type="button" aria-pressed={metrics.occupancyVisible} disabled={!config || siteConfigData.saveConfigMutation.isPending} onClick={handleQuickToggleOccupancy}>
+                  {metrics.occupancyVisible ? <Eye size={15} /> : <EyeOff size={15} />}<span>Lotação</span><b>{metrics.occupancyVisible ? 'ON' : 'OFF'}</b>
                 </button>
-
-                <button
-                  type="button"
-                  disabled={siteConfigData.isLoading || siteConfigData.saveConfigMutation.isPending}
-                  onClick={handleQuickToggleNowPlaying}
-                  className={`h-8 px-3 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50 ${
-                    metrics.nowPlayingVisible
-                      ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400 hover:bg-emerald-500/25'
-                      : 'bg-white/10 border-white/20 opacity-75 hover:opacity-100'
-                  }`}
-                  title="Alternar exibição da música tocando agora no site"
-                >
-                  <Music2 size={12} />
-                  <span>{metrics.nowPlayingVisible ? 'Música ON' : 'Música OFF'}</span>
+                <button type="button" aria-pressed={metrics.nowPlayingVisible} disabled={!config || siteConfigData.saveConfigMutation.isPending} onClick={handleQuickToggleNowPlaying}>
+                  <Music2 size={15} /><span>Música</span><b>{metrics.nowPlayingVisible ? 'ON' : 'OFF'}</b>
                 </button>
               </div>
-            </div>
-
-            <div
-              {...pulseDrag.dragProps}
-              className="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 md:px-6 pb-5 pt-1 flex flex-col gap-3.5 cursor-grab active:cursor-grabbing select-none"
-            >
-              <div className="grid grid-cols-3 gap-2.5 shrink-0">
+              <div className="marketing-prices" role="table" aria-label="Preços sincronizados">
+                <div role="row" className="marketing-price-head"><span role="columnheader">Tarifa</span><span role="columnheader">Dia</span><span role="columnheader">Noite</span></div>
                 {pricingGroups.map((group) => {
-                  const daySlot = group.slots?.find((s) => s.id === 'day');
-                  const nightSlot = group.slots?.find((s) => s.id === 'night');
+                  const daySlot = group.slots?.find((slot) => slot.id === 'day');
+                  const nightSlot = group.slots?.find((slot) => slot.id === 'night');
                   return (
-                    <div
-                      key={group.id}
-                      className="p-3 rounded-2xl bg-current/5 border border-current/10 flex flex-col gap-1"
-                    >
-                      <span className="text-[10.5px] font-bold uppercase tracking-wider opacity-70 truncate">
-                        {PRICING_GROUP_LABELS[group.id] || group.id}
-                      </span>
-                      <span className="text-[11.5px] font-semibold opacity-80 tabular-nums">
-                        Dia: <strong className="opacity-100">{formatCurrency(daySlot?.price ?? 0)}</strong>
-                      </span>
-                      <span className="text-[11.5px] font-semibold opacity-80 tabular-nums">
-                        Noite: <strong className="opacity-100">{formatCurrency(nightSlot?.price ?? 0)}</strong>
-                      </span>
+                    <div role="row" key={group.id}>
+                      <strong role="rowheader">{PRICING_GROUP_LABELS[group.id] || group.id}</strong>
+                      <span role="cell">{formatCurrency(daySlot?.price ?? 0)}</span>
+                      <span role="cell">{formatCurrency(nightSlot?.price ?? 0)}</span>
                     </div>
                   );
                 })}
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5 pt-1 shrink-0">
-                <div className="p-3 rounded-2xl bg-current/5 border border-current/10 flex items-center justify-between gap-2 text-[11.5px] font-semibold">
-                  <span className="flex items-center gap-1.5 opacity-80">
-                    <Activity size={13} className="text-emerald-400 shrink-0" />
-                    Redes ativas
-                  </span>
-                  <strong className="tabular-nums">{metrics.activeSocials}/10</strong>
-                </div>
-                <div className="p-3 rounded-2xl bg-current/5 border border-current/10 flex items-center justify-between gap-2 text-[11.5px] font-semibold">
-                  <span className="flex items-center gap-1.5 opacity-80">
-                    <Sparkles size={13} className="text-amber-400 shrink-0" />
-                    Feriados
-                  </span>
-                  <strong className="tabular-nums">{holidaysCount}</strong>
-                </div>
+              <div className="marketing-pulse-metrics">
+                <span><Activity size={14} aria-hidden="true" />Redes ativas <b>{metrics.activeSocials}/10</b></span>
+                <span><Sparkles size={14} aria-hidden="true" />Feriados <b>{holidaysCount}</b></span>
               </div>
             </div>
-          </div>
+          </section>
         </div>
       </StageReveal>
 
-      <div className="contents pointer-events-auto">
+      <WorkspaceSectionMotion.Provider value={activeModal?.motion ?? null}>
+      <div className="workspace-module contents pointer-events-auto" data-open={Boolean(activeModal) || undefined} data-module={activeModal ? `marketing-${activeModal.id}` : undefined}>
         {activeModal && (
           <MarketingSectionModal
             key={activeModal.id}
             sectionId={activeModal.id}
+            titleOverride={navigation?.modules.find((module) => module.id === navigation.selected)?.label}
             originRect={activeModal.rect}
             onClose={handleCloseModal}
             rightMeta={getModalRightMeta()}
@@ -593,6 +374,8 @@ export function Marketing() {
           </MarketingSectionModal>
         )}
       </div>
+      </WorkspaceSectionMotion.Provider>
+      <MarketingQuickNav navigation={navigation} onSwitch={handleQuickSwitch} />
     </>
   );
 }

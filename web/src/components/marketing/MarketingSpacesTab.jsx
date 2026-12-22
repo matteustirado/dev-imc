@@ -1,19 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Save, Loader2, Plus, Trash2, Check, Layers, Wine, Link2, Sparkles } from 'lucide-react';
+import { Save, Loader2, Plus, Trash2, Check, Link2, Sparkles } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { useMenu } from '../cardapio/useMenu';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 import { SiteImageField } from './SiteImageField';
 
-const SPACE_TABS = [
-  { id: 'space-1', label: 'Espaço 01 (Saunas & Piscina)', icon: Layers },
-  { id: 'space-2', label: 'Espaço 02 (Lounge & Bar)', icon: Layers },
-  { id: 'drinks', label: 'Nossos Drinks', icon: Wine }
-];
-
 export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId = 'space-1' }) {
-  const [activeSpaceId, setActiveSpaceId] = useState(initialSpaceId);
+  const activeSpaceId = initialSpaceId;
   const [spacesDraft, setSpacesDraft] = useState([]);
   const [savedNotice, setSavedNotice] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -36,12 +30,7 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
     [catalogDrinkOptions]
   );
 
-  const tabsDrag = useDragToScroll('x');
   const contentDrag = useDragToScroll('y');
-
-  useEffect(() => {
-    setActiveSpaceId(initialSpaceId || 'space-1');
-  }, [initialSpaceId]);
 
   useEffect(() => {
     if (!config?.spaces) return;
@@ -151,45 +140,18 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-5">
+    <div className="marketing-tab flex-1 flex flex-col min-h-0 gap-5">
       <MarketingModalHeaderActions>
         <button
           type="button"
           disabled={saveConfigMutation.isPending}
           onClick={handleSave}
-          className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          className="marketing-floating-save btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
         >
           {saveConfigMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
           <span>Publicar Alterações</span>
         </button>
       </MarketingModalHeaderActions>
-
-      <div className="bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
-        <div
-          {...tabsDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing"
-        >
-          {SPACE_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeSpaceId === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveSpaceId(tab.id)}
-                className={`h-10 px-4 rounded-xl text-[13px] font-bold flex items-center gap-2 shrink-0 border transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
-                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
-                }`}
-              >
-                <Icon size={15} strokeWidth={isActive ? 2.5 : 2} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
       {saveError && (
         <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
@@ -205,11 +167,12 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
       )}
 
       <div
+        key={activeSpaceId}
         {...contentDrag.dragProps}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
       >
 
-        <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+        <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
           <div className="border-b border-solid-border pb-4">
             <h3 className="text-sm font-bold text-ink">Capa do Capítulo & Identificação</h3>
             <p className="text-xs text-ink-muted mt-1">
@@ -336,7 +299,7 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
         </div>
 
         {!isDrinks ? (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <div className="flex items-center justify-between gap-4 border-b border-solid-border pb-4">
               <div>
                 <h3 className="text-sm font-bold text-ink">
@@ -346,14 +309,15 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
                   Quantidade livre de zonas com foto e descrição multilíngue.
                 </p>
               </div>
-              <button
+
+            </div>
+              <div className="marketing-sticky-action"><button
                 type="button"
                 onClick={addZone}
                 className="btn-secondary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Plus size={14} /> Adicionar Zona
-              </button>
-            </div>
+              </button></div>
 
             {(!currentSpace.zones || currentSpace.zones.length === 0) ? (
               <div className="py-10 text-center text-xs font-semibold text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">
@@ -456,7 +420,7 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
             )}
           </div>
         ) : (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <div className="flex items-center justify-between gap-4 border-b border-solid-border pb-4">
               <div>
                 <h3 className="text-sm font-bold text-ink">
@@ -466,14 +430,15 @@ export function MarketingSpacesTab({ config, saveConfigMutation, initialSpaceId 
                   Exibição editorial sem preços. Vincule cada drink ao Cardápio do Vórtice para puxar os ingredientes automaticamente no detalhe do site.
                 </p>
               </div>
-              <button
+
+            </div>
+              <div className="marketing-sticky-action"><button
                 type="button"
                 onClick={addDrink}
                 className="btn-secondary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <Plus size={14} /> Adicionar Drink
-              </button>
-            </div>
+              </button></div>
 
             {(!currentSpace.items || currentSpace.items.length === 0) ? (
               <div className="py-10 text-center text-xs font-semibold text-ink-muted border border-dashed border-solid-border-strong rounded-2xl">

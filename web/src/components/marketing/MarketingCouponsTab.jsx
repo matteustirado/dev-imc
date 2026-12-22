@@ -9,11 +9,12 @@ import {
   Plus,
   X,
   Search,
-  Calendar
+  ArrowLeft, Calendar
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
+import { GlassDatePicker } from '../common/GlassDatePicker';
 
 const WEEKDAY_BUTTONS = [
   { day: 0, label: 'Dom' },
@@ -30,6 +31,13 @@ export function MarketingCouponsTab({ couponsData }) {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [draft, setDraft] = useState(null);
   const [newSpecificDate, setNewSpecificDate] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -141,9 +149,10 @@ export function MarketingCouponsTab({ couponsData }) {
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-5">
+    <div className="marketing-tab marketing-coupons flex-1 flex flex-col min-h-0 gap-5" data-reading={Boolean(selectedId && activeCoupon?.id === selectedId)}>
       {activeCoupon && draft && (
         <MarketingModalHeaderActions>
+          <button type="button" className="marketing-coupon-back btn-secondary" onClick={() => { setSelectedId(null); setError(''); setFeedback(''); }} aria-label="Voltar aos cupons" title="Voltar aos cupons"><ArrowLeft size={18} /></button>
           <button
             type="button"
             onClick={() => setDraft((prev) => ({ ...prev, publishOnSite: !prev.publishOnSite }))}
@@ -161,7 +170,7 @@ export function MarketingCouponsTab({ couponsData }) {
             type="button"
             disabled={updateCouponMutation.isPending}
             onClick={handleSave}
-            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="marketing-floating-save btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {updateCouponMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             <span>Salvar Cupom</span>
@@ -169,7 +178,7 @@ export function MarketingCouponsTab({ couponsData }) {
         </MarketingModalHeaderActions>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3.5 shrink-0 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 marketing-toolbar bg-solid-panel border border-solid-border-strong rounded-3xl p-3.5 shrink-0 shadow-sm">
         <div className="text-xs font-semibold text-ink-muted px-1 leading-relaxed">
           Puxado automaticamente dos <strong className="text-ink">Vouchers do Vórtice</strong>. Ative no topo quais campanhas ficam disponíveis para resgate nominal no site.
         </div>
@@ -224,17 +233,20 @@ export function MarketingCouponsTab({ couponsData }) {
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 overflow-hidden">
+        <div className="marketing-coupon-split marketing-split flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-6 overflow-hidden">
           <div
             {...listDrag.dragProps}
-            className="flex flex-col gap-3 overflow-y-auto no-scrollbar pr-1 pb-12 min-h-0 cursor-grab active:cursor-grabbing"
+            className="marketing-coupon-list flex flex-col gap-3 overflow-y-auto no-scrollbar pr-1 pb-12 min-h-0 cursor-grab active:cursor-grabbing"
           >
             {filteredCoupons.map((coupon) => {
-              const isSelected = activeCoupon?.id === coupon.id;
+              const isSelected = activeCoupon?.id === coupon.id && (!compact || selectedId === coupon.id);
               return (
                 <div
                   key={coupon.id}
                   onClick={() => handleSelectCoupon(coupon)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); handleSelectCoupon(coupon); } }}
                   className={`list-card p-4 flex flex-col gap-2.5 cursor-pointer transition-all border ${
                     isSelected
                       ? 'border-(--color-ink)! bg-(--color-solid-panel)! shadow-md ring-1 ring-(--color-ink)/20'
@@ -278,13 +290,13 @@ export function MarketingCouponsTab({ couponsData }) {
           {activeCoupon && draft && (
             <div
               {...detailDrag.dragProps}
-              className="surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-12 shadow-lg cursor-grab active:cursor-grabbing"
+              className="marketing-coupon-detail marketing-content-card surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-12 shadow-lg cursor-grab active:cursor-grabbing"
             >
               <div className="border-b border-solid-border pb-4">
                 <span className="text-[11px] font-mono font-bold uppercase text-accent">
                   {activeCoupon.code || 'AUTO'} · {activeCoupon.appliesTo}
                 </span>
-                <h3 className="text-lg font-black text-ink truncate mt-0.5">{activeCoupon.name}</h3>
+                <h3 className="text-lg font-semibold text-ink truncate mt-0.5">{activeCoupon.name}</h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-[minmax(170px,0.75fr)_1.25fr] gap-4">
@@ -331,16 +343,11 @@ export function MarketingCouponsTab({ couponsData }) {
                   <span className="text-xs font-bold text-ink-muted flex items-center gap-1.5">
                     <Calendar size={14} className="text-accent" /> Datas Específicas (se vazio usa os dias da semana)
                   </span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="date"
-                      value={newSpecificDate}
-                      onChange={(e) => setNewSpecificDate(e.target.value)}
-                      className="pos-input h-9! px-3! rounded-xl! text-xs! font-semibold tabular-nums"
-                    />
+                  <div className="marketing-coupon-date-controls">
+                    <GlassDatePicker label="Data" value={newSpecificDate} onChange={setNewSpecificDate} />
                     <button
                       type="button"
-                      onClick={addSpecificDate}
+                      disabled={!newSpecificDate} onClick={addSpecificDate}
                       className="btn-primary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Plus size={13} /> Adicionar

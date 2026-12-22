@@ -1,5 +1,4 @@
-import { useState, useRef } from 'react';
-import { Sparkles, Loader2 } from 'lucide-react';
+import { useState, useRef, useId } from 'react';
 import { translateLocalizedText } from './useMarketing';
 
 const LANGS = [
@@ -29,6 +28,7 @@ export function LocalizedInput({
   placeholder = '',
   required = false
 }) {
+  const fieldId = useId();
   const [activeLang, setActiveLang] = useState('pt');
   const [isTranslating, setIsTranslating] = useState(false);
 
@@ -44,7 +44,7 @@ export function LocalizedInput({
     });
   };
 
-  const runTranslate = async (forceOverwrite = false) => {
+  const runTranslate = async () => {
     const ptText = normalized.pt.trim();
     if (!ptText || isTranslating) return;
 
@@ -52,11 +52,9 @@ export function LocalizedInput({
     try {
       const translated = await translateLocalizedText(ptText);
       const shouldReplaceEn =
-        forceOverwrite ||
         !normalized.en.trim() ||
         normalized.en.trim() === lastAutoEnRef.current.trim();
       const shouldReplaceEs =
-        forceOverwrite ||
         !normalized.es.trim() ||
         normalized.es.trim() === lastAutoEsRef.current.trim();
 
@@ -83,16 +81,16 @@ export function LocalizedInput({
     if (activeLang !== 'pt') return;
     const ptText = normalized.pt.trim();
     if (!ptText || ptText === lastAutoPtRef.current.trim()) return;
-    runTranslate(false);
+    runTranslate();
   };
 
   const currentText = normalized[activeLang] || '';
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+    <div className="marketing-localized flex flex-col gap-2.5">
+      <div className="marketing-localized-heading flex items-center justify-between gap-3 flex-wrap">
         {label ? (
-          <label className="text-xs font-bold text-ink tracking-tight">
+          <label htmlFor={fieldId} title={label} className="marketing-localized-label text-xs font-bold text-ink tracking-tight">
             {label}
             {required && <span className="text-danger ml-1">*</span>}
           </label>
@@ -100,8 +98,8 @@ export function LocalizedInput({
           <span />
         )}
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-solid-panel border border-solid-border-strong rounded-xl p-1">
+        <div className="marketing-localized-actions flex items-center gap-2" aria-busy={isTranslating}>
+          <div className="marketing-localized-languages flex items-center gap-1 bg-solid-panel border border-solid-border-strong rounded-xl p-1">
             {LANGS.map((lang) => {
               const isSelected = activeLang === lang.key;
               const isFilled = Boolean(normalized[lang.key]?.trim());
@@ -109,7 +107,7 @@ export function LocalizedInput({
                 <button
                   key={lang.key}
                   type="button"
-                  onClick={() => setActiveLang(lang.key)}
+                  onClick={() => setActiveLang(lang.key)} aria-pressed={isSelected}
                   className={`h-6.5 px-2.5 rounded-lg text-[10.5px] font-extrabold border transition-all flex items-center gap-1.5 cursor-pointer ${
                     isSelected
                       ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
@@ -130,23 +128,12 @@ export function LocalizedInput({
               );
             })}
           </div>
-
-          <button
-            type="button"
-            disabled={!normalized.pt.trim() || isTranslating}
-            onClick={() => runTranslate(true)}
-            title="Gerar tradução automática em EN e ES a partir do Português"
-            className="h-8 px-2.5 rounded-xl bg-(--color-solid-card)! border border-(--color-solid-border-strong)! hover:border-(--color-ink)! text-(--color-ink)! text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-35"
-          >
-            {isTranslating ? <Loader2 size={12} className="animate-spin text-accent" /> : <Sparkles size={12} className="text-accent" />}
-            <span>Traduzir</span>
-          </button>
         </div>
       </div>
 
       {multiline ? (
         <textarea
-          rows={rows}
+          id={fieldId} rows={rows}
           value={currentText}
           onChange={(e) => handleFieldChange(e.target.value)}
           onBlur={handleBlur}
@@ -159,7 +146,7 @@ export function LocalizedInput({
         />
       ) : (
         <input
-          type="text"
+          id={fieldId} type="text"
           value={currentText}
           onChange={(e) => handleFieldChange(e.target.value)}
           onBlur={handleBlur}

@@ -11,7 +11,7 @@ import {
   Check,
   Inbox,
   MessageSquare,
-  Reply
+  ArrowLeft
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
@@ -37,7 +37,7 @@ function formatDateTime(iso) {
 }
 
 export function MarketingContactsTab({ contactsData, initialSelectedId = null }) {
-  const { messages, counts, isLoading, updateContactMutation, deleteContactMutation } = contactsData;
+  const { messages, isLoading, updateContactMutation, deleteContactMutation } = contactsData;
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -122,20 +122,16 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-5 relative">
-      {activeMessage && (
+    <div className="marketing-tab marketing-inbox flex-1 flex flex-col min-h-0 gap-5 relative" data-reading={Boolean(selectedId && activeMessage?.id === selectedId)}>
+      {selectedId && activeMessage && (
         <MarketingModalHeaderActions>
-          <a
-            href={`mailto:${activeMessage.email}?subject=${encodeURIComponent(`Re: ${activeMessage.topic} [${activeMessage.protocol}]`)}`}
-            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 whitespace-nowrap"
-          >
-            <Reply size={15} />
-            <span>Responder E-mail</span>
-          </a>
+          <button type="button" className="marketing-contact-back btn-secondary" onClick={() => { setSelectedId(null); setNotesDirty(false); }} title="Voltar às mensagens" aria-label="Voltar às mensagens">
+            <ArrowLeft size={18} />
+          </button>
         </MarketingModalHeaderActions>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 marketing-toolbar bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
         <div
           {...filterBarDrag.dragProps}
           className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
@@ -145,24 +141,24 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
             onClick={() => setStatusFilter('ALL')}
             className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
               statusFilter === 'ALL'
-                ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                ? 'marketing-tab-selected'
                 : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
             }`}
           >
-            Todas ({counts.ALL || 0})
+            Todas
           </button>
-          {CONTACT_STATUS_OPTIONS.map((opt) => (
+          {CONTACT_STATUS_OPTIONS.filter((opt) => opt.value !== 'REPLIED').map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => setStatusFilter(opt.value)}
               className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
                 statusFilter === opt.value
-                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                  ? 'marketing-tab-selected'
                   : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
               }`}
             >
-              {opt.label} ({counts[opt.value] || 0})
+              {opt.label}
             </button>
           ))}
         </div>
@@ -204,10 +200,10 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
           </div>
         </div>
       ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_450px] gap-6 overflow-hidden">
+        <div className="marketing-inbox-split marketing-split flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_450px] gap-6 overflow-hidden">
           <div
             {...listDrag.dragProps}
-            className="flex flex-col gap-3 overflow-y-auto no-scrollbar pr-1 pb-12 min-h-0 cursor-grab active:cursor-grabbing"
+            className="marketing-inbox-list flex flex-col gap-3 overflow-y-auto no-scrollbar pr-1 pb-12 min-h-0 cursor-grab active:cursor-grabbing"
           >
             {filteredMessages.map((msg) => {
               const isSelected = activeMessage?.id === msg.id;
@@ -245,14 +241,14 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
           {activeMessage && (
             <div
               {...detailDrag.dragProps}
-              className="surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-10 shadow-lg cursor-grab active:cursor-grabbing"
+              className="marketing-inbox-detail marketing-content-card surface-solid rounded-3xl border border-solid-border-strong p-6 flex flex-col gap-5 min-h-0 overflow-y-auto no-scrollbar pb-10 shadow-lg cursor-grab active:cursor-grabbing"
             >
               <div className="flex items-start justify-between gap-3 border-b border-solid-border pb-4">
                 <div className="min-w-0">
                   <span className="text-[10.5px] font-mono font-bold uppercase text-accent">
                     {activeMessage.protocol} · Idioma {String(activeMessage.locale || 'pt').toUpperCase()}
                   </span>
-                  <h3 className="text-lg font-black text-ink leading-tight mt-1 wrap-break-word">
+                  <h3 className="text-lg font-semibold text-ink leading-tight mt-1 wrap-break-word">
                     {activeMessage.fullName}
                   </h3>
                   <span className="text-xs font-bold text-ink-muted block mt-1">{activeMessage.topic}</span>
@@ -271,12 +267,7 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
               <div className="flex flex-col gap-2.5 text-xs font-semibold">
                 <div className="flex items-center gap-2.5 text-ink">
                   <Mail size={14} className="text-accent shrink-0" />
-                  <a
-                    href={`mailto:${activeMessage.email}?subject=${encodeURIComponent(`Re: ${activeMessage.topic} [${activeMessage.protocol}]`)}`}
-                    className="truncate hover:underline"
-                  >
-                    {activeMessage.email}
-                  </a>
+                  <span className="truncate">{activeMessage.email}</span>
                 </div>
                 {activeMessage.fullPhone && (
                   <div className="flex items-center gap-2.5 text-ink">
@@ -310,7 +301,7 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
                   Status de Atendimento
                 </span>
                 <div className="flex flex-wrap gap-2">
-                  {CONTACT_STATUS_OPTIONS.map((opt) => (
+                  {CONTACT_STATUS_OPTIONS.filter((opt) => opt.value !== 'REPLIED').map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
@@ -346,7 +337,7 @@ export function MarketingContactsTab({ contactsData, initialSelectedId = null })
                     setNotesDraft(e.target.value);
                     setNotesDirty(true);
                   }}
-                  placeholder="Registre o retorno dado ou encaminhamento interno..."
+                  placeholder="Registre um encaminhamento interno..."
                   className="pos-input py-3! px-4! rounded-2xl! text-xs font-medium leading-relaxed resize-none"
                 />
                 <button

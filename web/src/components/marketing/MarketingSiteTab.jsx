@@ -6,23 +6,12 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  Sliders,
-  Share2,
-  MapPin,
-  ShieldCheck,
   Check
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
 import { formatCurrency } from '../checkin/useCheckIn';
-
-const SUB_TABS = [
-  { id: 'hero', label: 'Hero & Lotação', icon: Sliders },
-  { id: 'social', label: 'Redes Sociais', icon: Share2 },
-  { id: 'location', label: 'Localização', icon: MapPin },
-  { id: 'legal', label: 'Privacidade & Cookies', icon: ShieldCheck }
-];
 
 const SOCIAL_CATALOG = [
   { platform: 'instagram', defaultLabel: 'Instagram' },
@@ -53,10 +42,6 @@ const MAP_VARIANT_OPTIONS = [
   { id: 'night-cold', label: 'Noite Fria' }
 ];
 
-function resolveValidSubTab(tabId) {
-  return SUB_TABS.some((t) => t.id === tabId) ? tabId : 'hero';
-}
-
 function mergeSocialCatalog(existingLinks = []) {
   const byPlatform = new Map(
     (Array.isArray(existingLinks) ? existingLinks : []).map((item) => [item.platform, item])
@@ -74,17 +59,12 @@ function mergeSocialCatalog(existingLinks = []) {
 }
 
 export function MarketingSiteTab({ config, livePreview, saveConfigMutation, initialSubTab = 'hero' }) {
-  const [subTab, setSubTab] = useState(() => resolveValidSubTab(initialSubTab));
+  const subTab = initialSubTab;
   const [draft, setDraft] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
   const [saveError, setSaveError] = useState('');
 
-  const tabsDrag = useDragToScroll('x');
   const contentDrag = useDragToScroll('y');
-
-  useEffect(() => {
-    setSubTab(resolveValidSubTab(initialSubTab));
-  }, [initialSubTab]);
 
   useEffect(() => {
     if (!config) return;
@@ -203,45 +183,18 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
   const holidayDates = livePreview?.pricing?.holidays || [];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-5">
+    <div className="marketing-tab flex-1 flex flex-col min-h-0 gap-5">
       <MarketingModalHeaderActions>
         <button
           type="button"
           disabled={saveConfigMutation.isPending}
           onClick={handleSave}
-          className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          className="marketing-floating-save btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
         >
           {saveConfigMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
           <span>Publicar Alterações</span>
         </button>
       </MarketingModalHeaderActions>
-
-      <div className="bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
-        <div
-          {...tabsDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 cursor-grab active:cursor-grabbing"
-        >
-          {SUB_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = subTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSubTab(tab.id)}
-                className={`h-10 px-4 rounded-xl text-[13px] font-bold flex items-center gap-2 shrink-0 border transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
-                    : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
-                }`}
-              >
-                <Icon size={15} strokeWidth={isActive ? 2.5 : 2} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
 
       {saveError && (
         <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold shrink-0">
@@ -257,13 +210,14 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
       )}
 
       <div
+        key={subTab}
         {...contentDrag.dragProps}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
       >
         {subTab === 'hero' && (
           <>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
+              <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h3 className="text-sm font-bold text-ink">Lotação ao Vivo no Site</h3>
@@ -328,13 +282,6 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                   </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border flex items-center justify-between text-xs">
-                  <span className="font-semibold text-ink-muted">Presentes agora no Vórtice</span>
-                  <span className="text-base font-black text-accent tabular-nums">
-                    {livePreview?.occupancyCount ?? 0} clientes
-                  </span>
-                </div>
-
                 <div className="pt-4 border-t border-solid-border flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h4 className="text-xs font-bold text-ink">Card &ldquo;Tocando Agora&rdquo; no Site</h4>
@@ -357,19 +304,19 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                 </div>
               </div>
 
-              <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
+              <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 shadow-sm">
                 <div>
                   <h3 className="text-sm font-bold text-ink">Tabela de Preços & Feriados (Automática)</h3>
                   <p className="text-xs text-ink-muted mt-1 leading-relaxed">
                     Sincronizada diretamente da seção Sistemas do Vórtice.
                   </p>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="marketing-site-prices grid grid-cols-3 gap-3">
                   {pricingGroups.map((group) => {
                     const daySlot = group.slots?.find((s) => s.id === 'day');
                     const nightSlot = group.slots?.find((s) => s.id === 'night');
                     return (
-                      <div key={group.id} className="p-3 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-1.5 text-[11px]">
+                      <div key={group.id} className="marketing-site-price-group p-3 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-1.5 text-[11px]">
                         <strong className="text-ink truncate">{PRICING_GROUP_LABELS[group.id] || group.id}</strong>
                         <span className="text-ink-muted tabular-nums">Dia: <b className="text-ink">{formatCurrency(daySlot?.price ?? 0)}</b></span>
                         <span className="text-ink-muted tabular-nums">Noite: <b className="text-ink">{formatCurrency(nightSlot?.price ?? 0)}</b></span>
@@ -384,7 +331,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
               </div>
             </div>
 
-            <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+            <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
               <div className="flex items-center justify-between gap-4 border-b border-solid-border pb-4">
                 <div>
                   <h3 className="text-sm font-bold text-ink">Frases Rotativas do Hero (Início)</h3>
@@ -392,14 +339,15 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                     Escreva em Português e confira a tradução automática em EN e ES.
                   </p>
                 </div>
-                <button
+
+              </div>
+              <div className="marketing-sticky-action"><button
                   type="button"
                   onClick={addHeroSlide}
                   className="btn-secondary h-9! px-4! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Plus size={14} /> Adicionar Frase
-                </button>
-              </div>
+                </button></div>
 
               <div className="flex flex-col gap-4">
                 {draft.heroSlides.map((slide, idx) => (
@@ -431,7 +379,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         )}
 
         {subTab === 'social' && (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Redes Sociais & Canais (10 Plataformas)</h3>
               <p className="text-xs text-ink-muted mt-1">
@@ -503,7 +451,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         )}
 
         {subTab === 'location' && (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
             <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Como Chegar & Informações de Localização</h3>
               <p className="text-xs text-ink-muted mt-1">
@@ -582,7 +530,11 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                   Por padrão o mapa segue o horário e clima real do Rio. Selecione uma versão fixa para testes ou campanhas.
                 </p>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              <select className="marketing-map-select pos-input glass-select" aria-label="Versão do mapa" value={draft.location?.mapVariant || 'auto'}
+                onChange={(event) => setDraft((prev) => ({ ...prev, location: { ...prev.location, mapVariant: event.target.value } }))}>
+                {MAP_VARIANT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+              <div className="marketing-map-options grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                 {MAP_VARIANT_OPTIONS.map((opt) => {
                   const selected = (draft.location?.mapVariant || 'auto') === opt.id;
                   return (
@@ -611,7 +563,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
         )}
 
         {subTab === 'legal' && (
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-6 shadow-sm">
             <div className="border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">Política de Privacidade e Cookies (Modal +18)</h3>
               <p className="text-xs text-ink-muted mt-1">
@@ -638,14 +590,15 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                 <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                   Seções ({draft.legal.privacyPolicy.sections?.length || 0})
                 </span>
-                <button
+
+              </div>
+              <div className="marketing-sticky-action"><button
                   type="button"
                   onClick={addLegalSection}
                   className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus size={13} /> Nova Seção
-                </button>
-              </div>
+                </button></div>
 
               {(draft.legal.privacyPolicy.sections || []).map((sec, idx) => (
                 <div key={sec.id || idx} className="p-5 rounded-2xl bg-solid-panel border border-solid-border flex flex-col gap-4">

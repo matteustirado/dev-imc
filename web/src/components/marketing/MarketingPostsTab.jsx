@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   Edit2,
@@ -27,6 +28,7 @@ import {
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { MarketingModalHeaderActions } from './MarketingSectionModal';
 import { LocalizedInput } from './LocalizedInput';
+import { GlassDatePicker } from '../common/GlassDatePicker';
 import { SiteImageField } from './SiteImageField';
 
 const EMPTY_LOCALIZED = { pt: '', en: '', es: '' };
@@ -47,14 +49,67 @@ const BLOCK_TYPES = [
   { type: 'heading', label: 'Título', icon: Type },
   { type: 'paragraph', label: 'Parágrafo', icon: AlignLeft },
   { type: 'image', label: 'Imagem', icon: ImageIcon },
-  { type: 'gallery', label: 'Galeria (até 3)', icon: Images },
+  { type: 'gallery', label: 'Galeria (até 3)', compactLabel: 'Galeria', icon: Images },
   { type: 'list', label: 'Lista', icon: List },
   { type: 'quote', label: 'Citação', icon: Quote },
   { type: 'callout', label: 'Destaque', icon: Info },
-  { type: 'info_grid', label: 'Grade Info', icon: LayoutGrid },
-  { type: 'button', label: 'Botão Link', icon: ExternalLink },
+  { type: 'info_grid', label: 'Grade Info', compactLabel: 'Grade', icon: LayoutGrid },
+  { type: 'button', label: 'Botão Link', compactLabel: 'Link', icon: ExternalLink },
   { type: 'divider', label: 'Divisor', icon: Minus }
 ];
+
+function EditorialBlockPicker({ onSelect }) {
+  const trigger = useRef(null);
+  const menu = useRef(null);
+  const [position, setPosition] = useState(null);
+  const locate = () => {
+    const rect = trigger.current?.getBoundingClientRect();
+    if (!rect) return;
+    const below = window.innerHeight - rect.bottom - 12;
+    const above = rect.top - 12;
+    const openAbove = below < 350 && above > below;
+    setPosition({
+      left: rect.left, width: rect.width,
+      top: openAbove ? undefined : rect.bottom + 5,
+      bottom: openAbove ? window.innerHeight - rect.top + 5 : undefined,
+      maxHeight: Math.min(360, Math.max(90, (openAbove ? above : below) - 5))
+    });
+  };
+  useEffect(() => {
+    if (!position) return;
+    const outside = (event) => {
+      if (!menu.current?.contains(event.target) && !trigger.current?.contains(event.target)) setPosition(null);
+    };
+    const close = () => setPosition(null);
+    const onScroll = (event) => { if (!menu.current?.contains(event.target)) close(); };
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('resize', close);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('resize', close);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [Boolean(position)]);
+  return (
+    <>
+      <button type="button" ref={trigger} className="marketing-editor-select marketing-editor-trigger pos-input"
+        aria-expanded={Boolean(position)} aria-haspopup="true" onClick={() => position ? setPosition(null) : locate()}>
+        <span>Adicionar bloco</span><ChevronDown size={16} />
+      </button>
+      {position && createPortal(
+        <div ref={menu} className="marketing-editor-popover no-scrollbar" style={position} aria-label="Tipos de bloco editorial">
+          {BLOCK_TYPES.map(({ type, label, icon: Icon }) => (
+            <button type="button" key={type} onClick={() => { onSelect(type); setPosition(null); trigger.current?.focus(); }}>
+              <Icon size={14} aria-hidden="true" /><span>{label}</span>
+            </button>
+          ))}
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
 
 function createEmptyBlock(type) {
   switch (type) {
@@ -130,6 +185,13 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
 
   const [mode, setMode] = useState(initialMode);
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 1023px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [form, setForm] = useState(createInitialPostForm);
@@ -153,13 +215,13 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return posts.filter((p) => {
-      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+      if (!compact && statusFilter !== 'ALL' && p.status !== statusFilter) return false;
       if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
       if (!q) return true;
       const haystack = `${p.title?.pt || ''} ${p.slug || ''} ${p.category || ''}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [posts, statusFilter, categoryFilter, searchQuery]);
+  }, [posts, statusFilter, categoryFilter, searchQuery, compact]);
 
   const handleCreateNew = () => {
     setForm(createInitialPostForm());
@@ -279,7 +341,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
     const activeSiteCoupons = coupons.filter((c) => c.isActive);
 
     return (
-      <div className="flex-1 flex flex-col min-h-0 gap-5">
+      <div className="marketing-tab flex-1 flex flex-col min-h-0 gap-5">
         <MarketingModalHeaderActions>
           <button
             type="button"
@@ -293,7 +355,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
             type="button"
             disabled={savePostMutation.isPending}
             onClick={handleSave}
-            className="btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="marketing-floating-save btn-primary h-10! px-4! rounded-xl! shadow-md text-[13px]! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50 whitespace-nowrap"
           >
             {savePostMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
             <span>Salvar Publicação</span>
@@ -310,7 +372,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
           {...editorDrag.dragProps}
           className="flex-1 min-h-0 overflow-y-auto no-scrollbar pr-1 pb-12 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
         >
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <h3 className="text-sm font-bold text-ink border-b border-solid-border pb-4">
               {form.id ? 'Editar Publicação' : 'Nova Publicação'} · Informações Principais & Capa
             </h3>
@@ -323,7 +385,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
               placeholder="Ex: Festa Especial de Verão em Ipanema"
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="marketing-publication-fields grid grid-cols-1 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.1fr_1.9fr] gap-4">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-bold text-ink">Categoria</label>
                 <select
@@ -361,14 +423,15 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                 />
               </div>
 
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-bold text-ink">Data de Publicação</label>
-                <input
-                  type="datetime-local"
-                  value={form.publishedAt}
-                  onChange={(e) => setForm((prev) => ({ ...prev, publishedAt: e.target.value }))}
-                  className="pos-input h-11! px-3.5! rounded-xl! text-xs! font-semibold tabular-nums"
-                />
+              <div className="marketing-publication-date">
+                <GlassDatePicker label="Data da publicação" value={form.publishedAt.split('T')[0]}
+                  onChange={(value) => setForm((prev) => ({ ...prev, publishedAt: value ? value + 'T' + (prev.publishedAt.split('T')[1] || '00:00') : '' }))} />
+                <label className="marketing-publication-hour">
+                  <span>Hora</span>
+                  <input type="time" value={form.publishedAt.split('T')[1] || ''} disabled={!form.publishedAt}
+                    onChange={(event) => setForm((prev) => ({ ...prev, publishedAt: prev.publishedAt.split('T')[0] + 'T' + (event.target.value || '00:00') }))}
+                    className="pos-input tabular-nums" />
+                </label>
               </div>
             </div>
 
@@ -393,7 +456,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
             />
           </div>
 
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <div className="flex items-center gap-2.5 border-b border-solid-border pb-4">
               <Ticket size={16} className="text-accent" />
               <h3 className="text-sm font-bold text-ink">Campanha de Cupom Vinculada (Opcional)</h3>
@@ -429,23 +492,26 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
             </div>
           </div>
 
-          <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
+          <div className="marketing-content-card surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 shadow-sm">
             <div className="flex flex-col gap-3 border-b border-solid-border pb-4">
               <h3 className="text-sm font-bold text-ink">
                 Blocos Editoriais ({form.blocks.length})
               </h3>
-              <div className="flex flex-wrap items-center gap-2">
+            </div>
+            <div className="marketing-editor-tools">
+              <EditorialBlockPicker onSelect={addBlock} />
+              <div className="marketing-editor-buttons">
                 {BLOCK_TYPES.map((bt) => {
                   const Icon = bt.icon;
                   return (
                     <button
                       key={bt.type}
                       type="button"
-                      onClick={() => addBlock(bt.type)}
+                      onClick={() => addBlock(bt.type)} title={bt.label} aria-label={bt.label}
                       className="h-9 px-3 rounded-xl bg-solid-panel border border-solid-border-strong hover:border-(--color-ink)! text-xs font-bold text-ink flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Icon size={13} className="text-accent" />
-                      <span>+ {bt.label}</span>
+                      <span>{bt.compactLabel || bt.label}</span>
                     </button>
                   );
                 })}
@@ -870,7 +936,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-5 relative">
+    <div className="marketing-tab flex-1 flex flex-col min-h-0 gap-5 relative">
       <MarketingModalHeaderActions>
         <button
           type="button"
@@ -882,10 +948,10 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
         </button>
       </MarketingModalHeaderActions>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 marketing-toolbar bg-solid-panel border border-solid-border-strong rounded-3xl p-3 shrink-0 shadow-sm">
         <div
           {...filterBarDrag.dragProps}
-          className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
+          className="marketing-post-filters flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing"
         >
           {[
             { value: 'ALL', label: 'Todos', count: counts.ALL },
@@ -897,9 +963,9 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
               key={tab.value}
               type="button"
               onClick={() => setStatusFilter(tab.value)}
-              className={`h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
+              className={`marketing-post-status-filter h-10 px-4 rounded-xl text-xs font-bold shrink-0 border cursor-pointer transition-all ${
                 statusFilter === tab.value
-                  ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-md'
+                  ? 'marketing-tab-selected'
                   : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
               }`}
             >
@@ -907,14 +973,14 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
             </button>
           ))}
 
-          <div className="w-px h-6 bg-solid-border-strong mx-1 shrink-0" />
+          <div className="marketing-post-status-filter w-px h-6 bg-solid-border-strong mx-1 shrink-0" />
 
-          {[{ value: 'ALL', label: 'Todas Cat.' }, ...CATEGORY_OPTIONS].map((cat) => (
+          {[{ value: 'ALL', label: compact ? 'Todos' : 'Todas Cat.' }, ...CATEGORY_OPTIONS].map((cat) => (
             <button
               key={cat.value}
               type="button"
               onClick={() => setCategoryFilter(cat.value)}
-              className={`h-9 px-3 rounded-xl text-[11.5px] font-bold shrink-0 border cursor-pointer transition-all ${
+              className={`marketing-post-category-filter h-9 px-3 rounded-xl text-[11.5px] font-bold shrink-0 border cursor-pointer transition-all ${
                 categoryFilter === cat.value
                   ? 'bg-(--color-ink)! text-(--color-solid)! border-(--color-ink)! shadow-sm'
                   : 'bg-(--color-solid-card)! border-(--color-solid-border-strong)! text-(--color-ink-muted)! hover:text-(--color-ink)! hover:border-(--color-ink)!'
@@ -984,9 +1050,31 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
             return (
               <div
                 key={post.id}
-                className="list-card p-4 px-5 flex items-center justify-between gap-4 border border-solid-border hover:border-solid-border-strong"
+                className="marketing-post-row list-card p-4 px-5 flex items-center justify-between gap-4 border border-solid-border hover:border-solid-border-strong"
               >
-                <div className="flex items-center gap-4 min-w-0 flex-1">
+                <div className="marketing-post-mobile">
+                  <div className="marketing-post-cover-column">
+                    <span className="marketing-post-category">{CATEGORY_OPTIONS.find((category) => category.value === post.category)?.label || post.category}</span>
+                    <div className="marketing-post-photo">
+                      {post.coverImageUrl ? <img src={post.coverImageUrl} alt={post.title?.pt} /> : <Newspaper size={18} aria-hidden="true" />}
+                    </div>
+                    <span className={'marketing-post-badge ' + statusMeta.badge}>{statusMeta.label}</span>
+                  </div>
+                  <div className="marketing-post-mobile-copy">
+                    <strong title={post.title?.pt}>{post.title?.pt}</strong>
+                    <small title={post.slug}>/{post.slug}</small>
+                    <small>{(post.blocks || []).length} blocos</small>
+                    {post.ctaCampaignName && <small className="text-accent truncate" title={post.ctaCampaignName}>{post.ctaCampaignName}</small>}
+                  </div>
+                  <div className="marketing-post-mobile-end">
+                    <time>{formatPostDate(post.publishedAt || post.createdAt)}</time>
+                    <div>
+                      <button type="button" onClick={() => handleEditPost(post)} aria-label="Editar publicação" title="Editar publicação"><Edit2 size={15} /></button>
+                      <button type="button" onClick={() => setPostToDelete(post)} aria-label="Excluir publicação" title="Excluir publicação"><Trash2 size={15} /></button>
+                    </div>
+                  </div>
+                </div>
+                <div className="marketing-post-desktop flex items-center gap-4 min-w-0 flex-1">
                   <div className="w-18 h-13 rounded-xl bg-solid-panel border border-solid-border overflow-hidden flex items-center justify-center shrink-0">
                     {post.coverImageUrl ? (
                       <img src={post.coverImageUrl} alt={post.title?.pt} className="w-full h-full object-cover" />
@@ -1017,7 +1105,7 @@ export function MarketingPostsTab({ postsData, coupons = [], initialMode = 'list
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="marketing-post-desktop flex items-center gap-2.5 shrink-0">
                   <span className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase border ${statusMeta.badge}`}>
                     {statusMeta.label}
                   </span>

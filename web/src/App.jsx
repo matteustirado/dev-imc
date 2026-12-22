@@ -806,7 +806,7 @@ function AppContent({ chatPreview }) {
   const terminalModes = MODE_ITEMS.filter((i) => i.group === 'terminals');
   const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
   const liveClientsCount = operationalSummary?.metrics?.activeCheckInsCount ?? 0;
-  const showClientPresence = canReadOperational && !['marketing', 'dj', 'compras'].includes(activeView);
+  const showClientPresence = canReadOperational && !['dj', 'compras'].includes(activeView);
 
   const chatAriaLabel =
     totalUnreadChat > 0
