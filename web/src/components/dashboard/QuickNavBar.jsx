@@ -65,14 +65,14 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, modules = WOR
 
   return (
     <nav className="workspace-quicknav surface-glass-card" aria-label="Navegação rápida de módulos">
-      <LayoutGroup id={layoutId}>{items.map(({ id, label, icon: Icon, related, badge }, index) => {
+      <LayoutGroup id={layoutId}>{items.map(({ id, label, icon: Icon, related, badge, badgeTone, badgeDescription }, index) => {
         const isCurrent = activeModule === id;
         const isSection = isCurrent || related?.includes(activeModule);
 
         return (
           <Fragment key={id}>
             {showPresence && index === Math.floor(items.length / 2) && <QuickNavPresence key={activeGroup} />}
-            <button type="button" aria-label={badge > 0 ? `${label}: ${badge} novas` : label} title={label}
+            <button type="button" aria-label={badge > 0 ? `${label}: ${badge} ${badgeDescription || 'novas'}` : label} title={label}
               aria-current={isCurrent ? 'page' : undefined} data-section={isSection || undefined}
               onClick={() => { if (!isCurrent) onSwitch(id); }}>
               {isSection && (
@@ -83,7 +83,7 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, modules = WOR
                 </motion.span>
               )}
               <Icon size={19} strokeWidth={isSection ? 2.4 : 1.9} aria-hidden="true" />
-              {badge > 0 && <span className="workspace-nav-badge" aria-hidden="true">{badge > 99 ? '99+' : badge}</span>}
+              {badge > 0 && <span className="workspace-nav-badge" data-tone={badgeTone} aria-hidden="true">{badge > 99 ? '99+' : badge}</span>}
             </button>
           </Fragment>
         );

@@ -1,3 +1,4 @@
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useState, useMemo, useImperativeHandle } from 'react';
 import {
   Loader2,
@@ -62,6 +63,8 @@ const formatDiffDisplay = (diff, unitsPerPack, packName, unit) => {
 };
 
 export function StockList({
+  mobileDetail = null,
+  onMobileDetail,
   items = [],
   isLoading,
   filters,
@@ -77,7 +80,7 @@ export function StockList({
   isUpdatingPending = false,
   actionsRef
 }) {
-  const listDrag = useDragToScroll('y');
+  const listDrag = useScrollGrab({ suppressWithoutOverflow: true });
   const modalDrag = useDragToScroll('y');
 
   const [localFilters, setLocalFilters] = useState(INITIAL_LIST_FILTERS);
@@ -201,8 +204,8 @@ export function StockList({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      <div className="flex flex-wrap items-center justify-between gap-2.5 px-2 mb-3 shrink-0">
+    <div className="flex-1 flex flex-col h-full min-h-0 relative procurement-item-list" data-mobile-detail={Boolean(mobileDetail)} data-counting={isCounting}>
+      <div className="procurement-list-toolbar flex flex-wrap items-center justify-between gap-2.5 px-2 mb-3 shrink-0">
         <div className="flex items-center gap-2.5 flex-1 min-w-60">
           <div className="relative flex-1 max-w-md">
             <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
@@ -223,9 +226,6 @@ export function StockList({
               </button>
             )}
           </div>
-          <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-solid-panel border border-solid-border text-ink-muted shrink-0 tabular-nums">
-            {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'itens'}
-          </span>
         </div>
 
         {isCounting && (
@@ -249,7 +249,7 @@ export function StockList({
         )}
       </div>
 
-      <div className={`grid gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0 ${isCounting ? 'grid-cols-[2.5fr_1fr_2fr_1.5fr]' : 'grid-cols-[2.8fr_0.9fr_1.3fr_0.9fr_1.1fr]'}`}>
+      <div className={`procurement-list-header grid gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0 ${isCounting ? 'grid-cols-[2.5fr_1fr_2fr_1.5fr]' : 'grid-cols-[2.8fr_0.9fr_1.3fr_0.9fr_1.1fr]'}`}>
         <span>Insumo / Situação & Pendências</span>
         <span>Categoria</span>
         {isCounting ? (
@@ -267,7 +267,7 @@ export function StockList({
       </div>
 
       <div
-        {...listDrag.dragProps}
+        {...listDrag}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing"
       >
         <div className="flex flex-col gap-2">
@@ -288,9 +288,11 @@ export function StockList({
             const catalogLabel = CATALOG_STATUS_LABELS[item.catalogStatus] || item.catalogStatus;
 
             return (
-              <div
-                key={item.id}
-                className={`list-card shrink-0 grid gap-4 items-center px-5 py-3 group transition-colors ${!item.isActive ? 'opacity-65' : ''} ${isCounting && diff !== 0 ? (diff > 0 ? 'bg-success-soft/20 border-success/30' : 'bg-danger-soft/20 border-danger/30') : ''} ${isCounting ? 'grid-cols-[2.5fr_1fr_2fr_1.5fr]' : 'grid-cols-[2.8fr_0.9fr_1.3fr_0.9fr_1.1fr]'}`}
+              <div key={item.id} className="procurement-row-wrap" data-selected={mobileDetail === item.id}>
+                {!isCounting && <button type="button" data-grab-option className="procurement-compact-row list-card" onClick={() => onMobileDetail?.({ id: item.id, title: item.name })}><strong>{item.name}</strong><span>{formatStockDisplay(item.currentStock, item.unitsPerPack, item.packName, item.unit)}</span><span aria-hidden="true" className="procurement-row-chevron">›</span></button>}
+                <div
+                data-selected={mobileDetail === item.id}
+                className={`procurement-full-row list-card shrink-0 grid gap-4 items-center px-5 py-3 group transition-colors ${!item.isActive ? 'opacity-65' : ''} ${isCounting && diff !== 0 ? (diff > 0 ? 'bg-success-soft/20 border-success/30' : 'bg-danger-soft/20 border-danger/30') : ''} ${isCounting ? 'grid-cols-[2.5fr_1fr_2fr_1.5fr]' : 'grid-cols-[2.8fr_0.9fr_1.3fr_0.9fr_1.1fr]'}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-11 h-11 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-center shrink-0 shadow-sm overflow-hidden pointer-events-none">
@@ -470,6 +472,7 @@ export function StockList({
                     </div>
                   </>
                 )}
+              </div>
               </div>
             );
           })}

@@ -282,7 +282,7 @@ export function ProcurementRecipesTab({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-4">
-      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+      <div className="procurement-subtabs flex items-center gap-2 shrink-0">
         <button
           type="button"
           onClick={() => setSubTab('RECIPES')}
@@ -290,7 +290,7 @@ export function ProcurementRecipesTab({
             subTab === 'RECIPES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
           }`}
         >
-          <FlaskConical size={13} /> Fichas ({recipes.length})
+          <FlaskConical size={13} /> Fichas
         </button>
         <button
           type="button"
@@ -299,7 +299,7 @@ export function ProcurementRecipesTab({
             subTab === 'BATCHES' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
           }`}
         >
-          <History size={13} /> Lotes Produzidos ({batches.length})
+          <History size={13} /> Lotes
         </button>
         <button
           type="button"
@@ -308,7 +308,7 @@ export function ProcurementRecipesTab({
             subTab === 'PLAN' ? 'bg-accent text-white border-accent shadow-sm' : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
           }`}
         >
-          <Calculator size={13} /> Plano por Meta
+          <Calculator size={13} /> Plano
         </button>
       </div>
 
@@ -415,7 +415,7 @@ export function ProcurementRecipesTab({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2 text-center">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-center">
                       <div className="p-2.5 rounded-2xl bg-solid-panel border border-solid-border">
                         <span className="text-[10px] font-bold text-ink-muted block uppercase">Vol. Líq.</span>
                         <strong className="text-xs font-black text-ink tabular-nums">{ev.finalVolumeMl || 0} ml</strong>

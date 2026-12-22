@@ -1,3 +1,4 @@
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useRef, useState, useEffect } from 'react';
 import {
   Loader2,
@@ -85,6 +86,8 @@ const PAYMENT_BADGE = {
 };
 
 export function StockPurchaseList({
+  mobileDetail = null,
+  onMobileDetail,
   purchases = [],
   stockItems = [],
   isLoading,
@@ -95,7 +98,7 @@ export function StockPurchaseList({
   onRecordPayment,
   onCancelOrder
 }) {
-  const listDrag = useDragToScroll('y');
+  const listDrag = useScrollGrab({ suppressWithoutOverflow: true });
   const [paymentModalOrder, setPaymentModalOrder] = useState(null);
   const [paidInput, setPaidInput] = useState('');
 
@@ -118,8 +121,8 @@ export function StockPurchaseList({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      <div className={`surface-solid rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-sm transition-colors border shrink-0 ${shortagesCount > 0 ? 'border-accent/40 bg-accent-soft/10' : 'border-solid-border'}`}>
+    <div className="flex-1 flex flex-col h-full min-h-0 relative procurement-order-list" data-mobile-detail={Boolean(mobileDetail)}>
+      <div className={`procurement-list-toolbar surface-solid rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3 shadow-sm transition-colors border shrink-0 ${shortagesCount > 0 ? 'border-accent/40 bg-accent-soft/10' : 'border-solid-border'}`}>
         <div className="flex items-center gap-4 min-w-0">
           <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 ${shortagesCount > 0 ? 'bg-accent-soft text-accent' : 'bg-solid-panel text-ink-muted'}`}>
             <ShoppingCart size={24} />
@@ -145,7 +148,7 @@ export function StockPurchaseList({
         </button>
       </div>
 
-      <div className="grid grid-cols-[1.1fr_1.6fr_1.4fr_1.3fr_1.3fr_1.4fr] gap-3 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
+      <div className="procurement-list-header grid grid-cols-[1.1fr_1.6fr_1.4fr_1.3fr_1.3fr_1.4fr] gap-3 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
         <span>Pedido</span>
         <span>Fornecedor</span>
         <span>Entrega / Itens</span>
@@ -155,7 +158,7 @@ export function StockPurchaseList({
       </div>
 
       <div
-        {...listDrag.dragProps}
+        {...listDrag}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing"
       >
         <div className="flex flex-col gap-2">
@@ -173,9 +176,11 @@ export function StockPurchaseList({
             const payBadge = PAYMENT_BADGE[order.paymentStatus] || PAYMENT_BADGE.PENDING;
 
             return (
-              <div
-                key={order.id}
-                className={`list-card shrink-0 grid grid-cols-[1.1fr_1.6fr_1.4fr_1.3fr_1.3fr_1.4fr] gap-3 items-center px-5 py-3.5 group ${isCancelled ? 'opacity-55' : ''}`}
+              <div key={order.id} className="procurement-row-wrap" data-selected={mobileDetail === order.id}>
+                <button type="button" data-grab-option className="procurement-compact-row list-card" onClick={() => onMobileDetail?.({ id: order.id, title: 'Pedido ' + (order.shortCode || '') })}><strong>{order.shortCode}</strong><span>{order.supplier}</span><span aria-hidden="true" className="procurement-row-chevron">›</span></button>
+                <div
+                data-selected={mobileDetail === order.id}
+                className={`procurement-full-row list-card shrink-0 grid grid-cols-[1.1fr_1.6fr_1.4fr_1.3fr_1.3fr_1.4fr] gap-3 items-center px-5 py-3.5 group ${isCancelled ? 'opacity-55' : ''}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-center shrink-0 text-ink">
@@ -283,6 +288,8 @@ export function StockPurchaseList({
                     </button>
                   )}
                 </div>
+              </div>
+              {mobileDetail === order.id && (order.items || []).length > 0 && <section className="procurement-line-details list-card"><h3>Itens do pedido</h3>{order.items.map((line) => <div key={line.id} className="procurement-line"><div><strong>{line.name}</strong><small>Pedido: {line.qty} {line.unit} · Recebido: {line.receivedQty || 0} · Pendente: {line.pendingQty || 0}</small></div><b>{formatCurrency(line.contractedTotal || 0)}</b></div>)}</section>}
               </div>
             );
           })}

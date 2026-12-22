@@ -44,7 +44,7 @@ export function useCmv() {
     }
   });
 
-  const { data: closing, isLoading: loadingClosing } = useQuery({
+  const { data: closing, isLoading: loadingClosing, error: closingError } = useQuery({
     queryKey: ['cmv-closing', startDate, endDate],
     queryFn: async () => {
       const res = await api.get(`/stock/cmv/closing?startDate=${startDate}&endDate=${endDate}`);

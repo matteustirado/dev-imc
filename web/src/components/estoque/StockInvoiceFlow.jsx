@@ -1,3 +1,4 @@
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useRef, useState, useEffect, useMemo } from 'react';
 import {
   Loader2,
@@ -147,12 +148,14 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
 }
 
 export function StockInvoiceList({
+  mobileDetail = null,
+  onMobileDetail,
   invoices = [],
   isLoading,
   canReverse = false,
   onReverseReceipt
 }) {
-  const listDrag = useDragToScroll('y');
+  const listDrag = useScrollGrab({ suppressWithoutOverflow: true });
   const [reversingInv, setReversingInv] = useState(null);
   const [reverseReason, setReverseReason] = useState('');
 
@@ -167,8 +170,8 @@ export function StockInvoiceList({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      <div className="grid grid-cols-[1.5fr_2fr_1.4fr_1.3fr_1.3fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
+    <div className="flex-1 flex flex-col h-full min-h-0 relative procurement-invoice-list" data-mobile-detail={Boolean(mobileDetail)}>
+      <div className="procurement-list-header grid grid-cols-[1.5fr_2fr_1.4fr_1.3fr_1.3fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
         <span>Nota Fiscal</span>
         <span>Fornecedor</span>
         <span>Pedido Vinculado</span>
@@ -176,7 +179,7 @@ export function StockInvoiceList({
         <span className="text-right pr-2">Status</span>
       </div>
       <div
-        {...listDrag.dragProps}
+        {...listDrag}
         className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-10 cursor-grab active:cursor-grabbing"
       >
         <div className="flex flex-col gap-2">
@@ -189,7 +192,9 @@ export function StockInvoiceList({
           ) : invoices.map((inv) => {
             const isReversed = inv.status === 'REVERSED';
             return (
-              <div key={inv.id} className={`list-card shrink-0 grid grid-cols-[1.5fr_2fr_1.4fr_1.3fr_1.3fr] gap-4 items-center px-5 py-4 group ${isReversed ? 'opacity-55' : ''}`}>
+              <div key={inv.id} className="procurement-row-wrap" data-selected={mobileDetail === inv.id}>
+                <button type="button" data-grab-option className="procurement-compact-row list-card" onClick={() => onMobileDetail?.({ id: inv.id, title: 'NF ' + (inv.nfNumber || '') })}><strong>{inv.nfNumber}</strong><span>{inv.supplier}</span><span aria-hidden="true" className="procurement-row-chevron">›</span></button>
+                <div data-selected={mobileDetail === inv.id} className={`procurement-full-row list-card shrink-0 grid grid-cols-[1.5fr_2fr_1.4fr_1.3fr_1.3fr] gap-4 items-center px-5 py-4 group ${isReversed ? 'opacity-55' : ''}`}>
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-solid-panel border border-solid-border-strong flex items-center justify-center shadow-sm text-ink-muted shrink-0">
                     <FileText size={16} />
@@ -229,6 +234,8 @@ export function StockInvoiceList({
                     </button>
                   )}
                 </div>
+              </div>
+              {mobileDetail === inv.id && (inv.items || []).length > 0 && <section className="procurement-line-details list-card"><h3>Itens recebidos</h3>{inv.items.map((line) => <div key={line.id} className="procurement-line"><div><strong>{line.name}</strong><small>{line.quantity} {line.unit}{line.lotCode ? ' · Lote ' + line.lotCode : ''}</small></div><b>{formatCurrency(line.quantity * line.unitCost)}</b></div>)}</section>}
               </div>
             );
           })}

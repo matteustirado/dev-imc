@@ -139,8 +139,8 @@ export function ValidityControlTab({ stockItems = [] }) {
   }, [openForm.shelfLifeDays]);
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-4">
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
+    <div className="procurement-validity flex-1 flex flex-col min-h-0 gap-4">
+      <div className="procurement-validity-stats grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
         <button
           type="button"
           onClick={() => { setStatusFilter('ACTIVE'); setUrgencyFilter('EXPIRED'); }}
@@ -164,7 +164,7 @@ export function ValidityControlTab({ stockItems = [] }) {
           }`}
         >
           <span className="text-[11px] font-bold uppercase text-warning flex items-center gap-1.5">
-            <Clock size={13} /> Vence Hoje (24h)
+            <Clock size={13} /> Vence 24h
           </span>
           <strong className="text-2xl font-black text-warning tabular-nums block mt-1">
             {lotsSummary.expiringTodayCount || 0}
@@ -179,7 +179,7 @@ export function ValidityControlTab({ stockItems = [] }) {
           }`}
         >
           <span className="text-[11px] font-bold uppercase text-amber-400 flex items-center gap-1.5">
-            <CalendarClock size={13} /> Próximas 48h
+            <CalendarClock size={13} /> Vence 48h
           </span>
           <strong className="text-2xl font-black text-amber-400 tabular-nums block mt-1">
             {lotsSummary.expiring48hCount || 0}
@@ -194,7 +194,7 @@ export function ValidityControlTab({ stockItems = [] }) {
           }`}
         >
           <span className="text-[11px] font-bold uppercase text-success flex items-center gap-1.5">
-            <CheckCircle2 size={13} /> Lotes Ativos
+            <CheckCircle2 size={13} /> Ativos
           </span>
           <strong className="text-2xl font-black text-ink tabular-nums block mt-1">
             {lotsSummary.activeCount || 0}
@@ -202,7 +202,7 @@ export function ValidityControlTab({ stockItems = [] }) {
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="procurement-validity-tools flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2 flex-1 min-w-60">
           <div className="relative flex-1 max-w-sm">
             <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted" />
@@ -220,7 +220,7 @@ export function ValidityControlTab({ stockItems = [] }) {
               setStatusFilter(e.target.value);
               setUrgencyFilter('ALL');
             }}
-            className="pos-input h-10 w-36 text-xs font-bold"
+            className="pos-input h-10 w-36 text-xs font-bold procurement-validity-history"
           >
             <option value="ACTIVE">Somente Ativos</option>
             <option value="ALL">Todos (Histórico)</option>
@@ -262,7 +262,7 @@ export function ValidityControlTab({ stockItems = [] }) {
             return (
               <div
                 key={lot.id}
-                className={`list-card shrink-0 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
+                className={`procurement-validity-row list-card shrink-0 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
                   lot.urgency === 'EXPIRED' ? 'border-danger/50 bg-danger-soft/15' : ''
                 }`}
               >

@@ -1,3 +1,4 @@
+import { GlassDatePicker } from '../common/GlassDatePicker';
 import { useState, useMemo } from 'react';
 import {
   TrendingUp,
@@ -91,7 +92,7 @@ export function ProcurementCmvTab({ isManager = false }) {
   return (
     <div className="flex-1 flex flex-col min-h-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-2">
+        <div className="procurement-subtabs flex items-center gap-2">
           <button
             type="button"
             onClick={() => setSubTab('ENGINEERING')}
@@ -101,7 +102,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <TrendingUp size={13} /> Engenharia de Preços ({rows.length})
+            <TrendingUp size={13} /> Engenharia de Preços
           </button>
           <button
             type="button"
@@ -117,7 +118,7 @@ export function ProcurementCmvTab({ isManager = false }) {
         </div>
 
         {subTab === 'ENGINEERING' && (
-          <div className="flex items-center p-1 rounded-xl bg-solid-panel border border-solid-border text-[11px] font-bold">
+          <div className="procurement-cost-basis flex items-center p-1 rounded-xl bg-solid-panel border border-solid-border text-[11px] font-bold">
             {COST_BASIS_OPTIONS.map((opt) => (
               <button
                 key={opt.key}
@@ -142,33 +143,19 @@ export function ProcurementCmvTab({ isManager = false }) {
 
       {subTab === 'ENGINEERING' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3.5 overflow-hidden">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 shrink-0">
+          <div className="procurement-cmv-summary grid grid-cols-2 gap-3 shrink-0">
             <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted">CMV Projetado · Média Simples</span>
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted">Média simples</span>
               <strong className="text-xl font-black text-ink tabular-nums">
                 {formatCmvOrPending(projected.simpleAvgCmvPct)}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">Projeção uniforme por ficha ativa (sem rascunhos)</span>
             </div>
 
             <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted">CMV Projetado · Ponderado</span>
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted">Ponderado</span>
               <strong className="text-xl font-black text-accent tabular-nums">
                 {formatCmvOrPending(projected.weightedCmvPct)}
               </strong>
-              <span className="text-[10.5px] text-ink-muted">{projected.weightBasis || 'Baseado no mix de vendas'}</span>
-            </div>
-
-            <div className="surface-solid rounded-2xl px-5 py-3.5 border border-solid-border flex flex-col gap-0.5">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted">Cobertura de Fichas</span>
-              <strong className="text-xl font-black text-ink tabular-nums">
-                {projected.validForCmvCount || 0} / {projected.recipesEvaluated || 0}
-              </strong>
-              <span className="text-[10.5px] text-ink-muted">
-                {projected.pendingCostOrPriceCount > 0
-                  ? `${projected.pendingCostOrPriceCount} pendente(s) de custo ou preço`
-                  : 'Todas com custo e preço configurados'}
-              </span>
             </div>
           </div>
 
@@ -198,7 +185,7 @@ export function ProcurementCmvTab({ isManager = false }) {
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 px-5 py-3 mb-2 text-[10.5px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
+            <div className="procurement-list-header grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 px-5 py-3 mb-2 text-[10.5px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
               <span>Ficha / Produto PDV</span>
               <span className="text-right">{activeBasisMeta.label}</span>
               <span className="text-right">Preço PDV</span>
@@ -243,7 +230,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                   return (
                     <div
                       key={row.recipeId}
-                      className="list-card shrink-0 grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 items-center px-5 py-3.5"
+                      className="procurement-cmv-row list-card shrink-0 grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] gap-3 items-center px-5 py-3.5"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -339,23 +326,12 @@ export function ProcurementCmvTab({ isManager = false }) {
         >
           <div className="flex flex-col gap-4">
             <div className="surface-solid rounded-3xl p-4 border border-solid-border flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => actions.setStartDate(e.target.value)}
-                    className="pos-input h-9 text-xs font-bold tabular-nums"
-                  />
-                  <span className="text-xs font-bold text-ink-muted">até</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => actions.setEndDate(e.target.value)}
-                    className="pos-input h-9 text-xs font-bold tabular-nums"
-                  />
+              <div className="procurement-period-toolbar flex items-center gap-2 flex-wrap">
+                <div className="procurement-period-dates flex items-center gap-2">
+                  <GlassDatePicker label="Data inicial" required value={startDate} onChange={actions.setStartDate} />
+                  <GlassDatePicker label="Data final" required value={endDate} onChange={actions.setEndDate} />
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="procurement-period-presets flex items-center gap-1.5">
                   {[
                     { id: '7D', label: '7 dias' },
                     { id: '15D', label: '15 dias' },
@@ -389,7 +365,7 @@ export function ProcurementCmvTab({ isManager = false }) {
 
             {loadingClosing ? (
               <div className="py-14 flex justify-center"><Loader2 size={26} className="animate-spin text-accent" /></div>
-            ) : closing ? (
+            ) : closing?.theoreticalCmv && closing?.inventoryCmv ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 shrink-0">
                   <div className="surface-solid rounded-3xl p-5 border border-solid-border flex flex-col gap-1.5">
@@ -541,7 +517,7 @@ export function ProcurementCmvTab({ isManager = false }) {
                   )}
                 </div>
               </>
-            ) : null}
+            ) : <div className="list-card p-5 text-center text-sm text-ink-muted">{startDate > endDate ? 'A data inicial deve ser anterior à data final.' : 'Não foi possível carregar o fechamento para este período.'}</div>}
           </div>
         </div>
       )}

@@ -17,7 +17,7 @@ export function ProcurementMovementsTab({ movements = [], isLoading }) {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="grid grid-cols-[1.2fr_2fr_1fr_1.5fr_1.2fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
+      <div className="procurement-list-header grid grid-cols-[1.2fr_2fr_1fr_1.5fr_1.2fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong shrink-0">
         <span>Tipo</span>
         <span>Item</span>
         <span className="text-right">Qtd / Custo</span>
@@ -44,7 +44,7 @@ export function ProcurementMovementsTab({ movements = [], isLoading }) {
             return (
               <div
                 key={mov.id}
-                className="list-card shrink-0 grid grid-cols-[1.2fr_2fr_1fr_1.5fr_1.2fr] gap-4 items-center px-5 py-3"
+                className="procurement-movement-row list-card shrink-0 grid grid-cols-[1.2fr_2fr_1fr_1.5fr_1.2fr] gap-4 items-center px-5 py-3"
               >
                 <div>
                   <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10.5px] font-bold uppercase tracking-wider ${meta.cls}`}>

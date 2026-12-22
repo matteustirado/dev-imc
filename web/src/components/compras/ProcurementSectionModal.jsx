@@ -10,8 +10,12 @@ import {
   Truck,
   History,
   CalendarClock,
-  ClipboardCheck
+  ClipboardCheck,
+  Flame,
+  Clock
 } from 'lucide-react';
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
+import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import {
   createInitialItemForm,
@@ -35,28 +39,29 @@ import { ProcurementReportsTab } from './ProcurementReportsTab';
 import { ProcurementCmvTab } from './ProcurementCmvTab';
 
 const SECTION_META = {
+  actions: { title: 'Ações imediatas', subtitle: '' },
   orders: {
-    title: 'Pedidos & Recebimentos',
+    title: 'Pedidos',
     subtitle: 'Preços contratados, conferência parcial de NF-e, conciliação financeira e estornos'
   },
   stock: {
-    title: 'Estoque & Validade',
+    title: 'Estoque',
     subtitle: 'Saldos físicos, embalagens, pendências, controle de validade (8×5cm) e movimentações'
   },
   quotes: {
-    title: 'Cotações & Fornecedores',
+    title: 'Cotação',
     subtitle: 'Rodadas de cotação, comparativo por unidade-base e gestão de fornecedores'
   },
   recipes: {
-    title: 'Fichas Técnicas & Produção',
+    title: 'Ficha Técnica',
     subtitle: 'Receitas versionadas, diluição/ABV, produção de lotes (pré-batch) e plano por meta'
   },
   cmv: {
-    title: 'CMV & Engenharia de Preços',
+    title: 'Engenharia de Preços',
     subtitle: 'Análise de custos, margem, simulador de precificação e fechamento por período'
   },
   reports: {
-    title: 'Relatórios do Setor',
+    title: 'Relatórios',
     subtitle: 'Compras e pagamentos, controle de validades e perdas, e picos de venda'
   }
 };
@@ -68,6 +73,7 @@ export function ProcurementSectionModal({
   onClose,
   onSwitchSection,
   stock,
+  immediateActions = [],
   isManager,
   canAdjustStock
 }) {
@@ -92,6 +98,8 @@ export function ProcurementSectionModal({
     loadingMovements
   } = state;
 
+  const [detail, setDetail] = useState(null);
+  const actionsDrag = useScrollGrab();
   const stockListActionsRef = useRef(null);
   const quotesActionsRef = useRef(null);
   const suppliersActionsRef = useRef(null);
@@ -107,6 +115,14 @@ export function ProcurementSectionModal({
   const [stockSubTab, setStockSubTab] = useState(
     section === 'stock' && initialSubTab ? initialSubTab : 'ITEMS'
   );
+
+  useEffect(() => { setDetail(null); }, [section, ordersSubTab, stockSubTab, viewMode]);
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 63.999rem)');
+    const reset = () => { if (!mobile.matches) setDetail(null); };
+    mobile.addEventListener('change', reset);
+    return () => mobile.removeEventListener('change', reset);
+  }, []);
 
   useEffect(() => {
     if (section === 'quotes' && initialSubTab) setQuotesSubTab(initialSubTab);
@@ -139,6 +155,9 @@ export function ProcurementSectionModal({
           e.stopImmediatePropagation();
           actions.setError('');
           actions.setViewMode('list');
+        } else if (detail) {
+          e.stopPropagation();
+          setDetail(null);
         } else {
           e.stopPropagation();
           triggerClose();
@@ -147,9 +166,8 @@ export function ProcurementSectionModal({
     };
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [viewMode, triggerClose, actions]);
+  }, [viewMode, triggerClose, actions, detail]);
 
-  const expiredLotsCount = overview?.summary?.expiredLotsCount || 0;
   const isFormActive = viewMode === 'form';
   const meta = SECTION_META[section] || SECTION_META.orders;
 
@@ -322,34 +340,35 @@ export function ProcurementSectionModal({
       : state.activeTab === 'INVOICES'
         ? 'Conferência e Entrada de NF-e'
         : 'Novo Pedido de Compra'
-    : meta.title;
+    : detail?.title || meta.title;
 
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-6 bg-black/70 backdrop-blur-md"
+      className="operation-viewport fixed inset-0 z-50 pointer-events-auto"
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl border border-solid-border-strong"
+        role="dialog" aria-modal="true" aria-label={headerTitle} className="operation-window procurement-section-window relative w-full min-w-0"
       >
         <div
           ref={contentRef}
-          className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.04)_0%,transparent_60%)] relative"
+          className="operation-shell"
           style={{ opacity: 0 }}
         >
-          <header className="flex flex-wrap justify-between items-center gap-3 px-6 md:px-8 py-4 border-b border-current/10 bg-current/5 shrink-0">
-            <div className="flex items-center gap-4 min-w-0">
-              {isFormActive ? (
+          <header className="operation-header procurement-section-header">
+            <div className="procurement-section-heading">
+              {isFormActive || detail ? (
                 <button
                   type="button"
                   onClick={() => {
+                    if (detail && !isFormActive) { setDetail(null); return; }
                     actions.setError('');
                     actions.setViewMode('list');
                   }}
-                  className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Voltar" className="operation-close"
                 >
                   <ArrowLeft size={18} strokeWidth={2.5} />
                 </button>
@@ -357,36 +376,36 @@ export function ProcurementSectionModal({
                 <button
                   type="button"
                   onClick={triggerClose}
-                  className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Fechar seção" className="operation-close"
                 >
                   <X size={18} strokeWidth={2.5} />
                 </button>
               )}
               <div className="flex flex-col min-w-0">
-                <h1 className="text-lg md:text-xl font-bold tracking-tight leading-tight truncate">
+                <h1 className="operation-title">
                   {headerTitle}
                 </h1>
-                <p className="text-xs opacity-60 mt-0.5 truncate">{meta.subtitle}</p>
+                <p className="operation-subtitle">{meta.subtitle}</p>
               </div>
             </div>
 
-            {!isFormActive && (
-              <div className="flex items-center gap-2 flex-wrap">
+            {!isFormActive && !detail && (
+              <div className="procurement-header-actions">
                 {section === 'orders' && (
                   <>
                     <button
                       type="button"
-                      onClick={openNewPurchase}
+                      onClick={openNewPurchase} aria-label="Novo pedido" title="Novo pedido"
                       className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <ShoppingCart size={15} /> Novo Pedido
+                      <ShoppingCart size={15} /> <span>Novo Pedido</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => openNewReceipt(null)}
+                      onClick={() => openNewReceipt(null)} aria-label="Lançar NF-e" title="Lançar NF-e"
                       className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <FileText size={15} /> Lançar NF-e
+                      <FileText size={15} /> <span>Lançar NF-e</span>
                     </button>
                   </>
                 )}
@@ -398,26 +417,26 @@ export function ProcurementSectionModal({
                         <button
                           type="button"
                           disabled={isLoading || !stockItems.length}
-                          onClick={handleTriggerCount}
+                          onClick={handleTriggerCount} aria-label="Lançar contagem" title="Lançar contagem"
                           className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-accent hover:bg-accent hover:text-white cursor-pointer flex items-center gap-1.5 disabled:opacity-40"
                         >
-                          <ClipboardCheck size={15} /> Lançar Contagem
+                          <ClipboardCheck size={15} /> <span>Lançar Contagem</span>
                         </button>
                         <button
                           type="button"
-                          onClick={openLossForm}
+                          onClick={openLossForm} aria-label="Avarias" title="Avarias"
                           className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold text-danger hover:bg-danger-soft cursor-pointer flex items-center gap-1.5"
                         >
-                          <AlertTriangle size={15} /> Avarias
+                          <AlertTriangle size={15} /> <span>Avarias</span>
                         </button>
                       </>
                     )}
                     <button
                       type="button"
-                      onClick={openNewItem}
+                      onClick={openNewItem} aria-label="Novo insumo" title="Novo insumo"
                       className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <Plus size={15} /> Novo Insumo
+                      <Plus size={15} /> <span>Novo Insumo</span>
                     </button>
                   </>
                 )}
@@ -426,17 +445,17 @@ export function ProcurementSectionModal({
                   <>
                     <button
                       type="button"
-                      onClick={handleTriggerNewSupplier}
+                      onClick={handleTriggerNewSupplier} aria-label="Novo fornecedor" title="Novo fornecedor"
                       className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <Truck size={15} /> Novo Fornecedor
+                      <Truck size={15} /> <span>Novo Fornecedor</span>
                     </button>
                     <button
                       type="button"
-                      onClick={handleTriggerNewQuote}
+                      onClick={handleTriggerNewQuote} aria-label="Nova cotação" title="Nova cotação"
                       className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <Plus size={15} /> Nova Cotação
+                      <Plus size={15} /> <span>Nova Cotação</span>
                     </button>
                   </>
                 )}
@@ -445,25 +464,26 @@ export function ProcurementSectionModal({
                   <>
                     <button
                       type="button"
-                      onClick={() => recipesActionsRef.current?.openNewRecipe('SUB_RECIPE')}
+                      onClick={() => recipesActionsRef.current?.openNewRecipe('SUB_RECIPE')} aria-label="Novo preparo" title="Novo preparo"
                       className="btn-secondary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <Plus size={15} /> Novo Preparo
+                      <Plus size={15} /> <span>Novo Preparo</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => recipesActionsRef.current?.openNewRecipe('DRINK')}
+                      onClick={() => recipesActionsRef.current?.openNewRecipe('DRINK')} aria-label="Nova ficha de drink" title="Nova ficha de drink"
                       className="btn-primary h-10! px-4! rounded-xl! text-xs! font-bold cursor-pointer flex items-center gap-1.5"
                     >
-                      <Plus size={15} /> Nova Ficha de Drink
+                      <Plus size={15} /> <span>Nova Ficha de Drink</span>
                     </button>
                   </>
                 )}
               </div>
             )}
+            <ModuleChatButton />
           </header>
 
-          <div className="flex-1 min-h-0 p-5 md:p-7 flex flex-col overflow-hidden relative">
+          <div className="procurement-section-body" data-detail={Boolean(detail)}>
             {isFormActive ? (
               <>
                 {state.activeTab === 'ITEMS' && (
@@ -504,9 +524,19 @@ export function ProcurementSectionModal({
                   />
                 )}
               </>
+            ) : section === 'actions' ? (
+              <div {...actionsDrag} className="procurement-actions-page no-scrollbar">
+                {immediateActions.length === 0 ? <div className="procurement-empty"><Clock size={22} /><span>Nenhuma pendência imediata.</span></div> : immediateActions.map((entry) => (
+                  <div className="list-card procurement-action-row" key={entry.id}>
+                    <span className="procurement-action-icon" data-severity={entry.severity}>{entry.category === 'VALIDITY' ? <CalendarClock size={17} /> : entry.category === 'SPIKE' ? <Flame size={17} /> : <ShoppingCart size={17} />}</span>
+                    <div className="procurement-action-copy"><strong>{entry.title}</strong><small>{entry.meta}</small></div>
+                    <button type="button" className="procurement-action-button" data-severity={entry.severity} onClick={entry.onClick}>{entry.actionLabel}</button>
+                  </div>
+                ))}
+              </div>
             ) : section === 'orders' ? (
               <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center gap-2 mb-4 shrink-0">
+                <div className="procurement-subtabs flex items-center gap-2 mb-4 shrink-0">
                   <button
                     type="button"
                     onClick={() => setOrdersSubTab('PURCHASES')}
@@ -516,7 +546,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    Pedidos ({purchases.length})
+                    Pedidos
                   </button>
                   <button
                     type="button"
@@ -527,7 +557,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    Recebimentos / NFs ({invoices.length})
+                    Recebimentos
                   </button>
                 </div>
 
@@ -539,6 +569,8 @@ export function ProcurementSectionModal({
 
                 {ordersSubTab === 'PURCHASES' ? (
                   <StockPurchaseList
+                    mobileDetail={detail?.id || null}
+                    onMobileDetail={setDetail}
                     purchases={purchases}
                     stockItems={stockItems}
                     isLoading={isLoading}
@@ -551,6 +583,8 @@ export function ProcurementSectionModal({
                   />
                 ) : (
                   <StockInvoiceList
+                    mobileDetail={detail?.id || null}
+                    onMobileDetail={setDetail}
                     invoices={invoices}
                     isLoading={isLoading}
                     canReverse={isManager}
@@ -560,7 +594,7 @@ export function ProcurementSectionModal({
               </div>
             ) : section === 'stock' ? (
               <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center gap-2 mb-4 shrink-0 flex-wrap">
+                <div className="procurement-subtabs flex items-center gap-2 mb-4 shrink-0">
                   <button
                     type="button"
                     onClick={() => setStockSubTab('ITEMS')}
@@ -570,7 +604,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    Itens & Saldos ({stockItems.length})
+                    Itens
                   </button>
                   <button
                     type="button"
@@ -581,12 +615,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <CalendarClock size={13} /> Estoque × Validade
-                    {expiredLotsCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-danger text-white text-[10px] font-black">
-                        {expiredLotsCount}
-                      </span>
-                    )}
+                    <CalendarClock size={13} /> E x V
                   </button>
                   <button
                     type="button"
@@ -597,7 +626,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <History size={13} /> Trilha de Movimentos
+                    <History size={13} /> Trilha
                   </button>
                 </div>
 
@@ -609,6 +638,8 @@ export function ProcurementSectionModal({
 
                 {stockSubTab === 'ITEMS' ? (
                   <StockList
+                    mobileDetail={detail?.id || null}
+                    onMobileDetail={setDetail}
                     actionsRef={stockListActionsRef}
                     items={stockItems}
                     isLoading={isLoading}
@@ -632,7 +663,7 @@ export function ProcurementSectionModal({
               </div>
             ) : section === 'quotes' ? (
               <div className="flex-1 flex flex-col min-h-0">
-                <div className="flex items-center gap-2 mb-4 shrink-0">
+                <div className="procurement-subtabs flex items-center gap-2 mb-4 shrink-0">
                   <button
                     type="button"
                     onClick={() => setQuotesSubTab('ROUNDS')}
@@ -642,7 +673,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <Scale size={13} /> Rodadas & Comparador
+                    <Scale size={13} /> Rodadas
                   </button>
                   <button
                     type="button"
@@ -653,7 +684,7 @@ export function ProcurementSectionModal({
                         : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <Truck size={13} /> Fornecedores ({suppliers.length})
+                    <Truck size={13} /> Fornecedores
                   </button>
                 </div>
 

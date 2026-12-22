@@ -5,7 +5,8 @@ import {
   Flame,
   Download,
   AlertTriangle,
-  PackageCheck
+  PackageCheck,
+  ChevronDown
 } from 'lucide-react';
 import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { formatCurrency } from '../checkin/useCheckIn';
@@ -42,6 +43,7 @@ export function ProcurementReportsTab({
 }) {
   const safeInitial = VALID_REPORT_TABS.has(initialTab) ? initialTab : 'PURCHASES';
   const [reportTab, setReportTab] = useState(safeInitial);
+  const [validityPanel, setValidityPanel] = useState('lots');
   const purchasesDrag = useDragToScroll('y');
   const lotsDrag = useDragToScroll('y');
   const lossesDrag = useDragToScroll('y');
@@ -117,9 +119,9 @@ export function ProcurementReportsTab({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 gap-4">
+    <div className="procurement-reports flex-1 flex flex-col min-h-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="procurement-subtabs flex items-center gap-2">
           <button
             type="button"
             onClick={() => setReportTab('PURCHASES')}
@@ -129,7 +131,7 @@ export function ProcurementReportsTab({
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <ShoppingCart size={13} /> Compras & Pagamentos
+            <ShoppingCart size={13} /> Compras
           </button>
 
           <button
@@ -141,7 +143,7 @@ export function ProcurementReportsTab({
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <CalendarClock size={13} /> Validades & Perdas
+            <CalendarClock size={13} /> Validade
           </button>
 
           <button
@@ -153,7 +155,7 @@ export function ProcurementReportsTab({
                 : 'bg-solid-card border-solid-border-strong text-ink-muted hover:text-ink'
             }`}
           >
-            <Flame size={13} /> Picos de Venda ({salesSpikes.length})
+            <Flame size={13} /> Picos
           </button>
         </div>
 
@@ -162,9 +164,9 @@ export function ProcurementReportsTab({
             type="button"
             onClick={exportPurchasesCsv}
             disabled={purchases.length === 0}
-            className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="procurement-report-export btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
-            <Download size={13} /> Exportar CSV
+            <Download size={13} /> Baixar CSV
           </button>
         )}
 
@@ -173,9 +175,9 @@ export function ProcurementReportsTab({
             type="button"
             onClick={exportValidityLossesCsv}
             disabled={lossMovements.length === 0}
-            className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="procurement-report-export btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
-            <Download size={13} /> Exportar Perdas CSV
+            <Download size={13} /> Baixar CSV
           </button>
         )}
 
@@ -184,9 +186,9 @@ export function ProcurementReportsTab({
             type="button"
             onClick={exportSpikesCsv}
             disabled={salesSpikes.length === 0}
-            className="btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="procurement-report-export btn-secondary h-9! px-3.5! rounded-xl! text-xs! font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
-            <Download size={13} /> Exportar CSV
+            <Download size={13} /> Baixar CSV
           </button>
         )}
       </div>
@@ -199,19 +201,19 @@ export function ProcurementReportsTab({
               <strong className="text-xl font-black text-ink tabular-nums">{purchases.length}</strong>
             </div>
             <div className="surface-solid rounded-2xl p-4 border border-solid-border">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Comprometido (Aberto)</span>
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Comprometido</span>
               <strong className="text-xl font-black text-ink tabular-nums">
                 {formatCurrency(overview?.summary?.committedTotal || 0)}
               </strong>
             </div>
             <div className="surface-solid rounded-2xl p-4 border border-solid-border">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Recebido ({invoices.length} NFs)</span>
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Recebidos</span>
               <strong className="text-xl font-black text-ink tabular-nums">
                 {formatCurrency(overview?.summary?.receivedTotal || 0)}
               </strong>
             </div>
             <div className="surface-solid rounded-2xl p-4 border border-solid-border">
-              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Pago (Conciliado)</span>
+              <span className="text-[10.5px] font-bold uppercase text-ink-muted block">Pago</span>
               <strong className="text-xl font-black text-ink tabular-nums">
                 {formatCurrency(overview?.summary?.paidTotal || 0)}
               </strong>
@@ -260,13 +262,10 @@ export function ProcurementReportsTab({
           </div>
         </div>
       ) : reportTab === 'VALIDITY' ? (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
-          <div className="surface-solid rounded-3xl border border-solid-border p-5 flex flex-col gap-3 overflow-hidden">
+        <div className="procurement-report-validity flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4 overflow-hidden">
+          <div className="procurement-report-accordion surface-solid rounded-3xl border border-solid-border p-5 flex flex-col gap-3 overflow-hidden" data-expanded={validityPanel === 'lots'}>
             <div className="flex items-center justify-between border-b border-solid-border pb-3 shrink-0">
-              <div>
-                <h3 className="text-sm font-bold text-ink">Lotes Críticos (Vencidos / 48h)</h3>
-                <p className="text-[11px] text-ink-muted">Itens abertos ou produzidos que exigem conferência.</p>
-              </div>
+              <button type="button" className="procurement-report-accordion-toggle" aria-expanded={validityPanel === 'lots'} onClick={() => setValidityPanel((previous) => previous === 'lots' ? null : 'lots')}><h3 className="text-sm font-bold text-ink">Lote crítico</h3><ChevronDown size={15} /></button>
               {onOpenValidity && (
                 <button
                   type="button"
@@ -306,12 +305,9 @@ export function ProcurementReportsTab({
             </div>
           </div>
 
-          <div className="surface-solid rounded-3xl border border-solid-border p-5 flex flex-col gap-3 overflow-hidden">
+          <div className="procurement-report-accordion surface-solid rounded-3xl border border-solid-border p-5 flex flex-col gap-3 overflow-hidden" data-expanded={validityPanel === 'losses'}>
             <div className="flex items-center justify-between border-b border-solid-border pb-3 shrink-0">
-              <div>
-                <h3 className="text-sm font-bold text-ink">Histórico de Perdas & Descartes</h3>
-                <p className="text-[11px] text-ink-muted">Avarias e baixas por validade registradas.</p>
-              </div>
+              <button type="button" className="procurement-report-accordion-toggle" aria-expanded={validityPanel === 'losses'} onClick={() => setValidityPanel((previous) => previous === 'losses' ? null : 'losses')}><h3 className="text-sm font-bold text-ink">Histórico de perdas</h3><ChevronDown size={15} /></button>
               <strong className="text-sm font-black text-danger tabular-nums">
                 {formatCurrency(totalLossValue)}
               </strong>
