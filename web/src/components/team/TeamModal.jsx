@@ -212,7 +212,7 @@ export function TeamModal({ originRect, onClose }) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
