@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { socket } from '../../store/connectionStore';
 import { useNfcReader } from '../../hooks/useNfcReader';
+import { normalizeJukeboxSearch } from './jukeboxSearchAction';
 
 const INACTIVITY_TIMEOUT_MS = 10000;
 const SUGGESTION_INACTIVITY_TIMEOUT_MS = 45000;
@@ -157,13 +158,13 @@ export function useJukebox(unitId) {
   }, [searchQuery, onlyAvailable]);
 
   const filteredTracks = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizeJukeboxSearch(searchQuery);
     return tracks.filter((track) => {
       if (onlyAvailable && track.blockReason) return false;
       if (!q) return true;
       return (
-        track.title.toLowerCase().includes(q) ||
-        track.artist.toLowerCase().includes(q)
+        normalizeJukeboxSearch(track.title).includes(q) ||
+        normalizeJukeboxSearch(track.artist).includes(q)
       );
     });
   }, [tracks, searchQuery, onlyAvailable]);

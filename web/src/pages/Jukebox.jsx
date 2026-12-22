@@ -12,7 +12,6 @@ import { formatCurrency } from '../components/checkin/useCheckIn';
 import { formatDuration } from '../components/dj/tracks/useDjTracks';
 import { useJukebox } from '../components/jukebox/useJukebox';
 import { JukeboxAuth } from '../components/jukebox/JukeboxAuth';
-import { JukeboxRestMode } from '../components/jukebox/JukeboxRestMode';
 import { JukeboxPlayer } from '../components/jukebox/JukeboxPlayer';
 
 export function Jukebox({ unitId, onExitDisplay }) {
@@ -22,7 +21,6 @@ export function Jukebox({ unitId, onExitDisplay }) {
     isWindowOpen,
     nfcEnabled,
     nfcReader,
-    settings,
     customer,
     isLookingUp,
     authError,
@@ -136,13 +134,7 @@ export function Jukebox({ unitId, onExitDisplay }) {
             </button>
           </div>
         </div>
-      ) : !isWindowOpen ? (
-        <JukeboxRestMode
-          settings={settings}
-          suggestionMutation={mutations.suggestionMutation}
-          onCancel={actions.handleFinish}
-        />
-      ) : !customer ? (
+      ) : isWindowOpen && !customer ? (
         <JukeboxAuth
           nfcEnabled={nfcEnabled}
           nfcReader={nfcReader}
@@ -153,7 +145,7 @@ export function Jukebox({ unitId, onExitDisplay }) {
       ) : (
         <div className="relative z-10 w-full h-full min-h-0 flex flex-col p-2 sm:p-4 xl:p-6 animate-in fade-in duration-500 gap-2 sm:gap-3 max-w-2xl mx-auto">
           <header className="terminal-surface rounded-2xl sm:rounded-[26px] flex items-center justify-between gap-1.5 sm:gap-3 px-3 sm:px-4 py-2.5 shadow-xl shrink-0">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {!isWindowOpen ? <div className="min-w-0"><h2 className="font-semibold text-base sm:text-xl">Jukebox</h2><span className="text-xs font-medium text-amber-300">Pedidos pausados · sugestões disponíveis</span></div> : <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-base sm:text-xl font-bold truncate">{customer.guestName}</span>
@@ -175,7 +167,7 @@ export function Jukebox({ unitId, onExitDisplay }) {
                   </span>
                 </div>
               </div>
-            </div>
+            </div>}
 
             <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
               <button
@@ -188,7 +180,7 @@ export function Jukebox({ unitId, onExitDisplay }) {
             </div>
           </header>
 
-          {isBlockedForRequest ? (
+          {isWindowOpen && isBlockedForRequest ? (
             <div className="flex-1 terminal-surface rounded-2xl sm:rounded-[28px] flex flex-col items-center justify-center p-10 text-center gap-4 border border-danger/30">
               <div className="w-20 h-20 rounded-3xl bg-danger/20 text-danger flex items-center justify-center">
                 <Ban size={40} />
@@ -205,10 +197,10 @@ export function Jukebox({ unitId, onExitDisplay }) {
               </p>
             </div>
           ) : (
-            <JukeboxPlayer state={state} actions={actions} mutations={mutations} quotaExhausted={quotaExhausted} />
+            <JukeboxPlayer state={state} actions={actions} mutations={mutations} quotaExhausted={quotaExhausted} suggestOnly={!isWindowOpen} />
           )}
 
-          {selectedTrack && (
+          {isWindowOpen && customer && selectedTrack && (
             <div
               className="fixed inset-0 z-120 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
               onClick={() => actions.setSelectedTrack(null)}

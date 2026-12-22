@@ -2090,7 +2090,11 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   @media (prefers-reduced-motion: reduce) { .jukebox-vinyl-playing { animation: none; } }
   .jukebox-playing-label { display: inline-flex; align-items: center; gap: .4rem; font-size: .7rem; color: rgb(255 255 255 / 62%); }
   .jukebox-playing-label i { width: .35rem; height: .35rem; border-radius: 50%; background: #34d399; }
-  .jukebox-results { max-height: min(25dvh, 13rem); display: flex; flex-direction: column; gap: .2rem; }
+  .jukebox-search-stage { position: relative; flex-shrink: 0; min-width: 0; min-height: 0; }
+  .jukebox-player-search .jukebox-search-stage { flex: 1 1 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
+  .jukebox-results-popover { position: absolute; z-index: 5; inset: auto 0 0; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; background: rgb(19 19 19 / 87%); padding: .4rem; }
+  .jukebox-results { min-height: 0; max-height: 18rem; display: flex; flex-direction: column; gap: .2rem; }
+  .jukebox-results > * { flex-shrink: 0; }
   .jukebox-track-row { display: flex; width: 100%; min-width: 0; gap: .65rem; align-items: center; padding: .35rem .25rem; border-bottom: 1px solid rgb(255 255 255 / 8%); }
   .jukebox-track-row:last-child { border-bottom: 0; }
   button.jukebox-track-row { border-radius: .65rem; cursor: pointer; }
