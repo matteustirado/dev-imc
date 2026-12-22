@@ -8,7 +8,18 @@ import {
 } from '../../services/dj/conductor.service.js';
 
 const trackEndedSchema = z.object({
-  trackId: z.string().uuid('ID de faixa inválido.')
+  trackId: z.string().uuid('ID de faixa inválido.'),
+  startedAt: z.string().datetime().optional()
+});
+
+const heartbeatSchema = z.object({
+  playback: z.object({
+    trackId: z.string().uuid(),
+    startedAt: z.string().datetime(),
+    currentTime: z.number().min(0).max(86400),
+    duration: z.number().positive().max(86400),
+    paused: z.boolean()
+  }).optional()
 });
 
 const reportFailureSchema = z.object({
@@ -36,7 +47,9 @@ export const getDisplayBootstrap = async (req, res) => {
 
 export const postDisplayHeartbeat = async (req, res) => {
   try {
-    const state = await handleDisplayHeartbeat(req.user.unitId, req);
+    const parsed = heartbeatSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: 'Telemetria de reprodução inválida.' });
+    const state = await handleDisplayHeartbeat(req.user.unitId, req, parsed.data.playback ?? null);
     return res.json({ ok: true, state });
   } catch (error) {
     console.error('[DJ Display Heartbeat Error]', error);
@@ -53,7 +66,8 @@ export const postDisplayTrackEnded = async (req, res) => {
 
     const state = await handleDisplayTrackEnded({
       unitId: req.user.unitId,
-      trackId: parsed.data.trackId
+      trackId: parsed.data.trackId,
+      startedAt: parsed.data.startedAt
     });
     return res.json({ success: true, state });
   } catch (error) {

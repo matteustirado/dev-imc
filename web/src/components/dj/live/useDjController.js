@@ -128,11 +128,12 @@ export function useDjController(enabled = true) {
       return;
     }
 
-    const startedAtMs = new Date(conductorState.startedAt).getTime();
+    const clockAnchorMs = conductorState.serverNowMs || Date.now() + clockOffsetRef.current;
+    const elapsedAtAnchor = conductorState.elapsedSec || 0;
 
     const syncElapsed = () => {
       const serverNow = Date.now() + clockOffsetRef.current;
-      const elapsed = Math.min(durationSec, Math.max(0, Math.floor((serverNow - startedAtMs) / 1000)));
+      const elapsed = Math.min(durationSec, Math.max(0, Math.floor(elapsedAtAnchor + (conductorState.playbackPaused ? 0 : Math.max(0, (serverNow - clockAnchorMs) / 1000)))));
       setLiveElapsedSec(elapsed);
     };
 
@@ -144,7 +145,9 @@ export function useDjController(enabled = true) {
     conductorState?.startedAt,
     conductorState?.currentTrack?.id,
     conductorState?.currentTrack?.durationSec,
-    conductorState?.elapsedSec
+    conductorState?.elapsedSec,
+    conductorState?.serverNowMs,
+    conductorState?.playbackPaused
   ]);
 
   const applyReturnedState = (data) => {

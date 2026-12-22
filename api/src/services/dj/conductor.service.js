@@ -1,5 +1,6 @@
 import prisma from '../../config/db.js';
 import { effectiveDuration } from './trackTiming.js';
+import { matchesPlayback, recordPlaybackSample, getPlaybackTimeline, getWatchdogDeadline } from './playbackClock.js';
 import { broadcastPublicSiteUpdate } from '../publicEvents.service.js';
 import { formatRioIsoTimestamp, getRioDateString } from '../../utils/siteDefaults.js';
 import { getOrCreateDjSettings, formatDjSettings } from './settings.service.js';
@@ -15,11 +16,11 @@ import {
 
 const RIO_TIMEZONE = 'America/Sao_Paulo';
 const DISPLAY_GRACE_PERIOD_MS = 15 * 1000;
-const AUTO_ADVANCE_BUFFER_MS = 1800;
 const NOW_PLAYING_CACHE_TTL_MS = 5 * 1000;
 
 const unitLocks = new Map();
 const advanceTimers = new Map();
+const displaySamples = new Map();
 const graceTimers = new Map();
 const nowPlayingCaches = new Map();
 
@@ -269,16 +270,17 @@ function scheduleAutoAdvance(unitId, state) {
   if (!hasConnectedDisplay(unitId)) return;
 
   const durationSec = Math.max(1, Number(state.currentTrack.durationSec || 0));
-  const startedAtMs = new Date(state.startedAt).getTime();
-  const elapsedMs = Math.max(0, Date.now() - startedAtMs);
-  const remainingMs = Math.max(1000, durationSec * 1000 - elapsedMs + (state.currentTrack.endSec != null ? 0 : AUTO_ADVANCE_BUFFER_MS));
   const expectedTrackId = state.currentTrack.id;
+  const expectedStartedAt = state.startedAt;
+  const deadline = getWatchdogDeadline({ startedAt: expectedStartedAt, durationSec, sample: displaySamples.get(unitId), trackId: expectedTrackId });
+  const remainingMs = Math.max(1000, deadline - Date.now());
 
   const timer = setTimeout(() => {
     advanceTimers.delete(unitId);
     advancePlaybackInternal(unitId, {
       reason: 'ENDED',
-      expectedTrackId
+      expectedTrackId,
+      expectedStartedAt
     }).catch((err) => {
       console.error('[DJ AutoAdvance Error]', err);
     });
@@ -319,12 +321,9 @@ export async function buildConductorSnapshot(unitId, req = null) {
   ]);
 
   const nowMs = Date.now();
-  const durationSec = effectiveDuration(state.currentTrack);
-  const startedAtMs = state.startedAt ? new Date(state.startedAt).getTime() : null;
-  const elapsedSec =
-    state.isPlaying && startedAtMs !== null
-      ? Math.min(durationSec, Math.max(0, Math.floor((nowMs - startedAtMs) / 1000)))
-      : 0;
+  const timeline = state.currentTrack && state.startedAt ? getPlaybackTimeline(state.currentTrack, state.startedAt, displaySamples.get(unitId), nowMs) : null;
+  const durationSec = timeline?.durationSec ?? effectiveDuration(state.currentTrack);
+  const elapsedSec = state.isPlaying && timeline ? Math.floor(timeline.elapsedSec) : 0;
   const remainingSec = Math.max(0, durationSec - elapsedSec);
 
   const displayCount = getConnectedDisplayCount(unitId);
@@ -348,6 +347,7 @@ export async function buildConductorSnapshot(unitId, req = null) {
     isPlaying: Boolean(state.isPlaying),
     startedAt: state.startedAt ? state.startedAt.toISOString() : null,
     elapsedSec,
+    playbackPaused: Boolean(timeline?.paused),
     remainingSec,
     lastDisplayHeartbeatAt: state.lastDisplayHeartbeatAt
       ? state.lastDisplayHeartbeatAt.toISOString()
@@ -363,7 +363,7 @@ export async function buildConductorSnapshot(unitId, req = null) {
       : null,
     currentSource: state.currentQueueItem?.source || (state.currentTrack ? 'PLAYLIST' : null),
     currentQueueItem: formatQueueEntry(state.currentQueueItem),
-    currentTrack: formatTrackBrief(state.currentTrack),
+    currentTrack: state.currentTrack ? { ...formatTrackBrief(state.currentTrack), durationSec } : null,
     nextSource,
     nextTrack: formatTrackBrief(state.nextTrack),
     queue: pendingQueue.map(formatQueueEntry),
@@ -393,6 +393,7 @@ async function advancePlaybackInternal(
   {
     reason = 'ENDED',
     expectedTrackId = null,
+    expectedStartedAt = null,
     actorId = null,
     excludeTrackIds = [],
     forcePlaylistId = null
@@ -413,7 +414,8 @@ async function advancePlaybackInternal(
 
       if (state.guestDjEndsAt && state.guestDjEndsAt > new Date()) return { skippedAsStale: true };
       if (state.guestDjEndsAt) await tx.djPlaybackState.update({ where: { unitId }, data: { guestDjName: null, guestDjEndsAt: null } });
-      if (expectedTrackId && state.currentTrackId !== expectedTrackId) {
+      if ((expectedTrackId && state.currentTrackId !== expectedTrackId) ||
+          (expectedStartedAt && (!state.startedAt || new Date(state.startedAt).getTime() !== new Date(expectedStartedAt).getTime()))) {
         return { skippedAsStale: true };
       }
 
@@ -981,20 +983,33 @@ export function handleDisplayDisconnected(unitId) {
   graceTimers.set(unitId, timer);
 }
 
-export async function handleDisplayHeartbeat(unitId, req = null) {
+export async function handleDisplayHeartbeat(unitId, req = null, sample = null) {
   clearGraceTimer(unitId);
   await prisma.djPlaybackState.upsert({
     where: { unitId },
     update: { lastDisplayHeartbeatAt: new Date() },
     create: { unitId, lastDisplayHeartbeatAt: new Date() }
   });
-  return buildConductorSnapshot(unitId, req);
+  if (sample) {
+    const state = await prisma.djPlaybackState.findUnique({ where: { unitId }, select: { currentTrackId: true, startedAt: true, isPlaying: true } });
+    if (state?.isPlaying && matchesPlayback(sample, state.currentTrackId, state.startedAt)) {
+      displaySamples.set(unitId, recordPlaybackSample(displaySamples.get(unitId), sample, Date.now()));
+    }
+  }
+  const snapshot = await buildConductorSnapshot(unitId, req);
+  if (sample && matchesPlayback(sample, snapshot.currentTrack?.id, snapshot.startedAt)) {
+    scheduleAutoAdvance(unitId, snapshot);
+    invalidateNowPlayingCache(unitId);
+    emitToDjControllers(unitId, 'dj_playback_state_changed', { source: 'display_clock', state: snapshot });
+  }
+  return snapshot;
 }
 
-export async function handleDisplayTrackEnded({ unitId, trackId }) {
+export async function handleDisplayTrackEnded({ unitId, trackId, startedAt = null }) {
   return advancePlaybackInternal(unitId, {
     reason: 'ENDED',
-    expectedTrackId: trackId || null
+    expectedTrackId: trackId || null,
+    expectedStartedAt: startedAt
   });
 }
 
@@ -1157,6 +1172,7 @@ export async function getPublicNowPlaying(unitId) {
         guestDjEndsAt: true,
         currentTrack: {
           select: {
+            id: true,
             title: true,
             artist: true,
             thumbnailUrl: true,
@@ -1175,6 +1191,7 @@ export async function getPublicNowPlaying(unitId) {
     Boolean(djSettings?.djEnabled) &&
     (Boolean(guest) || (Boolean(playback?.isPlaying) && Boolean(playback?.currentTrack) && hasConnectedDisplay(unitId)));
 
+  const timeline = playback?.currentTrack && playback.startedAt ? getPlaybackTimeline(playback.currentTrack, playback.startedAt, displaySamples.get(unitId), nowMs) : null;
   const payload = {
     visible: Boolean(siteConfig?.nowPlayingVisible),
     isPlaying: canDisplay,
@@ -1183,8 +1200,8 @@ export async function getPublicNowPlaying(unitId) {
           title: playback.currentTrack.title,
           artist: playback.currentTrack.artist,
           thumbnailUrl: playback.currentTrack.thumbnailUrl || null,
-          durationSec: effectiveDuration(playback.currentTrack),
-          startedAt: playback.startedAt ? formatRioIsoTimestamp(playback.startedAt) : null
+          durationSec: timeline?.durationSec ?? effectiveDuration(playback.currentTrack),
+          startedAt: playback.startedAt ? formatRioIsoTimestamp(timeline?.matched ? new Date(nowMs - timeline.elapsedSec * 1000) : playback.startedAt) : null
         }
       : null,
     updatedAt: formatRioIsoTimestamp()
