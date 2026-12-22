@@ -81,6 +81,7 @@ export function CheckoutModal({ unitId, onClose }) {
             onClose={triggerClose}
           />
           <OperationLayout
+            floatingAction
             summaryLabel="Extrato da conta"
             total={formatCurrency(state.grandTotal)}
             error={checkout.state.apiError}

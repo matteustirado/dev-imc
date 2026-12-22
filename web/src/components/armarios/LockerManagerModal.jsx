@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useState, useEffect, useId } from 'react';
 import { X, ArrowLeft, Settings2 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
@@ -59,6 +60,7 @@ export function LockerManagerModal({ originRect, onClose }) {
                 <span className="lockers-header-action-label">Medidas</span>
               </button>
             )}
+            <ModuleChatButton />
           </header>
           <div className="lockers-body no-scrollbar" hidden={configuring}>
             <LockerGridConfig lockerHook={lockerHook} active={!configuring} onOpenConfig={() => setViewMode('config')} />

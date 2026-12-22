@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useId, useRef, useState, useEffect } from 'react';
 import { Loader2, Camera, ChevronDown, X } from 'lucide-react';
 import { TICKET_SUBJECTS } from './useSupport';
 
@@ -55,10 +55,17 @@ function CustomSelect({ label, value, options, onChange }) {
   const selectedOption = options.find((o) => o.value === value);
 
   return (
-    <div className="flex flex-col gap-1.5 relative" ref={ref}>
+    <div className="flex flex-col gap-1.5 relative" ref={ref} data-bug-select-open={isOpen || undefined} onKeyDown={(event) => {
+      if (event.key !== "Escape" || !isOpen) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setIsOpen(false);
+      ref.current?.querySelector("button")?.focus();
+    }}>
       <label className="text-xs font-semibold text-ink-muted pointer-events-none">{label}</label>
       <button
         type="button"
+        aria-expanded={isOpen} aria-label={label + ": " + (selectedOption?.label || "Selecione")}
         onClick={() => setIsOpen(!isOpen)}
         className={`select-trigger w-full h-11 rounded-xl border px-4 text-[13px] font-bold outline-none transition-all flex items-center justify-between bg-solid-card border-solid-border-strong text-ink hover:border-ink/30 cursor-pointer ${isOpen ? 'border-accent bg-solid-panel' : ''}`}
       >
@@ -91,6 +98,7 @@ function CustomSelect({ label, value, options, onChange }) {
 }
 
 export function BugForm({ formData, setFormData, onSave, isPending, error }) {
+  const formId = useId();
   const fileInputRef = useRef(null);
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
@@ -129,24 +137,24 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
   const isFormValid = Boolean(formData.title?.trim() && formData.description?.trim());
 
   return (
-    <div className="flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
+    <div className="bug-form-layout flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
       <div
         ref={formScrollRef}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerMove={handlePointerMove}
-        className="flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar px-2 pb-32 cursor-grab active:cursor-grabbing"
+        className="bug-form-scroll flex-1 flex flex-col gap-6 overflow-y-auto no-scrollbar px-2 pb-32 cursor-grab active:cursor-grabbing"
       >
 
-        <div className="surface-solid rounded-3xl p-6 flex flex-col xl:flex-row gap-6 shadow-sm shrink-0 mt-2">
+        <div className="bug-form-card surface-solid rounded-3xl p-6 flex flex-col xl:flex-row gap-6 shadow-sm shrink-0 mt-2">
 
-          <div className="flex flex-col gap-2 shrink-0">
-            <label className="text-xs font-semibold text-ink-muted pointer-events-none">Captura de Tela (Opcional)</label>
-            <div className="relative w-28 h-28">
-              <div
+          <div className="bug-photo-field flex flex-col gap-2 shrink-0">
+            <label className="text-xs font-semibold text-ink-muted pointer-events-none">Captura de tela</label>
+            <div className="bug-photo-box relative w-28 h-28">
+              <button type="button" aria-label={formData.imageBase64 ? "Trocar captura" : "Anexar captura"}
                 onClick={() => fileInputRef.current?.click()}
-                className={`w-full h-full rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group ${formData.imageBase64 ? 'border border-solid-border-strong bg-solid-panel' : 'border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border'}`}
+                className={`bug-photo-button w-full h-full rounded-2xl flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors overflow-hidden relative group ${formData.imageBase64 ? 'border border-solid-border-strong bg-solid-panel' : 'border-2 border-dashed border-solid-border-strong bg-solid-panel hover:bg-solid-border'}`}
               >
                 {formData.imageBase64 ? (
                   <>
@@ -161,10 +169,10 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
                     <span className="text-[10px] font-bold uppercase tracking-wider opacity-60">Anexar</span>
                   </div>
                 )}
-              </div>
+              </button>
               {formData.imageBase64 && (
                 <button
-                  type="button"
+                  type="button" aria-label="Remover captura"
                   onClick={() => setFormData((prev) => ({ ...prev, imageBase64: null }))}
                   className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-danger text-white flex items-center justify-center shadow-md cursor-pointer"
                 >
@@ -175,19 +183,19 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
             <input type="file" accept="image/*" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" />
           </div>
 
-          <div className="flex-1 w-full flex flex-col gap-4 relative z-10">
+          <div className="bug-form-fields flex-1 w-full flex flex-col gap-4 relative z-10">
             <div className="w-full md:w-1/2 relative z-30">
               <CustomSelect
-                label="Assunto do Chamado"
+                label="Categoria"
                 value={formData.subject}
                 options={TICKET_SUBJECTS}
                 onChange={(val) => setFormData({ ...formData, subject: val })}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Título Curto</label>
+              <label htmlFor={`${formId}-title`} className="text-xs font-semibold text-ink-muted">Título</label>
               <input
-                type="text"
+                type="text" id={`${formId}-title`}
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="Ex: Erro ao fechar caixa"
@@ -195,11 +203,11 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
               />
             </div>
             <div className="flex flex-col gap-1.5 flex-1">
-              <label className="text-xs font-semibold text-ink-muted pointer-events-none">Descrição do Problema ou Solicitação</label>
-              <textarea
+              <label htmlFor={`${formId}-description`} className="text-xs font-semibold text-ink-muted">Descrição</label>
+              <textarea id={`${formId}-description`}
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Descreva com detalhes o que aconteceu, em qual tela estava ou o que precisa..."
+                placeholder="O que aconteceu?"
                 className="pos-input h-32 py-3 resize-none font-medium leading-relaxed relative z-10"
               />
             </div>
@@ -213,7 +221,7 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
         )}
       </div>
 
-      <div className="shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
+      <div className="bug-form-action shrink-0 pt-4 pb-2 border-t border-solid-border flex gap-3 z-10 px-2 mt-2">
         <button
           type="button"
           onClick={onSave}

@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { useClose } from './useClose';
@@ -104,6 +105,7 @@ export function CloseModal({ unitId, initialTab, onClose }) {
               <p className="close-subtitle text-xs sm:text-sm text-work-muted wrap-anywhere">Declare os valores físicos e as retiradas do {shiftLabel}.</p>
             </div>
             <span className="hidden sm:inline text-xs font-semibold text-work-muted shrink-0">Em andamento</span>
+            <ModuleChatButton />
           </header>
 
           <div {...bodyGrab} className="close-body min-h-0 min-w-0">

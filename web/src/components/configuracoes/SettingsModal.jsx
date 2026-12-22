@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import {
   X,
   Palette,
@@ -20,9 +21,12 @@ import {
   CreditCard,
   Building2,
   Briefcase,
-  Clock
+  Clock,
+  Layers,
+  Printer
 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+import { PrinterContent } from '../common/PrinterContent';
 import {
   useProfile,
   DEFAULT_DAY_WALLPAPER,
@@ -107,9 +111,36 @@ export function SettingsModal({
   onClose,
   currentTheme,
   onThemeChange,
-  onPreviewWallpapers
+  onPreviewWallpapers,
+  workspaceModes,
+  activeWorkspaceMode,
+  onSelectWorkspaceMode
 }) {
-  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
+  const [modeOpen, setModeOpen] = useState(false);
+  const modeMenuRef = useRef(null);
+  const modeButtonRef = useRef(null);
+  const modeList = useDragScroll();
+
+  useLayoutEffect(() => {
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape' || !modeList.ref.current) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setModeOpen(false);
+      modeButtonRef.current?.focus();
+    };
+    const closeOutside = (event) => {
+      if (modeList.ref.current && !modeMenuRef.current?.contains(event.target)) setModeOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape, true);
+    document.addEventListener('pointerdown', closeOutside);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape, true);
+      document.removeEventListener('pointerdown', closeOutside);
+    };
+  }, [modeList.ref]);
+
+  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { isOverlay: true, verticalInset: 0, fluid: true });
   const {
     data,
     isLoading,
@@ -122,7 +153,17 @@ export function SettingsModal({
   } = useProfile(true);
 
   const [activeTab, setActiveTab] = useState('appearance');
-  const [wallpaperMode, setWallpaperMode] = useState(currentTheme === 'day' ? 'day' : 'night');
+  const hasFormAction = activeTab === 'profile' || activeTab === 'security';
+
+  useEffect(() => {
+    if (activeTab !== 'printer') return;
+    const desktop = window.matchMedia('(min-width: 48rem)');
+    const restoreAppearance = () => { if (desktop.matches) setActiveTab('appearance'); };
+    desktop.addEventListener('change', restoreAppearance);
+    restoreAppearance();
+    return () => desktop.removeEventListener('change', restoreAppearance);
+  }, [activeTab]);
+  const wallpaperMode = currentTheme === 'day' ? 'day' : 'night';
 
   const [prefForm, setPrefForm] = useState({
     dayWallpaper: null,
@@ -153,8 +194,11 @@ export function SettingsModal({
   const [isProcessingImage, setIsProcessingImage] = useState(false);
 
   const wallpaperInputRef = useRef(null);
+  const wallpaperSaving = useRef(false);
   const avatarInputRef = useRef(null);
   const scrollArea = useDragScroll();
+  const formId = useId();
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!data) return;
@@ -178,17 +222,6 @@ export function SettingsModal({
     };
   }, [onPreviewWallpapers]);
 
-  useEffect(() => {
-    const handleEsc = (e) => {
-      if (e.key === 'Escape' || e.key === 'Esc') {
-        e.stopPropagation();
-        triggerClose();
-      }
-    };
-    document.addEventListener('keydown', handleEsc, true);
-    return () => document.removeEventListener('keydown', handleEsc, true);
-  }, [triggerClose]);
-
   const showNotice = (type, text) => {
     setFeedback({ type, text });
     if (type === 'success') {
@@ -198,22 +231,43 @@ export function SettingsModal({
     }
   };
 
-  const applyWallpaperChange = (mode, urlValue) => {
-    const nextPref = {
-      ...prefForm,
-      ...(mode === 'day' ? { dayWallpaper: urlValue } : { nightWallpaper: urlValue })
-    };
-    setPrefForm(nextPref);
-    if (onPreviewWallpapers) {
-      onPreviewWallpapers({
-        day: nextPref.dayWallpaper,
-        night: nextPref.nightWallpaper
-      });
-    }
-    if (onThemeChange) {
-      onThemeChange(mode);
+  const selectWallpaperMode = async (mode) => {
+    if (mode === wallpaperMode || wallpaperSaving.current || isSavingPreferences || isProcessingImage) return;
+    wallpaperSaving.current = true;
+    setFeedback({ type: '', text: '' });
+    onThemeChange?.(mode);
+    try {
+      await updatePreferences({ preferredTheme: mode });
+    } catch (err) {
+      onThemeChange?.(wallpaperMode);
+      showNotice('error', err.response?.data?.error || 'Não foi possível salvar o tema.');
+    } finally {
+      wallpaperSaving.current = false;
     }
   };
+
+  const saveWallpapers = async (patch, successMessage) => {
+    if (wallpaperSaving.current || isSavingPreferences) return;
+    wallpaperSaving.current = true;
+    const previous = { dayWallpaper: prefForm.dayWallpaper, nightWallpaper: prefForm.nightWallpaper };
+    const next = { ...previous, ...patch };
+    setFeedback({ type: '', text: '' });
+    setPrefForm((prev) => ({ ...prev, ...next }));
+    onPreviewWallpapers?.({ day: next.dayWallpaper, night: next.nightWallpaper });
+    try {
+      await updatePreferences(patch);
+      showNotice('success', successMessage);
+    } catch (err) {
+      setPrefForm((prev) => ({ ...prev, ...previous }));
+      showNotice('error', err.response?.data?.error || 'Não foi possível salvar o papel de parede.');
+    } finally {
+      onPreviewWallpapers?.(null);
+      wallpaperSaving.current = false;
+    }
+  };
+
+  const applyWallpaperChange = (mode, url) =>
+    saveWallpapers({ [mode === 'day' ? 'dayWallpaper' : 'nightWallpaper']: url }, 'Papel de parede aplicado.');
 
   const handleWallpaperUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -228,7 +282,7 @@ export function SettingsModal({
         maxHeight: 1080,
         quality: 0.82
       });
-      applyWallpaperChange(wallpaperMode, compressed);
+      await applyWallpaperChange(wallpaperMode, compressed);
     } catch (err) {
       showNotice('error', err.message || 'Erro ao processar imagem.');
     } finally {
@@ -257,42 +311,8 @@ export function SettingsModal({
     }
   };
 
-  const handleSaveAppearance = async () => {
-    setFeedback({ type: '', text: '' });
-    try {
-      await updatePreferences({
-        dayWallpaper: prefForm.dayWallpaper,
-        nightWallpaper: prefForm.nightWallpaper,
-        soundNotifications: prefForm.soundNotifications
-      });
-      if (onPreviewWallpapers) onPreviewWallpapers(null);
-      showNotice('success', 'Planos de fundo salvos com sucesso.');
-    } catch (err) {
-      showNotice('error', err.response?.data?.error || 'Erro ao salvar planos de fundo.');
-    }
-  };
-
-  const handleResetWallpapers = async () => {
-    const nextPref = {
-      ...prefForm,
-      dayWallpaper: null,
-      nightWallpaper: null
-    };
-    setPrefForm(nextPref);
-    if (onPreviewWallpapers) {
-      onPreviewWallpapers({ day: null, night: null });
-    }
-    try {
-      await updatePreferences({
-        dayWallpaper: null,
-        nightWallpaper: null
-      });
-      if (onPreviewWallpapers) onPreviewWallpapers(null);
-      showNotice('success', 'Planos de fundo restaurados para o padrão do sistema.');
-    } catch (err) {
-      showNotice('error', err.response?.data?.error || 'Erro ao restaurar padrões.');
-    }
-  };
+  const handleResetWallpapers = () =>
+    saveWallpapers({ dayWallpaper: null, nightWallpaper: null }, 'Papéis de parede restaurados.');
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -329,19 +349,39 @@ export function SettingsModal({
     }
   };
 
-  const topTabClass = (isActive) =>
-    `h-10 px-4 rounded-xl text-xs font-semibold flex items-center gap-2 border transition-all cursor-pointer whitespace-nowrap ${
-      isActive
-        ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
-        : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
-    }`;
+  const selectTab = (tab) => {
+    setActiveTab(tab);
+    setFeedback({ type: '', text: '' });
+    if (scrollArea.ref.current) scrollArea.ref.current.scrollTop = 0;
+  };
 
-  const pillClass = (isActive) =>
-    `border transition-all cursor-pointer ${
-      isActive
-        ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
-        : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
-    }`;
+  const tabs = [
+    { id: 'appearance', label: 'Aparência', icon: Palette },
+    { id: 'profile', label: 'Perfil', icon: User },
+    { id: 'security', label: 'Segurança', icon: Shield },
+    { id: 'printer', label: 'Impressão', icon: Printer, mobileOnly: true }
+  ];
+
+  const renderNavigation = (desktop) => (
+    <nav className={desktop
+        ? "workspace-settings-navigation workspace-settings-desktop-nav workspace-quicknav surface-glass-card"
+        : "workspace-settings-tabs workspace-settings-navigation workspace-settings-inline-nav"} aria-label="Configurações da conta">
+      <LayoutGroup id={formId + (desktop ? "-desktop" : "-inline")}>
+        {tabs.filter((tab) => !desktop || !tab.mobileOnly).map(({ id, label, icon: Icon, mobileOnly }) => (
+          <button key={id} type="button" className={mobileOnly ? "workspace-settings-print" : undefined} title={label} aria-label={label} aria-pressed={activeTab === id} onClick={() => selectTab(id)}>
+            {activeTab === id && (
+              <motion.span className="workspace-nav-lens" aria-hidden="true"
+                layoutId={reduceMotion ? undefined : 'active-lens'}
+                transition={{ layout: { type: 'spring', stiffness: 430, damping: 34, mass: .72 } }}>
+                <span />
+              </motion.span>
+            )}
+            <Icon size={desktop ? 19 : 16} aria-hidden="true" /> {!desktop && label}
+          </button>
+        ))}
+      </LayoutGroup>
+    </nav>
+  );
 
   const activePresets = wallpaperMode === 'day' ? DAY_WALLPAPER_PRESETS : NIGHT_WALLPAPER_PRESETS;
   const activeWallpaperUrl =
@@ -358,67 +398,71 @@ export function SettingsModal({
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={`${formId}-title`}
+      className="workspace-settings-viewport operation-viewport fixed inset-0 z-50 pointer-events-auto"
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl transition-all duration-500 ease-out"
+        className="workspace-settings-panel operation-window relative w-full flex flex-col overflow-hidden"
       >
         <div
           ref={contentRef}
-          className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.04)_0%,transparent_60%)] relative"
+          className="flex-1 flex flex-col w-full h-full min-h-0 relative"
           style={{ opacity: 0 }}
         >
 
-          <div className="flex flex-wrap justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 z-20 gap-4">
-            <div className="flex items-center gap-5 min-w-0">
-              <button
-                type="button"
-                onClick={triggerClose}
-                className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"
-              >
-                <X size={18} strokeWidth={2.5} />
+          <header className="workspace-settings-header operation-header">
+            <div className="workspace-settings-heading">
+              <button type="button" className="operation-close" onClick={triggerClose} aria-label="Fechar configurações">
+                <X size={19} aria-hidden="true" />
               </button>
-              <div className="flex flex-col min-w-0">
-                <h1 className="text-xl font-bold tracking-tight leading-tight truncate">Configurações Pessoais</h1>
-                <p className="text-xs opacity-60 mt-0.5 truncate">Personalize seu ambiente, perfil e segurança de acesso.</p>
-              </div>
+              <h1 id={`${formId}-title`} className="operation-title">Configurações da conta</h1>
+              {workspaceModes && (
+                <div ref={modeMenuRef} className="workspace-mode-group"
+                  onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setModeOpen(false); }}>
+                  <button ref={modeButtonRef} type="button" className="workspace-mode-trigger operation-close"
+                    aria-label={`Modo: ${workspaceModes.find(({ id }) => id === activeWorkspaceMode)?.label || 'atual'}`}
+                    aria-expanded={modeOpen} aria-controls={modeOpen ? `${formId}-modes` : undefined}
+                    onClick={() => setModeOpen((open) => !open)}>
+                    <Layers size={18} aria-hidden="true" />
+                  </button>
+                  {modeOpen && (
+                    <ul id={`${formId}-modes`} ref={modeList.ref} {...modeList.dragProps}
+                      className="workspace-mode-list no-scrollbar" aria-label="Modos disponíveis">
+                      {workspaceModes.map(({ id, label, pending }) => (
+                        <li key={id}>
+                          <button type="button" disabled={pending} aria-current={activeWorkspaceMode === id ? 'true' : undefined}
+                            onClick={() => {
+                              setModeOpen(false);
+                              if (activeWorkspaceMode !== id) onSelectWorkspaceMode(id);
+                              else modeButtonRef.current?.focus();
+                            }}>
+                            <span>{label}{pending && <small>Em breve</small>}</span>
+                            {activeWorkspaceMode === id && <Check size={16} aria-hidden="true" />}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => { setActiveTab('appearance'); setFeedback({ type: '', text: '' }); }}
-                className={topTabClass(activeTab === 'appearance')}
-              >
-                <Palette size={15} /> Aparência & Fundos
-              </button>
-              <button
-                type="button"
-                onClick={() => { setActiveTab('profile'); setFeedback({ type: '', text: '' }); }}
-                className={topTabClass(activeTab === 'profile')}
-              >
-                <User size={15} /> Meu Perfil
-              </button>
-              <button
-                type="button"
-                onClick={() => { setActiveTab('security'); setFeedback({ type: '', text: '' }); }}
-                className={topTabClass(activeTab === 'security')}
-              >
-                <Shield size={15} /> Segurança & Alertas
-              </button>
-            </div>
-          </div>
+            {renderNavigation(false)}
+          </header>
 
           <div
             ref={scrollArea.ref}
             {...scrollArea.dragProps}
-            className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-8 flex flex-col gap-6 cursor-grab active:cursor-grabbing select-none"
+            className="workspace-settings-scroll no-scrollbar"
+            data-has-action={hasFormAction}
           >
             {feedback.text && (
               <div
+                role={feedback.type === 'error' ? 'alert' : 'status'}
                 className={`px-4 py-3 rounded-2xl border text-xs font-bold flex items-center gap-2 shrink-0 ${
                   feedback.type === 'success'
                     ? 'bg-success-soft border-success/30 text-success'
@@ -430,51 +474,32 @@ export function SettingsModal({
               </div>
             )}
 
-            {isLoading && !data ? (
+            {activeTab === 'printer' ? <PrinterContent /> : isLoading && !data ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-accent">
                 <Loader2 size={28} className="animate-spin" />
                 <span className="text-xs font-bold opacity-60">Carregando suas preferências...</span>
               </div>
             ) : activeTab === 'appearance' ? (
-              <div className="flex flex-col gap-6 shrink-0">
+              <div className="workspace-settings-stack">
 
-                <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-solid-border pb-4">
-                    <div className="flex flex-col gap-0.5">
-                      <h2 className="text-sm font-bold text-ink">Plano de Fundo Pessoal</h2>
-                      <p className="text-xs text-ink-muted">Escolha um fundo exclusivo para o Modo Dia e outro para o Modo Noite.</p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWallpaperMode('night');
-                          if (onThemeChange) onThemeChange('night');
-                        }}
-                        className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${pillClass(wallpaperMode === 'night')}`}
-                      >
-                        <Moon size={14} /> Fundo Noite
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setWallpaperMode('day');
-                          if (onThemeChange) onThemeChange('day');
-                        }}
-                        className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${pillClass(wallpaperMode === 'day')}`}
-                      >
-                        <Sun size={14} /> Fundo Dia
-                      </button>
-                    </div>
+                <div className="workspace-settings-card">
+                  <div className="workspace-settings-tabs workspace-settings-wallpaper-modes" role="group" aria-label="Papel de parede por tema">
+                    <button type="button" aria-pressed={wallpaperMode === 'day'}
+                      disabled={isSavingPreferences || isProcessingImage} onClick={() => selectWallpaperMode('day')}>
+                      <Sun size={15} aria-hidden="true" /> Dia
+                    </button>
+                    <button type="button" aria-pressed={wallpaperMode === 'night'}
+                      disabled={isSavingPreferences || isProcessingImage} onClick={() => selectWallpaperMode('night')}>
+                      <Moon size={15} aria-hidden="true" /> Noite
+                    </button>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  <div className="workspace-settings-wallpapers">
                     <button
                       type="button"
-                      disabled={isProcessingImage}
+                      disabled={isProcessingImage || isSavingPreferences}
                       onClick={() => wallpaperInputRef.current?.click()}
-                      className={`group relative aspect-16/10 rounded-xl overflow-hidden border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 bg-solid-panel hover:bg-solid-border ${
+                      className={`group relative aspect-16/10 rounded-xl overflow-hidden border border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 workspace-settings-upload ${
                         isCustomUploaded ? 'border-(--color-ink)' : 'border-solid-border-strong'
                       }`}
                     >
@@ -508,16 +533,18 @@ export function SettingsModal({
                         <button
                           key={preset.id}
                           type="button"
+                          disabled={isProcessingImage || isSavingPreferences}
                           onClick={() => applyWallpaperChange(wallpaperMode, preset.url)}
-                          className={`group relative aspect-16/10 rounded-xl overflow-hidden border-2 transition-all cursor-pointer text-left ${
+                          aria-pressed={isSelected}
+                          className={`group relative aspect-16/10 rounded-xl overflow-hidden border transition-colors cursor-pointer text-left ${
                             isSelected
-                              ? 'border-(--color-ink) shadow-lg scale-[1.02]'
+                              ? 'border-(--color-ink) ring-1 ring-inset ring-current'
                               : 'border-solid-border hover:border-(--color-ink)/50'
                           }`}
                         >
                           <img
                             src={preset.url}
-                            alt={preset.label}
+                            alt=""
                             className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           />
                           <div className="absolute inset-0 bg-linear-to-t from-black/80 via-black/15 to-transparent flex flex-col justify-between p-2">
@@ -535,38 +562,32 @@ export function SettingsModal({
                     })}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-solid-border">
+                  <div className="flex items-center">
                     <button
                       type="button"
-                      disabled={isSavingPreferences}
+                      disabled={isSavingPreferences || isProcessingImage}
                       onClick={handleResetWallpapers}
                       className="btn-secondary h-11 px-4 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer border border-solid-border-strong"
                     >
                       <RotateCcw size={14} /> Restaurar Padrões
                     </button>
 
-                    <button
-                      type="button"
-                      disabled={isSavingPreferences || isProcessingImage}
-                      onClick={handleSaveAppearance}
-                      className="btn-primary h-11! px-7! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      {isSavingPreferences ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                      Salvar Aparência
-                    </button>
                   </div>
                 </div>
 
               </div>
             ) : activeTab === 'profile' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-6 shrink-0">
+              <div className="workspace-settings-columns">
 
-                <form onSubmit={handleSaveProfile} className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5">
-                  <div className="flex items-center gap-5 border-b border-solid-border pb-5">
+                <form id={formId} onSubmit={handleSaveProfile} className="workspace-settings-card">
+                  <div className="workspace-settings-profile-head">
                     <div className="relative shrink-0">
-                      <div
+                      <button
+                        type="button"
+                        aria-label={profileForm.avatarBase64 ? 'Trocar foto' : 'Adicionar foto'}
+                        disabled={isProcessingImage}
                         onClick={() => avatarInputRef.current?.click()}
-                        className="w-20 h-20 rounded-2xl bg-solid-panel border border-solid-border-strong overflow-hidden flex items-center justify-center cursor-pointer relative group"
+                        className="workspace-settings-avatar relative group"
                       >
                         {profileForm.avatarBase64 ? (
                           <img src={profileForm.avatarBase64} alt="Avatar" className="w-full h-full object-cover" />
@@ -576,12 +597,13 @@ export function SettingsModal({
                         <div className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
                           <Camera size={18} />
                         </div>
-                      </div>
+                      </button>
                       {profileForm.avatarBase64 && (
                         <button
                           type="button"
                           onClick={() => setProfileForm((prev) => ({ ...prev, avatarBase64: null }))}
                           className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-danger text-white flex items-center justify-center shadow-md cursor-pointer"
+                          aria-label="Remover foto"
                           title="Remover foto"
                         >
                           <X size={12} />
@@ -599,16 +621,17 @@ export function SettingsModal({
                     <div className="flex flex-col min-w-0">
                       <strong className="text-base font-bold text-ink truncate">{userInfo?.name}</strong>
                       <span className="text-xs text-ink-muted mt-0.5">
-                        Clique na foto para atualizar seu avatar no chat e no painel.
+                        Foto do perfil
                       </span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-ink-muted">Apelido de Exibição</label>
+                      <label htmlFor={`${formId}-nickname`} className="text-xs font-semibold text-ink-muted">Apelido</label>
                       <input
                         type="text"
+                        id={`${formId}-nickname`}
                         value={profileForm.nickname}
                         onChange={(e) => setProfileForm((prev) => ({ ...prev, nickname: e.target.value }))}
                         placeholder="Como prefere ser chamado"
@@ -617,9 +640,10 @@ export function SettingsModal({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-ink-muted">WhatsApp</label>
+                      <label htmlFor={`${formId}-whatsapp`} className="text-xs font-semibold text-ink-muted">WhatsApp</label>
                       <input
-                        type="text"
+                        type="tel"
+                        id={`${formId}-whatsapp`}
                         value={profileForm.whatsapp}
                         onChange={(e) => setProfileForm((prev) => ({ ...prev, whatsapp: e.target.value }))}
                         placeholder="(21) 99999-9999"
@@ -628,9 +652,10 @@ export function SettingsModal({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-ink-muted">Contato de Emergência</label>
+                      <label htmlFor={`${formId}-emergencyName`} className="text-xs font-semibold text-ink-muted">Contato de Emergência</label>
                       <input
                         type="text"
+                        id={`${formId}-emergencyName`}
                         value={profileForm.emergencyName}
                         onChange={(e) => setProfileForm((prev) => ({ ...prev, emergencyName: e.target.value }))}
                         placeholder="Nome do contato"
@@ -639,9 +664,10 @@ export function SettingsModal({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs font-semibold text-ink-muted">Telefone de Emergência</label>
+                      <label htmlFor={`${formId}-emergencyPhone`} className="text-xs font-semibold text-ink-muted">Telefone de Emergência</label>
                       <input
-                        type="text"
+                        type="tel"
+                        id={`${formId}-emergencyPhone`}
                         value={profileForm.emergencyPhone}
                         onChange={(e) => setProfileForm((prev) => ({ ...prev, emergencyPhone: e.target.value }))}
                         placeholder="(21) 98888-8888"
@@ -650,21 +676,11 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-solid-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={isSavingProfile || isProcessingImage}
-                      className="btn-primary h-11! px-7! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      {isSavingProfile ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                      Salvar Perfil
-                    </button>
-                  </div>
                 </form>
 
-                <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4 h-fit">
-                  <div className="border-b border-solid-border pb-3">
-                    <h3 className="text-sm font-bold text-ink">Dados Institucionais</h3>
+                <div className="workspace-settings-card h-fit">
+                  <div>
+                    <h3 className="workspace-settings-caption"><Briefcase size={16} aria-hidden="true" /> Dados de trabalho</h3>
                     <span className="text-[11px] text-ink-muted">Gerenciados pelo RH / Administração.</span>
                   </div>
 
@@ -719,20 +735,22 @@ export function SettingsModal({
 
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-6 shrink-0">
+              <div className="workspace-settings-columns">
 
-                <form onSubmit={handlePasswordSubmit} className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-4">
-                  <div className="border-b border-solid-border pb-3">
-                    <h3 className="text-sm font-bold text-ink">Alterar Senha de Acesso</h3>
+                <form id={formId} onSubmit={handlePasswordSubmit} className="workspace-settings-card">
+                  <div>
+                    <h3 className="workspace-settings-caption"><Shield size={16} aria-hidden="true" /> Alterar senha</h3>
                     <span className="text-[11px] text-ink-muted">Use no mínimo 6 caracteres. A alteração é registrada na auditoria.</span>
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-semibold text-ink-muted">Senha Atual</label>
+                    <label htmlFor={`${formId}-currentPassword`} className="text-xs font-semibold text-ink-muted">Senha Atual</label>
                     <div className="relative">
                       <input
                         type={showPasswords.current ? 'text' : 'password'}
+                        autoComplete="current-password"
                         required
+                        id={`${formId}-currentPassword`}
                         value={passwordForm.currentPassword}
                         onChange={(e) => setPasswordForm((prev) => ({ ...prev, currentPassword: e.target.value }))}
                         placeholder="Digite sua senha atual"
@@ -740,6 +758,7 @@ export function SettingsModal({
                       />
                       <button
                         type="button"
+                        aria-label={showPasswords.current ? 'Ocultar senha atual' : 'Mostrar senha atual'}
                         onClick={() => setShowPasswords((prev) => ({ ...prev, current: !prev.current }))}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
                       >
@@ -749,12 +768,14 @@ export function SettingsModal({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-semibold text-ink-muted">Nova Senha</label>
+                    <label htmlFor={`${formId}-newPassword`} className="text-xs font-semibold text-ink-muted">Nova Senha</label>
                     <div className="relative">
                       <input
                         type={showPasswords.next ? 'text' : 'password'}
+                        autoComplete="new-password"
                         required
                         minLength={6}
+                        id={`${formId}-newPassword`}
                         value={passwordForm.newPassword}
                         onChange={(e) => setPasswordForm((prev) => ({ ...prev, newPassword: e.target.value }))}
                         placeholder="Mínimo de 6 caracteres"
@@ -762,6 +783,7 @@ export function SettingsModal({
                       />
                       <button
                         type="button"
+                        aria-label={showPasswords.next ? 'Ocultar senha nova' : 'Mostrar senha nova'}
                         onClick={() => setShowPasswords((prev) => ({ ...prev, next: !prev.next }))}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
                       >
@@ -771,12 +793,14 @@ export function SettingsModal({
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label className="text-xs font-semibold text-ink-muted">Confirmar Nova Senha</label>
+                    <label htmlFor={`${formId}-confirmPassword`} className="text-xs font-semibold text-ink-muted">Confirmar Nova Senha</label>
                     <div className="relative">
                       <input
                         type={showPasswords.confirm ? 'text' : 'password'}
+                        autoComplete="new-password"
                         required
                         minLength={6}
+                        id={`${formId}-confirmPassword`}
                         value={passwordForm.confirmPassword}
                         onChange={(e) => setPasswordForm((prev) => ({ ...prev, confirmPassword: e.target.value }))}
                         placeholder="Repita a nova senha"
@@ -784,6 +808,7 @@ export function SettingsModal({
                       />
                       <button
                         type="button"
+                        aria-label={showPasswords.confirm ? 'Ocultar senha de confirmação' : 'Mostrar senha de confirmação'}
                         onClick={() => setShowPasswords((prev) => ({ ...prev, confirm: !prev.confirm }))}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink cursor-pointer"
                       >
@@ -792,36 +817,20 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-solid-border flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={
-                        isChangingPassword ||
-                        !passwordForm.currentPassword ||
-                        !passwordForm.newPassword ||
-                        !passwordForm.confirmPassword
-                      }
-                      className="btn-primary h-11! px-7! rounded-xl! text-xs! font-bold flex items-center gap-2 cursor-pointer disabled:opacity-40"
-                    >
-                      {isChangingPassword ? <Loader2 size={15} className="animate-spin" /> : <Shield size={15} />}
-                      Atualizar Senha
-                    </button>
-                  </div>
                 </form>
 
-                <div className="surface-solid rounded-3xl p-6 border border-solid-border-strong flex flex-col gap-5 h-fit">
-                  <div className="border-b border-solid-border pb-3">
-                    <h3 className="text-sm font-bold text-ink">Alertas Sonoros</h3>
-                    <span className="text-[11px] text-ink-muted">Feedback discreto para novas mensagens do chat e notificações prioritárias.</span>
+                <div className="workspace-settings-card h-fit">
+                  <div>
+                    <h3 className="workspace-settings-caption"><Volume2 size={16} aria-hidden="true" /> Alertas sonoros</h3>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-solid-panel border border-solid-border">
+                  <div className="flex items-center justify-between gap-3 p-3 rounded-xl workspace-settings-upload">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-solid-card border border-solid-border-strong flex items-center justify-center text-ink shrink-0">
+                      <div className="w-9 h-9 flex items-center justify-center text-ink-muted shrink-0">
                         {prefForm.soundNotifications ? <Volume2 size={18} /> : <VolumeX size={18} className="opacity-50" />}
                       </div>
                       <div className="flex flex-col min-w-0">
-                        <strong className="text-xs font-bold text-ink">Som de Notificações & Chat</strong>
+                        <strong className="text-xs font-bold text-ink">Notificações e chat</strong>
                         <span className="text-[11px] text-ink-muted">
                           {prefForm.soundNotifications ? 'Ativado neste perfil' : 'Silenciado'}
                         </span>
@@ -831,6 +840,7 @@ export function SettingsModal({
                     <button
                       type="button"
                       role="switch"
+                      aria-label="Som de notificações e chat"
                       aria-checked={prefForm.soundNotifications}
                       disabled={isSavingPreferences}
                       onClick={handleToggleSound}
@@ -859,8 +869,20 @@ export function SettingsModal({
             )}
           </div>
 
+          {hasFormAction && (!isLoading || data) && (
+            <div className="workspace-settings-action">
+              <button type="submit" form={formId} className="btn-primary"
+                disabled={activeTab === 'profile'
+                  ? isSavingProfile || isProcessingImage
+                  : isChangingPassword || !passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword}>
+                {(isSavingProfile || isChangingPassword) ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} aria-hidden="true" />}
+                {activeTab === 'profile' ? 'Salvar perfil' : 'Atualizar senha'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
+      {renderNavigation(true)}
     </div>
   );
 }

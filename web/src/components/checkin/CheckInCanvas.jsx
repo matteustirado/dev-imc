@@ -92,7 +92,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
 
         {state.accessMode === 'name' ? (
           <>
-          <div className="flex items-center gap-2.5">
+          <div className="checkin-identity-row flex items-center gap-2.5">
             <WristbandButton state={state} onToggle={handleNfcCardClick} />
             <input
               id={clientNameId}
@@ -104,16 +104,13 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
               autoFocus
               className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold flex-1 min-w-0"
             />
-            <ClientLocaleFlags
-              value={state.clientLocale}
-              onChange={actions.setClientLocale}
-            />
+            <div className="checkin-identity-flags"><ClientLocaleFlags value={state.clientLocale} onChange={actions.setClientLocale} /></div>
           </div>
           <GuestBlockList name={state.guestName} unitId={unitId} anchorRef={guestNameInput} />
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="checkin-identity-row flex items-center gap-2.5">
               <WristbandButton state={state} onToggle={handleNfcCardClick} />
               <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="relative flex-1 min-w-0">
@@ -129,18 +126,15 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
                   />
                 </div>
                 <button
-                  type="submit"
+                  type="submit" aria-label="Buscar cliente"
                   disabled={!state.usernameQuery.trim() || state.isLookingUpClient}
-                  className="btn-primary h-14! px-5! rounded-2xl! text-sm! font-bold shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                  className="checkin-lookup-submit btn-primary h-14! px-5! rounded-2xl! text-sm! font-bold shrink-0 cursor-pointer disabled:opacity-50 flex items-center gap-2"
                 >
                   {state.isLookingUpClient ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
-                  <span>Buscar</span>
+                  <span className="checkin-lookup-label">Buscar</span>
                 </button>
               </form>
-              <ClientLocaleFlags
-                value={state.clientLocale}
-                onChange={actions.setClientLocale}
-              />
+              <div className="checkin-identity-flags"><ClientLocaleFlags value={state.clientLocale} onChange={actions.setClientLocale} /></div>
             </div>
 
             {state.clientLookupError && (
@@ -257,7 +251,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
 
         {state.expandedSection === 'lockers' && (
           <div className="p-4 border-t border-current/10 flex flex-col gap-3.5 w-full">
-            <div className="w-full flex items-center justify-between gap-2">
+            <div className="operation-locker-actions w-full flex items-center justify-between gap-2">
               {state.selectedLocker ? (
                 <button
                   type="button"
@@ -267,7 +261,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
                   Limpar seleção (#{state.selectedLocker.number})
                 </button>
               ) : (
-                <span className="text-[11px] opacity-60">Escolha um tamanho (clique novamente para sortear outro) ou selecione no mapa</span>
+                <span className="operation-locker-hint text-[11px] opacity-60">Escolha um tamanho (clique novamente para sortear outro) ou selecione no mapa</span>
               )}
               <button
                 type="button"
@@ -283,7 +277,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
                 Nenhum tamanho de armário cadastrado na unidade.
               </div>
             ) : (
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="operation-locker-options checkin-locker-options grid grid-cols-2 md:grid-cols-4 gap-3">
                 {state.lockerTiers.map((tier) => {
                   const isSelected = state.selectedTier?.id === tier.id;
                   const isOut = tier.availableCount === 0;
@@ -294,7 +288,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
                       disabled={isOut}
                       onClick={() => actions.selectLockerTier(tier.id)}
                       title={isSelected && tier.availableCount > 1 ? 'Clique novamente para sortear outro armário deste tamanho' : undefined}
-                      className={`p-3.5 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
+                      className={`operation-locker-option p-3.5 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
                         isOut
                           ? 'bg-current/5 border-transparent opacity-40 cursor-not-allowed'
                           : isSelected

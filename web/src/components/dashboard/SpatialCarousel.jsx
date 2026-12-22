@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Lock } from 'lucide-react';
 
 export function SpatialCarousel({ modules, onOpenModal }) {
   const trackRef = useRef(null);
@@ -76,7 +76,8 @@ export function SpatialCarousel({ modules, onOpenModal }) {
 
       const containerRect = container.getBoundingClientRect();
       const safeLeft = containerRect.left;
-      const safeRight = containerRect.right - 24;
+      const safeRight = containerRect.right - 28;
+      const edgeBlur = containerRect.width < 960 ? 6 : 9;
 
       const cards = track.querySelectorAll('.sector-card-glass');
       cards.forEach((card) => {
@@ -111,7 +112,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
               scale = 0.94;
             } else {
               opacity = Math.max(0, 1 - eased * 0.42);
-              blur = eased * 3.4;
+              blur = eased * edgeBlur;
               scale = 1 - eased * 0.035;
             }
           }
@@ -134,7 +135,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
       }
     };
 
-    setTimeout(initScroll, 50);
+    const initTimer = setTimeout(initScroll, 50);
 
     track.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll);
@@ -207,8 +208,18 @@ export function SpatialCarousel({ modules, onOpenModal }) {
       window.removeEventListener('pointercancel', onPointerUp);
       if (rafId) cancelAnimationFrame(rafId);
       clearTimeout(snapTimer);
+      clearTimeout(initTimer);
     };
   }, [baseCount]);
+
+  const handleNext = () => {
+    const track = trackRef.current;
+    const [first, second] = track?.querySelectorAll('.sector-card-glass') || [];
+    if (!second) return;
+    const step = second.offsetLeft - first.offsetLeft;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    track.scrollTo({ left: (Math.round(track.scrollLeft / step) + 1) * step, behavior });
+  };
 
   const handleCardClick = (e, mod) => {
     if (dragState.current.hasDragged) {
@@ -223,19 +234,15 @@ export function SpatialCarousel({ modules, onOpenModal }) {
   };
 
   return (
-    <div ref={containerRef} className="w-full relative mt-1 md:mt-2 shrink-0" role="region" aria-label="Módulos do sistema">
-      <div
-        aria-hidden="true"
-        className="absolute right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 md:w-10 md:h-10 rounded-full surface-glass flex items-center justify-center opacity-80 pointer-events-none"
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <polyline points="9 18 15 12 9 6"></polyline>
-        </svg>
-      </div>
+    <div ref={containerRef} className="workspace-spatial-carousel w-full relative mt-1 md:mt-2 shrink-0" role="region" aria-label="Módulos do sistema">
+      <button type="button" aria-label="Próximo módulo" onClick={handleNext}
+        className="workspace-spatial-next absolute right-3 md:right-4 top-1/2 -translate-y-1/2 z-20 w-9 h-9 md:w-10 md:h-10 rounded-full surface-glass flex items-center justify-center cursor-pointer">
+        <ChevronRight size={18} aria-hidden="true" />
+      </button>
 
       <div
         ref={trackRef}
-        className="w-full flex gap-4 md:gap-5 overflow-x-auto pb-4 md:pb-6 pt-2 no-scrollbar select-none"
+        className="workspace-spatial-track w-full flex gap-4 md:gap-5 overflow-x-auto pb-4 md:pb-6 pt-2 no-scrollbar select-none"
         style={{ scrollBehavior: 'auto', WebkitOverflowScrolling: 'touch' }}
       >
         {infiniteModules.map((mod, index) => {

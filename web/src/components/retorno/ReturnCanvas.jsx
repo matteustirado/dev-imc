@@ -142,13 +142,13 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
 
             {state.expandedSection === 'lockers' && (
               <div className="p-4 border-t border-current/10 flex flex-col gap-3.5 w-full">
-                <div className="w-full flex items-center justify-between">
+                <div className="operation-locker-actions w-full flex items-center justify-between">
                   {state.selectedLocker ? (
                     <button type="button" onClick={actions.clearLockerSelection} className="text-xs text-danger font-semibold hover:underline cursor-pointer">
                       Limpar seleção (#{state.selectedLocker.number})
                     </button>
                   ) : (
-                    <span className="text-[11px] opacity-60">Escolha um tamanho ou selecione o armário exato no mapa</span>
+                    <span className="operation-locker-hint text-[11px] opacity-60">Escolha um tamanho ou selecione o armário exato no mapa</span>
                   )}
                   <button
                     type="button"
@@ -164,7 +164,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
                     Nenhum tamanho de armário cadastrado na unidade.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="operation-locker-options grid grid-cols-2 md:grid-cols-4 gap-3">
                     {state.lockerTiers.map((tier) => {
                       const isSelected = state.selectedTier?.id === tier.id;
                       const isOut = tier.availableCount === 0;
@@ -176,7 +176,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
                           type="button"
                           disabled={isOut}
                           onClick={() => actions.selectLockerTier(tier.id)}
-                          className={`p-3.5 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
+                          className={`operation-locker-option p-3.5 rounded-2xl flex flex-col gap-1 text-left border-2 transition-all ${
                             isOut
                               ? 'bg-current/5 border-transparent opacity-40 cursor-not-allowed'
                               : isSelected

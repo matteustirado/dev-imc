@@ -83,6 +83,7 @@ export function CheckInModal({ unitId, onClose }) {
             onClose={closeCheckIn}
           />
           <OperationLayout
+            floatingAction
             summaryLabel="Comanda"
             total={formatCurrency(checkIn.state.grandTotal)}
             error={checkIn.state.apiError}

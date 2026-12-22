@@ -139,7 +139,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
           <section className="flex flex-col gap-3 shrink-0" onClick={(e) => e.stopPropagation()}>
             <h2 data-panel-heading tabIndex={-1} className="text-base font-bold flex items-center gap-2"><Wallet size={16} className="text-work-muted" /> Contagem Física</h2>
 
-            <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
+            <div className="close-physical-grid grid grid-cols-2 gap-3">
               <div className="close-count-card flex min-w-0 flex-col rounded-2xl p-3" onClick={(e) => { if (e.target.tagName !== 'INPUT') e.currentTarget.querySelector('input')?.focus(); }}>
                 <label htmlFor={`${fieldId}-cash`} className="text-xs font-bold flex items-center gap-1.5 mb-2 uppercase"><Banknote size={14} /> Dinheiro</label>
                 <input id={`${fieldId}-cash`} type="text" inputMode="decimal" placeholder="0,00" value={state.counts.cash} onChange={(e) => actions.handleCountChange('cash', e.target.value)} className="pos-input close-count-input w-full min-w-0 font-bold tabular-nums" />

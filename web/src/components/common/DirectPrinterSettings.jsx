@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { getPrintBrowserId, isDirectPrintEnabled } from './directPrint';
@@ -6,7 +7,7 @@ import { getPrintBrowserId, isDirectPrintEnabled } from './directPrint';
 const safeInstaller = String(import.meta.env.VITE_VORTICE_PRINT_INSTALLER_URL || '');
 const installer = /^\/downloads\/vortice-print-[a-z0-9.-]+\.exe$/i.test(safeInstaller) ? safeInstaller : '';
 
-export function DirectPrinterSettings({ user, paperWidth }) {
+export function DirectPrinterSettings({ user, paperWidth, compact }) {
   const manager = ['ADMIN','DEVELOPER'].includes(user?.role) && user?.effectiveRole !== 'SYSTEM';
   const [enabled, setEnabled] = useState(false);
   const [label,setLabel]=useState('');
@@ -36,19 +37,19 @@ export function DirectPrinterSettings({ user, paperWidth }) {
     setCode(pairing.pairingCode);
     setMessage('Cole o código no conector deste PC. Ele vence em 10 minutos e só funciona uma vez.');
   });
-  return (
-    <section className="surface-solid rounded-3xl p-4 sm:p-5 border border-solid-border-strong grid gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="text-sm font-bold text-ink">Impressão direta</strong>
+  const content = (
+    <div className="workspace-printer-direct">
+      <div className="workspace-printer-row">
+        {!compact && <h2 className="workspace-printer-caption">Impressão direta</h2>}
         {installer && <a className="btn-secondary px-3 py-2 text-xs" href={installer} download>Instalar impressão direta</a>}
       </div>
-      <label className="grid gap-1 text-xs text-ink-muted">
+      <label className="grid gap-1.5 text-xs text-ink-muted">
         Nome deste caixa
-        <input className="rounded-xl bg-current/5 border border-current/15 p-2 text-ink" value={label} maxLength={70} onChange={(e)=>setLabel(e.target.value)} />
+        <input className="pos-input" value={label} maxLength={70} onChange={(e)=>setLabel(e.target.value)} />
       </label>
       <button className="btn-secondary justify-self-start px-3 py-2 text-xs" disabled={busy || label.trim().length<2} type="button" onClick={link}>Vincular este PC</button>
       {code && <div className="flex flex-wrap items-center gap-2"><input className="flex-1 min-w-0 p-2 text-xs bg-current/5" readOnly value={code} aria-label="Código de vinculação" /><button className="btn-secondary p-2 text-xs" type="button" onClick={()=>navigator.clipboard.writeText(code).then(()=>setMessage('Código copiado.')).catch(()=>setMessage('Selecione e copie o código.'))}>Copiar</button></div>}
-      {data?.stations.map((station)=>(
+      {data?.stations?.map((station)=>(
         <div key={station.id} className="grid gap-1 border-t border-current/10 pt-2 sm:flex sm:items-center sm:justify-between">
           <span className="text-xs">{station.label} · {station.online ? 'Conectada' : 'Offline'}{station.id===data.mainStationId ? ' · Principal' : ''}</span>
           <div className="flex gap-2">
@@ -58,6 +59,12 @@ export function DirectPrinterSettings({ user, paperWidth }) {
         </div>
       ))}
       {message && <p className="text-xs text-ink-muted" role="status">{message}</p>}
-    </section>
+    </div>
   );
+  return compact ? (
+    <details className="workspace-printer-card workspace-printer-details">
+      <summary>Impressão direta <ChevronDown size={16} aria-hidden="true" /></summary>
+      {content}
+    </details>
+  ) : <section className="workspace-printer-card">{content}</section>;
 }

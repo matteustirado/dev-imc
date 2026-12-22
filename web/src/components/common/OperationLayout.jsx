@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { ChevronDown, Search, X } from 'lucide-react';
 
 export function OperationHeader({ titleId, title, subtitle, status, onClose }) {
@@ -14,11 +15,12 @@ export function OperationHeader({ titleId, title, subtitle, status, onClose }) {
         <p className="operation-subtitle">{subtitle}</p>
       </div>
       {status && <span className="operation-status">{status}</span>}
+      <ModuleChatButton />
     </header>
   );
 }
 
-export function OperationLayout({ children, renderSummary, summaryLabel, total, error }) {
+export function OperationLayout({ children, renderSummary, summaryLabel, total, error, floatingAction = false }) {
   const summaryId = useId();
   const layoutGrab = useScrollGrab({ inner: '.operation-scroll' });
   const scrollRef = useRef(null);
@@ -26,7 +28,7 @@ export function OperationLayout({ children, renderSummary, summaryLabel, total, 
   const [dock, setDock] = useState(null);
 
   return (
-    <div {...layoutGrab} className="operation-layout">
+    <div {...layoutGrab} className="operation-layout" data-floating-action={floatingAction || undefined}>
       <div className="operation-scroll" ref={scrollRef}>
         <button
           type="button"

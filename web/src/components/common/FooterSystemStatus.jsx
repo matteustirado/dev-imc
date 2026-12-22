@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
+import { PrinterContent } from './PrinterContent';
 import { Printer, HardDrive, Wifi, Bug, RefreshCw, Gauge, Loader2, X } from 'lucide-react';
 
 function getDotColor(status) {
@@ -15,9 +16,10 @@ function formatUptime(seconds) {
   return `${mins}m`;
 }
 
-export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, onOpenPrinter }) {
+export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport }) {
   const [openPanel, setOpenPanel] = useState(null);
   const wrapperRef = useRef(null);
+  const panelId = useId();
 
   useEffect(() => {
     if (!openPanel) return;
@@ -34,10 +36,10 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [openPanel]);
@@ -47,30 +49,22 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
   };
 
   return (
-    <div ref={wrapperRef} className="relative flex items-center gap-3 shrink-0">
+    <div ref={wrapperRef} data-support={canOpenSupport} className="workspace-status-anchor relative flex items-center gap-3 shrink-0">
       {openPanel && (
-        <div className="absolute bottom-14 right-0 w-80 surface-solid rounded-3xl p-5 border border-solid-border-strong shadow-2xl z-50 animate-in fade-in slide-in-from-bottom-2 duration-200 flex flex-col gap-4">
-          <div className="flex items-center justify-between border-b border-solid-border pb-3">
-            <div className="flex flex-col">
-              <strong className="text-sm font-bold text-ink">
-                {openPanel === 'server' ? 'Saúde do Servidor' : 'Conexão & Velocidade'}
-              </strong>
-              <span className="text-[11px] text-ink-muted">
-                {openPanel === 'server' ? 'API Express · MySQL · Socket.IO' : 'Link entre terminal e servidor'}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpenPanel(null)}
-              className="w-7 h-7 rounded-full bg-solid-panel hover:bg-solid-border flex items-center justify-center text-ink-muted hover:text-ink cursor-pointer transition-colors"
-            >
-              <X size={14} />
+        <div className="workspace-status-popover" data-panel={openPanel} id={panelId} aria-labelledby={`${panelId}-title`} role="region">
+          <header className="workspace-status-heading">
+            <h2 id={`${panelId}-title`}>
+              {openPanel === 'printer' ? <Printer size={16} aria-hidden="true" /> : openPanel === 'server' ? <HardDrive size={16} aria-hidden="true" /> : <Wifi size={16} aria-hidden="true" />}
+              {openPanel === 'printer' ? 'Impressora térmica' : openPanel === 'server' ? 'Servidor' : 'Internet'}
+            </h2>
+            <button type="button" onClick={() => setOpenPanel(null)} className="workspace-status-close" aria-label="Fechar balão">
+              <X size={16} aria-hidden="true" />
             </button>
-          </div>
+          </header>
 
-          {openPanel === 'server' ? (
+          {openPanel === 'printer' ? <PrinterContent compact /> : openPanel === 'server' ? (
             <>
-              <div className="flex flex-col gap-2.5 text-xs">
+              <div className="workspace-status-readings">
                 <div className="flex items-center justify-between">
                   <span className="text-ink-muted font-semibold">API Vórtice</span>
                   <span className={`font-bold ${health.apiReachable ? 'text-success' : 'text-danger'}`}>
@@ -102,12 +96,12 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
                 className="btn-secondary w-full h-10! rounded-xl! text-xs! font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw size={14} className={health.isCheckingHealth ? 'animate-spin' : ''} />
-                Verificar Agora
+                Verificar agora
               </button>
             </>
           ) : (
             <>
-              <div className="flex flex-col gap-2.5 text-xs">
+              <div className="workspace-status-readings">
                 <div className="flex items-center justify-between">
                   <span className="text-ink-muted font-semibold">Status da Rede</span>
                   <span className={`font-bold ${health.isOnline ? 'text-success' : 'text-danger'}`}>
@@ -156,7 +150,7 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
                 className="btn-primary w-full h-10! rounded-xl! text-xs! font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {health.isTestingSpeed ? <Loader2 size={14} className="animate-spin" /> : <Gauge size={14} />}
-                {health.isTestingSpeed ? 'Medindo Velocidade...' : 'Testar Velocidade'}
+                {health.isTestingSpeed ? 'Medindo Velocidade...' : 'Testar velocidade'}
               </button>
             </>
           )}
@@ -165,21 +159,21 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
 
       <button
         type="button"
-        onClick={(e) => {
-          setOpenPanel(null);
-          if (onOpenPrinter) onOpenPrinter(e);
-        }}
-        className="w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
+        onClick={() => togglePanel('printer')}
+        aria-expanded={openPanel === 'printer'}
+        aria-controls={openPanel === 'printer' ? panelId : undefined}
+        className="workspace-status-trigger surface-glass"
         title="Impressora Térmica & Reimpressão"
       >
-        <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 border-[1.5px] border-transparent" />
         <Printer size={18} />
       </button>
 
       <button
         type="button"
         onClick={() => togglePanel('server')}
-        className={`w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10 ${openPanel === 'server' ? 'bg-white/15 text-accent' : ''}`}
+        aria-expanded={openPanel === 'server'}
+        aria-controls={openPanel === 'server' ? panelId : undefined}
+        className="workspace-status-trigger surface-glass"
         title={
           health.serverState === 'online'
             ? 'Servidor e Banco Operacionais'
@@ -195,7 +189,9 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
       <button
         type="button"
         onClick={() => togglePanel('network')}
-        className={`w-11 h-11 rounded-full flex items-center justify-center surface-glass relative transition-transform active:scale-95 cursor-pointer hover:bg-white/10 ${openPanel === 'network' ? 'bg-white/15 text-accent' : ''}`}
+        aria-expanded={openPanel === 'network'}
+        aria-controls={openPanel === 'network' ? panelId : undefined}
+        className="workspace-status-trigger surface-glass"
         title={health.isOnline ? 'Internet Conectada · Clique para testar velocidade' : 'Sem Conexão'}
       >
         <span className={`absolute top-2 right-2 w-2 h-2 rounded-full border-[1.5px] border-transparent ${getDotColor(health.networkState)}`} />
@@ -206,7 +202,7 @@ export function FooterSystemStatus({ health, canOpenSupport, onOpenBugReport, on
         <button
           type="button"
           onClick={onOpenBugReport}
-          className="w-11 h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10 text-warning"
+          className="workspace-footer-bug w-11 h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10 text-warning"
           title="Suporte / Reportar Problema"
         >
           <Bug size={18} />

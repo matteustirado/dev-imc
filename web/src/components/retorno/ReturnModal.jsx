@@ -75,6 +75,7 @@ export function ReturnModal({ unitId, onClose }) {
             onClose={triggerClose}
           />
           <OperationLayout
+            floatingAction
             summaryLabel="Comanda"
             total={formatCurrency(retorno.state.grandTotal)}
             error={retorno.state.apiError}

@@ -95,6 +95,12 @@ export function VoucherList({
   const campaignGrab = useScrollGrab();
   const companionGrab = useScrollGrab();
   const [filterTab, setFilterTab] = useState('ALL');
+  const filterOptions = [
+            { id: 'ALL', label: 'Todos' },
+            { id: 'CODE', label: 'Códigos' },
+            { id: 'AUTOMATIC', label: 'Automáticos' },
+            { id: 'CHILDREN', label: 'Acompanhantes' }
+          ];
   const [search, setSearch] = useState('');
   const [itemToDelete, setItemToDelete] = useState(null);
 
@@ -123,13 +129,12 @@ export function VoucherList({
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
       <div className="voucher-list-tools">
+        <select className="workspace-filter-select pos-input glass-select" aria-label="Filtro de vouchers"
+          value={filterTab} onChange={(event) => setFilterTab(event.target.value)}>
+          {filterOptions.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
         <div className="voucher-list-filters" role="group" aria-label="Filtros de voucher">
-          {[
-            { id: 'ALL', label: `Todos (${vouchers.length})` },
-            { id: 'CODE', label: 'Códigos' },
-            { id: 'AUTOMATIC', label: 'Automáticos' },
-            { id: 'CHILDREN', label: `Acompanhantes (${pendingChildren.length})` }
-          ].map((tab) => (
+          {filterOptions.map((tab) => (
             <button
               key={tab.id}
               type="button"

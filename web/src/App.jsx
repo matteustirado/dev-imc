@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Dashboard } from './pages/Dashboard';
+import { WorkspaceNavigation } from './components/dashboard/WorkspaceNavigation';
 import { Operational } from './pages/Operational';
 import { Procurement } from './pages/Procurement';
 import { Marketing } from './pages/Marketing';
@@ -17,6 +18,9 @@ import {
   Moon,
   Sun,
   Bell,
+  Bug,
+  Printer,
+  UsersRound,
   ChevronDown,
   Settings,
   MessageCircle,
@@ -32,7 +36,6 @@ import { ChatModal } from './components/chat/ChatModal';
 import { NotificationPopover } from './components/notificacoes/NotificationPopover';
 import { SettingsModal } from './components/configuracoes/SettingsModal';
 import { HistoryModal } from './components/operacional/HistoryModal';
-import { PrinterModal } from './components/common/PrinterModal';
 import { UserShiftMenu } from './components/caixa/UserShiftMenu';
 import { FooterSystemStatus } from './components/common/FooterSystemStatus';
 import { CopyrightFooter } from './components/common/CopyrightFooter';
@@ -180,8 +183,12 @@ function AppContent() {
   const [devPingBanner, setDevPingBanner] = useState(null);
 
   const effectiveRole = useMemo(() => resolveEffectiveRole(user), [user]);
-  const allowedViews = useMemo(() => getAllowedViewsForUser(user), [user]);
-  const fallbackView = useMemo(() => getDefaultViewForUser(user), [user]);
+  const roleViews = useMemo(() => getAllowedViewsForUser(user), [user]);
+  const allowedViews = useMemo(() => roleViews.filter((view) => view !== 'dev'), [roleViews]);
+  const fallbackView = useMemo(() => {
+    const defaultView = getDefaultViewForUser(user);
+    return defaultView === 'dev' ? 'admin' : defaultView;
+  }, [user]);
   const isSystemTerminal = effectiveRole === 'SYSTEM';
   const isLockedTerminal = isLockedDirectTerminal(user);
   const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
@@ -718,12 +725,6 @@ function AppContent() {
     setGlobalModal({ id: 'history', rect });
   };
 
-  const handleOpenPrinter = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setIsNotifOpen(false);
-    setGlobalModal({ id: 'printer', rect });
-  };
-
   const renderTransientBanner = () => {
     if (!authError) return null;
     const isNetworkIssue = authError.kind === 'network' || authError.kind === 'timeout';
@@ -768,7 +769,6 @@ function AppContent() {
 
   const getModeLabel = () => {
     if (activeView === 'pdv') return 'PDV';
-    if (activeView === 'dev') return 'Desenvolvedor';
     if (activeView === 'compras') return 'Compras e Estoque';
     if (activeView === 'marketing') return 'Marketing';
     if (activeView === 'dj') return 'Modo DJ';
@@ -791,12 +791,13 @@ function AppContent() {
     { id: 'compras', label: 'Compras e Estoque', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dj', label: 'Modo DJ', group: 'main' },
-    { id: 'dev', label: 'Desenvolvedor', group: 'main' }
-  ].filter((item) => allowedViews.includes(item.requires || item.id));
+    { id: 'dev', label: 'Desenvolvedor', group: 'main', pending: true }
+  ].filter((item) => roleViews.includes(item.requires || item.id));
 
   const terminalModes = MODE_ITEMS.filter((i) => i.group === 'terminals');
   const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
   const liveClientsCount = operationalSummary?.metrics?.activeCheckInsCount ?? 0;
+  const showClientPresence = canReadOperational && !['marketing', 'dj', 'compras'].includes(activeView);
 
   const chatAriaLabel =
     totalUnreadChat > 0
@@ -958,19 +959,19 @@ function AppContent() {
       ) : (
         <>
           <div
-            className={`absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${shellMotionClass}`}
+            className={`workspace-frame absolute inset-0 z-10 flex flex-col justify-between pointer-events-none px-4 pt-4 pb-7 md:px-6 md:pt-6 md:pb-8 transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${shellMotionClass}`}
           >
-            <header className="relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
+            <header className="workspace-header relative flex items-center justify-between pointer-events-none shrink-0 px-1 md:px-2 gap-2">
               <div className="flex items-center gap-2 shrink-0">
-                <div className="relative z-110 pointer-events-auto hidden md:flex surface-glass h-11 rounded-full items-center px-3 gap-2.5">
-                  <span className="text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
+                <div className="workspace-control-pill relative z-110 pointer-events-auto hidden md:flex surface-glass rounded-full items-center">
+                  <span className="workspace-theme-label text-[13px] font-bold">{theme === 'night' ? 'Noite' : 'Dia'}</span>
                   <button
                     type="button"
                     role="switch"
                     aria-checked={theme === 'night'}
                     aria-label="Alternar tema Dia e Noite"
                     onClick={handleToggleTheme}
-                    className={`w-12.5 h-7 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${
+                    className={`w-12.5 h-7 shrink-0 rounded-full p-0.5 transition-colors border cursor-pointer flex items-center ${
                       theme === 'night' ? 'bg-accent border-white/20' : 'bg-white/30 border-white/40'
                     }`}
                   >
@@ -1002,15 +1003,18 @@ function AppContent() {
                 <UserShiftMenu />
               </div>
 
-              <nav className="flex items-center gap-2 shrink-0">
+              <nav className="workspace-header-right flex items-center gap-2 shrink-0">
                 {canSwitchMode && MODE_ITEMS.length > 1 && (
                   <div className="relative z-30 pointer-events-auto hidden md:block" ref={dropdownRef}>
                     <button
                       type="button"
                       onClick={() => setIsModeOpen(!isModeOpen)}
-                      className="surface-glass h-11 pl-5 pr-4 rounded-full flex items-center gap-2 font-bold text-sm transition-all cursor-pointer active:scale-95"
+                      aria-label={`Modo: ${getModeLabel()}`}
+                      aria-expanded={isModeOpen}
+                      title={getModeLabel()}
+                      className="workspace-control-pill surface-glass rounded-full flex items-center font-bold text-sm transition-all cursor-pointer active:scale-95"
                     >
-                      <span>{getModeLabel()}</span>
+                      <span>Modo</span>
                       <ChevronDown
                         size={14}
                         aria-hidden="true"
@@ -1074,6 +1078,7 @@ function AppContent() {
                   className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
                   title="Notificações"
                   aria-label={notifAriaLabel}
+                  aria-expanded={isNotifOpen} aria-controls={isNotifOpen ? "workspace-notifications" : undefined}
                 >
                   <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
                   {totalUnreadNotif > 0 && (
@@ -1086,7 +1091,12 @@ function AppContent() {
               </nav>
             </header>
 
-            <main className="flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
+            <main className="workspace-main flex-1 w-full flex items-center justify-center pointer-events-none py-4 md:py-6 min-h-0 overflow-hidden">
+              <WorkspaceNavigation.Provider value={{
+                onChat: globalModal ? undefined : handleOpenChat,
+                chatLabel: chatAriaLabel, unread: totalUnreadChat, liveClientsCount,
+                onOpenHistory: showClientPresence && !globalModal ? handleOpenHistory : undefined
+              }}>
               {activeView === 'dj' ? (
                 <DjMode unitId={user.unitId} />
               ) : activeView === 'marketing' ? (
@@ -1094,13 +1104,14 @@ function AppContent() {
               ) : activeView === 'compras' ? (
                 <Procurement unitId={user.unitId} />
               ) : activeView === 'operacional' ? (
-                <Operational unitId={user.unitId} currentView={activeView} />
+                <Operational unitId={user.unitId} />
               ) : (
                 <Dashboard unitId={user.unitId} currentView={activeView} />
               )}
+              </WorkspaceNavigation.Provider>
             </main>
 
-            <footer className="relative flex min-h-11 items-center justify-between pointer-events-none shrink-0 px-2">
+            <footer className="workspace-footer relative flex min-h-11 items-center justify-between pointer-events-none shrink-0 px-2">
               <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
                 <button
                   type="button"
@@ -1121,8 +1132,8 @@ function AppContent() {
                 </button>
               </div>
 
-              {canReadOperational && activeView !== 'marketing' && activeView !== 'dj' && activeView !== 'compras' && (
-                <div className="absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
+              {showClientPresence && (
+                <div className="workspace-client-presence absolute left-1/2 -translate-x-1/2 z-110 pointer-events-auto">
                   <button
                     type="button"
                     onClick={handleOpenHistory}
@@ -1131,25 +1142,29 @@ function AppContent() {
                     aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`}
                   >
                     <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,199,89,0.7)]" />
+                    <UsersRound className="workspace-mobile-icon" size={15} aria-hidden="true" />
                     <span aria-hidden="true" className="font-bold text-[15px] tabular">{liveClientsCount}</span>
                   </button>
                 </div>
               )}
 
-              <div className="relative z-30 pointer-events-auto shrink-0">
+              <div className="workspace-desktop-footer relative z-30 pointer-events-auto shrink-0">
                 <FooterSystemStatus
                   health={health}
                   canOpenSupport={canOpenSupport}
                   onOpenBugReport={handleOpenBugReport}
-                  onOpenPrinter={handleOpenPrinter}
                 />
               </div>
+              {canOpenSupport && (
+                <button type="button" className="workspace-bug-trigger surface-glass" onClick={handleOpenBugReport}
+                  aria-label="Reportar problema" title="Reportar problema"><Bug size={19} aria-hidden="true" /></button>
+              )}
             </footer>
           </div>
 
           <CopyrightFooter
             tone="over-media"
-            className={`absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 transition-opacity duration-500 motion-reduce:transition-none ${
+            className={`workspace-copyright absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6 transition-opacity duration-500 motion-reduce:transition-none ${
               isWorkspaceVisible ? 'opacity-100' : 'opacity-0'
             } block`}
           />
@@ -1208,17 +1223,17 @@ function AppContent() {
               onClose={() => setGlobalModal(null)}
             />
           )}
-          {globalModal?.id === 'printer' && (
-            <PrinterModal
-              originRect={globalModal.rect}
-              onClose={() => setGlobalModal(null)}
-            />
-          )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
               originRect={globalModal.rect}
               onClose={() => {
                 setPreviewWallpapers(null);
+                setGlobalModal(null);
+              }}
+              workspaceModes={canSwitchMode && MODE_ITEMS.length > 1 ? MODE_ITEMS : undefined}
+              activeWorkspaceMode={activeView}
+              onSelectWorkspaceMode={(mode) => {
+                handleSelectView(mode);
                 setGlobalModal(null);
               }}
               currentTheme={theme}

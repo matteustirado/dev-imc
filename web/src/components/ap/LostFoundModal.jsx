@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useId, useRef } from 'react';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
@@ -87,9 +88,10 @@ export function LostFoundModal({ onClose }) {
               <h1 id={titleId} className="operation-title">{isForm ? (formData.id ? 'Editar achado' : 'Novo achado') : 'Achados e Perdidos'}</h1>
               {!isForm && !isLoading && !isError && <p className="operation-subtitle">{stored} {stored === 1 ? 'item guardado' : 'itens guardados'}</p>}
             </div>
-            {!isForm && <button ref={newRef} type="button" onClick={() => openForm(null)} className="btn-primary lost-new">
-              <Plus size={16} aria-hidden="true" /> Novo achado
+            {!isForm && <button ref={newRef} type="button" onClick={() => openForm(null)} aria-label="Novo achado" title="Novo achado" className="btn-primary lost-new">
+              <Plus size={16} aria-hidden="true" /><span className="workspace-action-label">Novo achado</span>
             </button>}
+            <ModuleChatButton />
           </header>
 
           <div className={isForm ? 'hidden' : 'lost-list-host'}>

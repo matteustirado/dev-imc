@@ -1,112 +1,92 @@
-import { useState, useEffect } from 'react';
-import {
-  UserPlus,
-  ShoppingCart,
-  RotateCcw,
-  Wallet,
-  Grid,
-  Coffee,
-  Ticket,
-  Inbox,
-  Users,
-  UserCheck,
-  PieChart,
-  Settings,
-  Terminal
-} from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import { resolveEffectiveRole } from '../../utils/rbac';
+import { Fragment, useContext, useEffect, useId, useRef, useState } from 'react';
+import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
+import { WorkspaceNavigation } from './WorkspaceNavigation';
+import { UsersRound, UserPlus, ShoppingCart, RotateCcw, Wallet, Grid2X2, Coffee, Ticket, Inbox, PieChart, Settings, Terminal } from 'lucide-react';
 
-const OPERATION_ITEMS = [
-  { id: 'checkin', label: 'Check-in', icon: UserPlus },
-  { id: 'checkout', label: 'Checkout', icon: ShoppingCart },
-  { id: 'retorno', label: 'Retorno', icon: RotateCcw },
-  { id: 'fechamento', label: 'Fechar Caixa', icon: Wallet }
+const OPERATIONS = [
+  { id: 'checkin', label: 'Check-in', icon: UserPlus, related: ['launch_consumption'] },
+  { id: 'checkout', label: 'Checkout', icon: ShoppingCart, related: ['client_block'] },
+  { id: 'retorno', label: 'Retorno', icon: RotateCcw, related: ['block_returns'] },
+  { id: 'fechamento', label: 'Fechar caixa', icon: Wallet }
 ];
 
-export function QuickNavBar({ activeGroup, activeModule, onSwitch, currentView }) {
-  const { user } = useAuth();
-  const effectiveRole = resolveEffectiveRole(user);
-  const canAccessClients = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
-  const canAccessReports = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
-  const canAccessSystems = effectiveRole === 'ADMIN' || effectiveRole === 'DEVELOPER';
-  const canAccessSupportDev = user?.role === 'DEVELOPER' && currentView === 'dev';
+export const WORKSPACE_MODULES = [
+  { id: 'armarios', label: 'Armários', desc: 'Mapeamento e chaves', icon: Grid2X2 },
+  { id: 'cardapio', label: 'Cardápio', desc: 'Produtos e preços', icon: Coffee },
+  { id: 'cupons', label: 'Vouchers', desc: 'Descontos e regras', icon: Ticket },
+  { id: 'ap', label: 'Achados e Perdidos', desc: 'Registro e devolução', icon: Inbox },
+  { id: 'relatorios', label: 'Relatórios', desc: 'DRE e exportações', icon: PieChart, admin: true },
+  { id: 'sistemas', label: 'Sistemas', desc: 'Configurações globais', icon: Settings, admin: true }
+];
 
-  const [visibleGroup, setVisibleGroup] = useState(activeGroup);
-  const [isExiting, setIsExiting] = useState(false);
+export const DEVELOPER_MODULE = { id: 'suporte_dev', label: 'Suporte DEV', icon: Terminal };
 
-  useEffect(() => {
-    if (activeGroup) {
-      setVisibleGroup(activeGroup);
-      setIsExiting(false);
-    } else if (visibleGroup && !isExiting) {
-      setIsExiting(true);
-      const timer = setTimeout(() => setVisibleGroup(null), 200);
-      return () => clearTimeout(timer);
-    }
-  }, [activeGroup, visibleGroup, isExiting]);
+function QuickNavPresence() {
+  const { liveClientsCount, onOpenHistory } = useContext(WorkspaceNavigation) ?? {};
+  const [visible, setVisible] = useState(false);
+  const timeout = useRef(null);
+  const bubbleId = useId();
 
-  useEffect(() => {
-    const handleModalClosing = () => setIsExiting(true);
+  useEffect(() => () => window.clearTimeout(timeout.current), []);
 
-    window.addEventListener('modalClosingStart', handleModalClosing);
+  if (liveClientsCount == null || !onOpenHistory) return null;
 
-    return () => {
-      window.removeEventListener('modalClosingStart', handleModalClosing);
-    };
-  }, []);
-
-  if (!visibleGroup) return null;
-
-  const TOOLS_ITEMS = [
-    { id: 'armarios', label: 'Armários', icon: Grid },
-    { id: 'cardapio', label: 'Cardápio PDV', icon: Coffee },
-    { id: 'cupons', label: 'Vouchers & Regras', icon: Ticket },
-    { id: 'ap', label: 'Achados e Perdidos', icon: Inbox },
-    { id: 'team', label: 'Equipe & Recrutamento', icon: Users },
-    ...(canAccessClients ? [{ id: 'clientes', label: 'Clientes do Portal', icon: UserCheck }] : []),
-    ...(canAccessReports ? [{ id: 'relatorios', label: 'Relatórios Financeiros', icon: PieChart }] : []),
-    ...(canAccessSystems ? [{ id: 'sistemas', label: 'Sistemas & Config', icon: Settings }] : []),
-    ...(canAccessSupportDev ? [{ id: 'suporte_dev', label: 'Console DEV', icon: Terminal }] : [])
-  ];
-
-  const items = visibleGroup === 'operation' ? OPERATION_ITEMS : TOOLS_ITEMS;
+  const reveal = () => {
+    window.clearTimeout(timeout.current);
+    setVisible(true);
+    timeout.current = window.setTimeout(() => setVisible(false), 5000);
+  };
 
   return (
-    <nav
-      aria-label="Navegação rápida"
-      className={`hidden min-[1360px]:flex fixed left-4 2xl:left-6 top-1/2 -translate-y-1/2 z-100 flex-col gap-2 transition-all duration-200 ease-out ${isExiting ? 'opacity-0 -translate-x-4 pointer-events-none' : 'opacity-100 translate-x-0'}`}
-    >
-      <div className="surface-glass-card p-2 rounded-3xl flex flex-col gap-2 border border-solid-border-strong shadow-2xl">
-        {items.map((item) => {
-          const isActive = activeModule === item.id;
-          const Icon = item.icon;
+    <div className="workspace-quicknav-presence">
+      <button type="button" className="workspace-presence-trigger" aria-label="Mostrar clientes presentes" title="Clientes presentes"
+        aria-expanded={visible} aria-controls={bubbleId} onClick={reveal}>
+        <span className="workspace-presence-dot" aria-hidden="true" />
+      </button>
+      <button type="button" id={bubbleId} className="workspace-presence-bubble surface-glass" data-visible={visible}
+        aria-label={`Clientes presentes: ${liveClientsCount}. Ver histórico`} title="Ver histórico de movimentação"
+        disabled={!visible} aria-hidden={!visible} onClick={onOpenHistory}>
+        <span className="workspace-presence-dot" aria-hidden="true" />
+        <UsersRound size={15} aria-hidden="true" />
+        <strong className="tabular">{liveClientsCount}</strong>
+      </button>
+      <span className="sr-only" role="status">{visible ? 'Clientes presentes: ' + liveClientsCount : ''}</span>
+    </div>
+  );
+}
 
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-label={item.label}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSwitch(item.id)}
-              className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all cursor-pointer relative group ${
-                isActive
-                  ? 'bg-accent text-white shadow-[0_0_15px_rgba(0,122,255,0.4)] ring-2 ring-accent ring-offset-2 ring-offset-[#050a07] scale-105'
-                  : 'bg-transparent text-ink-muted hover:bg-solid-panel hover:text-ink'
-              }`}
-            >
-              <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+export function QuickNavBar({ activeGroup, activeModule, onSwitch, modules = WORKSPACE_MODULES }) {
+  const layoutId = useId();
+  const reduceMotion = useReducedMotion();
 
-              <span
-                aria-hidden="true"
-                className="absolute left-full ml-4 px-3 py-2 rounded-xl surface-glass-card border border-solid-border-strong text-ink text-xs font-bold whitespace-nowrap opacity-0 pointer-events-none group-hover:opacity-100 transition-opacity shadow-2xl z-100"
-              >
-                {item.label}
-              </span>
+  if (!activeGroup) return null;
+
+  const items = activeGroup === 'operation' ? OPERATIONS : modules;
+
+  return (
+    <nav className="workspace-quicknav surface-glass-card" aria-label="Navegação rápida de módulos">
+      <LayoutGroup id={layoutId}>{items.map(({ id, label, icon: Icon, related }, index) => {
+        const isCurrent = activeModule === id;
+        const isSection = isCurrent || related?.includes(activeModule);
+
+        return (
+          <Fragment key={id}>
+            {index === Math.floor(items.length / 2) && <QuickNavPresence key={activeGroup} />}
+            <button type="button" aria-label={label} title={label}
+              aria-current={isCurrent ? 'page' : undefined} data-section={isSection || undefined}
+              onClick={() => { if (!isCurrent) onSwitch(id); }}>
+              {isSection && (
+                <motion.span className="workspace-nav-lens" aria-hidden="true"
+                  layoutId={reduceMotion ? undefined : 'active-lens'}
+                  transition={{ layout: { type: 'spring', stiffness: 430, damping: 34, mass: .72 } }}>
+                  <span />
+                </motion.span>
+              )}
+              <Icon size={19} strokeWidth={isSection ? 2.4 : 1.9} aria-hidden="true" />
             </button>
-          );
-        })}
-      </div>
+          </Fragment>
+        );
+      })}</LayoutGroup>
     </nav>
   );
 }

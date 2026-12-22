@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./components/armarios/lockers.css";
+@import "./components/dashboard/workspace.css";
 
 @theme {
   --font-sans: "Inter Tight", system-ui, "Segoe UI", sans-serif;
@@ -803,7 +804,7 @@
   .operation-subtitle { margin-top:.25rem; color:var(--close-muted); font-size:.875rem; line-height:1.25; }
   .operation-status { font-size:.75rem; font-weight:650; color:var(--close-muted); }
 
-  .operation-window .operation-close {
+  :is(.operation-window, .workspace-notifications) .operation-close {
     display:grid;
     place-items:center;
     width:44px;

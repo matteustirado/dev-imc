@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useId, useRef } from 'react';
 import { X, ArrowLeft, Plus } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
@@ -99,10 +100,11 @@ export function VoucherModal({ onClose }) {
               )}
             </div>
             {!isFormActive && (
-              <button type="button" onClick={handleCreateNew} className="btn-primary voucher-new">
-                <Plus size={16} aria-hidden="true" /> Novo Voucher
+              <button type="button" onClick={handleCreateNew} aria-label="Novo Voucher" title="Novo Voucher" className="btn-primary voucher-new">
+                <Plus size={16} aria-hidden="true" /><span className="workspace-action-label">Novo Voucher</span>
               </button>
             )}
+            <ModuleChatButton />
           </header>
 
           {isFormActive ? (

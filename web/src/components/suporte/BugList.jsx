@@ -1,4 +1,5 @@
 import { Loader2, MessageSquare, Archive, Bug, Wrench, Key, Laptop, HelpCircle } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { TICKET_SUBJECTS } from './useSupport';
 
 export function BugList({
@@ -9,6 +10,7 @@ export function BugList({
   isUpdatingStatus = false,
   showAuthor = false
 }) {
+  const scroll = useDragToScroll();
   const getSubjectIcon = (subject) => {
     if (subject === 'erro') return <Bug size={16} />;
     if (subject === 'ferramenta') return <Wrench size={16} />;
@@ -30,14 +32,14 @@ export function BugList({
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      <div className="grid grid-cols-[2.5fr_1.3fr_1fr_1.2fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
+      <div className="bug-table-head grid grid-cols-[2.5fr_1.3fr_1fr_1.2fr] gap-4 px-5 py-3 mb-2 text-[11px] font-bold text-ink-muted uppercase tracking-wider border-b border-solid-border-strong sticky top-0 bg-solid/80 backdrop-blur-md z-10 shrink-0">
         <span>Assunto do Chamado</span>
         <span>Categoria</span>
         <span>Data</span>
         <span className="text-right pr-2">Status / Ação</span>
       </div>
 
-      <div className="flex-1 overflow-y-auto no-scrollbar pb-10">
+      <div {...scroll.dragProps} className="bug-list-scroll flex-1 overflow-y-auto no-scrollbar pb-3">
         <div className="flex flex-col gap-2">
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-3">
@@ -55,10 +57,10 @@ export function BugList({
             return (
               <div
                 key={ticket.id}
-                className={`list-card grid grid-cols-[2.5fr_1.3fr_1fr_1.2fr] gap-4 items-center px-5 py-3 group ${isDismissed ? 'opacity-50 grayscale-50' : ''}`}
+                className={`bug-list-row list-card grid grid-cols-[2.5fr_1.3fr_1fr_1.2fr] gap-4 items-center px-5 py-3 group ${isDismissed ? 'opacity-50 grayscale-50' : ''}`}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm border ${getStatusColor(ticket.status)}`}>
+                <div className="bug-list-main flex items-center gap-3 min-w-0">
+                  <div className={`bug-list-icon w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-sm border ${getStatusColor(ticket.status)}`}>
                     {getSubjectIcon(ticket.subject)}
                   </div>
                   <div className="flex flex-col min-w-0">
@@ -70,22 +72,23 @@ export function BugList({
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-0.5 min-w-0 pointer-events-none">
+                <div className="bug-list-category flex flex-col gap-0.5 min-w-0 pointer-events-none">
                   <span className="text-[10.5px] font-bold text-ink truncate bg-solid-panel border border-solid-border w-fit px-2 py-0.5 rounded-md uppercase max-w-full">
                     {subjectLabel.split(' ')[0]}
                   </span>
                 </div>
 
-                <div className="flex flex-col min-w-0 pointer-events-none">
+                <div className="bug-list-date flex flex-col min-w-0 pointer-events-none">
                   <span className="text-[12px] font-medium text-ink tabular-nums">{formatDate(ticket.date)}</span>
                   <span className="text-[10px] font-bold text-ink-muted">
                     {msgCount} {msgCount === 1 ? 'resposta' : 'respostas'}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-end gap-2 opacity-85 group-hover:opacity-100 transition-opacity">
+                <div className="bug-list-actions flex items-center justify-end gap-2 opacity-85 group-hover:opacity-100 transition-opacity">
                   <button
                     type="button"
+                    aria-label="Acompanhar chamado" title="Acompanhar chamado"
                     onClick={() => onOpenChat(ticket)}
                     className={`h-8 px-3.5 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer border shadow-sm ${
                       ticket.status === 'pending'
@@ -94,7 +97,7 @@ export function BugList({
                     }`}
                   >
                     <MessageSquare size={14} />
-                    <span className="text-[11px] font-bold tracking-wide">Acompanhar</span>
+                    <span className="bug-action-label text-[11px] font-bold tracking-wide">Acompanhar</span>
                   </button>
 
                   {onDismiss && !isDismissed && ticket.status !== 'resolved' && (

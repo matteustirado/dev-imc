@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useState } from 'react';
 import {
   X,
@@ -7,6 +8,7 @@ import {
   ShieldAlert,
   Wallet,
   Settings2,
+  Save,
   Loader2,
   Music2
 } from 'lucide-react';
@@ -111,7 +113,7 @@ export function SystemModal({ originRect, onClose }) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
+      className="workspace-wide-viewport fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
       onClick={(e) => {
         if (e.target === backdropRef.current && !isConfirmModalOpen) triggerClose();
       }}
@@ -119,14 +121,14 @@ export function SystemModal({ originRect, onClose }) {
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl transition-all duration-500 ease-out"
+        className="workspace-wide-panel surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl transition-all duration-500 ease-out"
       >
         <div
           ref={contentRef}
           className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.04)_0%,transparent_60%)] relative"
           style={{ opacity: 0 }}
         >
-          <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 z-20">
+          <div className="workspace-wide-header flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 z-20">
             <div className="flex items-center gap-5">
               <button
                 type="button"
@@ -141,15 +143,17 @@ export function SystemModal({ originRect, onClose }) {
                 </h1>
                 <p className="text-xs opacity-60 mt-0.5">Parâmetros globais, hardware e regras de negócio.</p>
               </div>
+              <ModuleChatButton />
             </div>
 
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setConfirmModalOpen(true)}
                 disabled={!canSave || isSaving}
-                className="btn-primary h-10! px-6! rounded-xl! shadow-md text-[13px]! whitespace-nowrap"
+                type="button" aria-label="Salvar alterações" title="Salvar alterações"
+                className="workspace-system-save btn-primary h-10! px-6! rounded-xl! shadow-md text-[13px]! whitespace-nowrap"
               >
-                {isSaving ? <Loader2 size={16} className="animate-spin" /> : 'Salvar Alterações'}
+                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <><Save className="workspace-mobile-icon" size={17} aria-hidden="true" /><span>Salvar alterações</span></>}
               </button>
             </div>
           </div>

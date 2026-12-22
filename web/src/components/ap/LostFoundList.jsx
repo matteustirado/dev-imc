@@ -63,6 +63,10 @@ export function LostFoundList({
   return (
     <section {...grab} className="lost-list" aria-label="Lista de achados">
       <div className="lost-controls">
+        <select className="workspace-filter-select pos-input glass-select" aria-label="Status dos achados"
+          value={status} onChange={(event) => { setStatus(event.target.value); setConfirmation(null); }}>
+          {FILTERS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
         <div {...filterGrab} className="lost-filters" role="group" aria-label="Status dos achados">
           {FILTERS.map(({ id, label }) => <button key={id} type="button" data-grab-option
             className="history-filter" aria-pressed={status === id}

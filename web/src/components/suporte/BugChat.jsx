@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Send, Loader2, CheckCircle2, Archive, RotateCcw, Image as ImageIcon, X } from 'lucide-react';
+import { useDragToScroll } from '../../hooks/useDragToScroll';
 import { TICKET_SUBJECTS } from './useSupport';
 
 function formatDateTime(isoString) {
@@ -24,6 +25,7 @@ export function BugChat({
   const [replyText, setReplyText] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
   const messagesEndRef = useRef(null);
+  const scroll = useDragToScroll();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -51,9 +53,9 @@ export function BugChat({
 
   return (
     <div className="flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full relative">
-      <div className="surface-solid rounded-3xl flex flex-col h-full overflow-hidden shadow-sm border border-solid-border">
+      <div className="bug-chat-card surface-solid rounded-3xl flex flex-col h-full overflow-hidden shadow-sm border border-solid-border">
 
-        <div className="p-5 md:p-6 border-b border-solid-border bg-solid-panel shrink-0 flex flex-col gap-3">
+        <div className="bug-chat-head p-5 md:p-6 border-b border-solid-border bg-solid-panel shrink-0 flex flex-col gap-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
@@ -131,7 +133,7 @@ export function BugChat({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar p-6 flex flex-col gap-4">
+        <div {...scroll.dragProps} className="bug-chat-scroll flex-1 overflow-y-auto no-scrollbar p-6 flex flex-col gap-4">
           {ticket.messages?.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-xs font-semibold text-ink-muted opacity-60">
               Nenhuma resposta registrada ainda. Envie uma mensagem abaixo.
@@ -159,7 +161,7 @@ export function BugChat({
         </div>
 
         {canReply ? (
-          <form onSubmit={handleSubmit} className="p-4 border-t border-solid-border bg-solid/80 backdrop-blur-sm shrink-0 flex gap-3">
+          <form onSubmit={handleSubmit} className="bug-chat-form p-4 border-t border-solid-border bg-solid/80 backdrop-blur-sm shrink-0 flex gap-3">
             <input
               type="text"
               value={replyText}
@@ -168,12 +170,12 @@ export function BugChat({
               className="pos-input flex-1 h-12"
             />
             <button
-              type="submit"
+              type="submit" aria-label="Enviar resposta"
               disabled={!replyText.trim() || isSending}
               className="btn-primary px-6 h-12! disabled:opacity-50 cursor-pointer flex items-center gap-2"
             >
               {isSending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-              Enviar
+              <span className="bug-action-label">Enviar</span>
             </button>
           </form>
         ) : (
@@ -185,6 +187,8 @@ export function BugChat({
 
       {previewOpen && ticket.imageBase64 && (
         <div
+          data-bug-image-preview
+          onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setPreviewOpen(false); } }}
           className="fixed inset-0 z-80 bg-black/80 backdrop-blur-md flex items-center justify-center p-6 animate-in fade-in duration-200"
           onClick={() => setPreviewOpen(false)}
         >

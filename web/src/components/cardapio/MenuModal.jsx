@@ -1,3 +1,4 @@
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
@@ -100,9 +101,10 @@ export function MenuModal({ onClose }) {
               <h1 id={titleId} className="operation-title">{isForm ? (formData.id ? 'Editar produto' : 'Novo produto') : 'Cardápio PDV'}</h1>
               {!isForm && <p className="operation-subtitle">Produtos, preços e ficha técnica</p>}
             </div>
-            {!isForm && <button type="button" className="btn-primary lost-new" onClick={() => edit(null)}>
-              <Plus size={16} aria-hidden="true" /> Novo produto
+            {!isForm && <button type="button" aria-label="Novo produto" title="Novo produto" className="btn-primary lost-new" onClick={() => edit(null)}>
+              <Plus size={16} aria-hidden="true" /><span className="workspace-action-label">Novo produto</span>
             </button>}
+            <ModuleChatButton />
           </header>
 
           <div className={isForm ? 'hidden' : 'lost-list-host'}>

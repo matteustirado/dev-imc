@@ -11,6 +11,7 @@ import { CheckoutModal } from '../components/checkout/CheckoutModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
 import { CloseModal } from '../components/fechamento/CloseModal';
 import { LockerManagerModal } from '../components/armarios/LockerManagerModal';
+import { WorkspaceSectionMotion } from '../hooks/useSpatialMorph';
 import { QuickNavBar } from '../components/dashboard/QuickNavBar';
 import { OpenShiftModal } from '../components/caixa/OpenShiftModal';
 import { StageReveal } from '../components/common/StageReveal';
@@ -52,7 +53,7 @@ async function resolveTargetPdvScreen() {
   };
 }
 
-export function Operational({ unitId, currentView }) {
+export function Operational({ unitId }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isDeveloper = user?.role === 'DEVELOPER';
@@ -90,8 +91,9 @@ export function Operational({ unitId, currentView }) {
       setShowDevOpenShift(true);
       return;
     }
-    const rect = e?.currentTarget ? e.currentTarget.getBoundingClientRect() : null;
-    setActiveModalConfig({ id, rect, tab });
+    const anchor = e?.currentTarget ?? null;
+    const rect = anchor?.getBoundingClientRect() ?? null;
+    setActiveModalConfig({ id, rect, tab, motion: { anchor, openRect: rect, returnRect: rect } });
   };
 
   const handleOpenPdvWindow = async (e) => {
@@ -160,7 +162,10 @@ export function Operational({ unitId, currentView }) {
       setShowDevOpenShift(true);
       return;
     }
-    setActiveModalConfig({ id: moduleId, rect: null, tab: null });
+    setActiveModalConfig((previous) => ({
+      id: moduleId, rect: null, tab: null,
+      motion: { ...previous?.motion, openRect: null }
+    }));
   };
 
   const isHistoryActive = activeModalConfig?.id === 'historico';
@@ -205,14 +210,7 @@ export function Operational({ unitId, currentView }) {
 
   return (
     <>
-      <StageReveal className="pointer-events-auto w-[min(1320px,calc(100vw-24px))] md:w-[min(1320px,calc(100vw-64px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-6 py-1">
-
-        <QuickNavBar
-          activeGroup={activeGroup}
-          activeModule={activeModalConfig?.id}
-          onSwitch={handleQuickSwitch}
-          currentView={currentView}
-        />
+      <StageReveal className="workspace-operational pointer-events-auto w-[min(1320px,calc(100vw-24px))] md:w-[min(1320px,calc(100vw-64px))] max-h-full overflow-y-auto no-scrollbar flex flex-col gap-4 md:gap-6 py-1">
 
         <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6 lg:h-72.5 shrink-0">
 
@@ -390,7 +388,8 @@ export function Operational({ unitId, currentView }) {
         </div>
       </StageReveal>
 
-      <div className="contents pointer-events-auto">
+      <WorkspaceSectionMotion.Provider value={activeModalConfig?.motion ?? null}>
+      <div className="workspace-module contents pointer-events-auto" data-open={Boolean(activeGroup) || undefined} data-module={activeModalConfig?.id}>
         {showDevOpenShift && !isShiftOpen && (
           <div
             className="fixed inset-0 z-70 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md"
@@ -411,6 +410,8 @@ export function Operational({ unitId, currentView }) {
         {activeModalConfig?.id === 'armarios' && <LockerManagerModal originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'historico' && <HistoryModal onClose={handleCloseModal} />}
       </div>
+      </WorkspaceSectionMotion.Provider>
+      <QuickNavBar activeGroup={activeGroup} activeModule={activeModalConfig?.id} onSwitch={handleQuickSwitch} />
     </>
   );
 }

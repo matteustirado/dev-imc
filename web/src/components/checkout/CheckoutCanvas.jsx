@@ -6,19 +6,18 @@ import {
   QrCode,
   Trash2,
   Receipt,
-  Plus,
   PlusCircle,
   Check,
   CheckCircle2,
   X,
   ChevronDown,
   Loader2,
-  Smartphone,
   Percent,
   Clock,
   Send
 } from 'lucide-react';
 import { formatCurrency } from '../checkin/useCheckIn';
+import { NfcButton } from '../common/NfcButton';
 
 function sanitizeNonNegativeDecimal(raw) {
   const normalized = String(raw ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
@@ -39,6 +38,7 @@ export function CheckoutCanvas({ checkout }) {
 
   const dropdownRef = useRef(null);
   const dropdownId = useId();
+  const searchCodeId = useId();
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -96,7 +96,7 @@ export function CheckoutCanvas({ checkout }) {
     <div className="flex flex-col gap-4 min-h-0 min-w-0">
 
       <div className="flex flex-col gap-2 shrink-0">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2.5 md:gap-3">
 
           {state.linkedWristbands.map((wb) => {
             const isReturned = Boolean(state.wristbandReturnStatus?.[wb.checkInId]);
@@ -104,9 +104,9 @@ export function CheckoutCanvas({ checkout }) {
             return (
               <div
                 key={wb.checkInId}
-                className="min-h-17 col-span-1 p-3 rounded-2xl border-2 border-success/70 bg-success-soft flex items-center gap-2.5 shrink-0"
+                className="min-h-17 min-w-0 p-2.5 md:p-3 rounded-2xl border-2 border-success/70 bg-success-soft grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 md:flex md:gap-2.5"
               >
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-success text-white shadow-sm">
+                <div className="size-6 md:size-10 rounded-lg md:rounded-xl flex items-center justify-center shrink-0 bg-success text-white shadow-sm [&>svg]:size-3.5 md:[&>svg]:size-5">
                   <Fingerprint size={20} />
                 </div>
 
@@ -121,7 +121,7 @@ export function CheckoutCanvas({ checkout }) {
                   <button
                     type="button"
                     onClick={() => actions.toggleWristbandReturned(wb.checkInId)}
-                    className={`h-8 px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer transition-colors border ${
+                    className={`order-last md:order-none col-span-full h-8 px-1.5 md:px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 cursor-pointer transition-colors border ${
                       isReturned
                         ? 'bg-success text-white border-success'
                         : 'bg-sky-500/15 text-sky-400 border-sky-400/40 hover:bg-sky-500 hover:text-white'
@@ -136,7 +136,7 @@ export function CheckoutCanvas({ checkout }) {
                 <button
                   type="button"
                   onClick={() => actions.handleRemoveWristband(wb.checkInId)}
-                  className="w-8 h-8 rounded-xl bg-current/10 hover:bg-danger text-ink-muted hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className="size-6 md:size-8 rounded-lg md:rounded-xl bg-current/10 hover:bg-danger text-ink-muted hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                   title={`Remover comanda ${wb.comandaCode} do checkout`}
                   aria-label={`Remover comanda ${wb.comandaCode} do checkout`}
                 >
@@ -147,67 +147,46 @@ export function CheckoutCanvas({ checkout }) {
           })}
 
           {state.linkedWristbands.length < 4 && (
-            <div className={`h-17 flex bg-current/5 border border-dashed border-current/20 rounded-2xl focus-within:border-accent focus-within:border-solid transition-all overflow-hidden p-1.5 gap-1.5 ${state.linkedWristbands.length === 0 ? 'col-span-2' : 'col-span-1'}`}>
-              {state.nfcEnabled && (
-                <button
-                  type="button"
+            <div className="col-span-full flex flex-col gap-2 min-w-0">
+              <label htmlFor={searchCodeId} className="text-xs font-semibold opacity-60 flex items-center gap-2">
+                <Receipt size={14} aria-hidden="true" /> Código da comanda ou armário
+              </label>
+              <form className="flex items-center gap-2.5 min-w-0" onSubmit={(event) => {
+                event.preventDefault();
+                if (state.searchCode.trim() && !state.isLookingUp) actions.handleSearchComanda();
+              }}>
+                <NfcButton
+                  label={state.nfcReader.isScanning ? 'Parar leitura NFC' : 'Buscar com NFC'}
+                  title={state.nfcEnabled ? (state.nfcReader.isScanning ? 'Aproxime a pulseira NFC' : 'Buscar com NFC') : 'NFC desativado nesta unidade'}
+                  active={state.nfcReader.isScanning}
+                  disabled={!state.nfcEnabled}
+                  busy={state.isLookingUp}
                   onClick={actions.handleToggleNfcScan}
-                  disabled={state.isLookingUp}
-                  className={`flex-1 rounded-xl flex items-center justify-center gap-2 px-3 cursor-pointer transition-colors min-w-0 ${
-                    state.nfcReader.isScanning
-                      ? 'bg-accent text-white animate-pulse'
-                      : 'bg-current/5 hover:bg-current/10'
-                  }`}
-                >
-                  <div className="shrink-0">
-                    {state.isLookingUp ? (
-                      <Loader2 size={16} className="animate-spin" />
-                    ) : state.nfcReader.isScanning && state.nfcReader.supportsWebNfc ? (
-                      <Smartphone size={16} />
-                    ) : (
-                      <Plus size={16} className={state.nfcReader.isScanning ? '' : 'opacity-50'} />
-                    )}
-                  </div>
-                  <strong className="text-xs truncate">
-                    {state.nfcReader.isScanning
-                      ? 'Aproxime NFC...'
-                      : state.linkedWristbands.length === 0
-                        ? 'Ler Pulseira NFC'
-                        : 'Ler NFC'}
-                  </strong>
-                </button>
-              )}
-
-              <div className={`flex bg-current/10 rounded-xl border border-transparent focus-within:border-accent overflow-hidden shrink-0 ${
-                !state.nfcEnabled
-                  ? 'flex-1'
-                  : state.linkedWristbands.length === 0
-                    ? 'w-52'
-                    : 'w-32'
-              }`}>
+                />
                 <input
+                  id={searchCodeId}
                   type="text"
-                  placeholder="CÓD. / ARMÁRIO"
+                  placeholder="Digite o código"
                   value={state.searchCode}
-                  onChange={(e) => actions.setSearchCode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => e.key === 'Enter' && actions.handleSearchComanda()}
+                  onChange={(event) => actions.setSearchCode(event.target.value.toUpperCase())}
                   maxLength={12}
-                  className="w-full h-full text-center bg-transparent text-current text-xs font-bold uppercase outline-none px-2 placeholder:opacity-40"
+                  className="pos-input h-14! rounded-2xl! px-5 text-base! font-semibold flex-1 min-w-0"
                 />
                 <button
-                  type="button"
-                  onClick={actions.handleSearchComanda}
+                  type="submit"
+                  aria-label="Buscar pelo código"
                   disabled={!state.searchCode.trim() || state.isLookingUp}
-                  className="px-3 bg-accent/20 hover:bg-accent text-accent hover:text-white transition-colors cursor-pointer disabled:opacity-30 flex items-center justify-center"
+                  className="btn-primary size-11! p-0! rounded-xl! shrink-0 cursor-pointer disabled:opacity-30"
                 >
-                  {state.isLookingUp ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} strokeWidth={3} />}
+                  {state.isLookingUp ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} strokeWidth={2.5} />}
                 </button>
-              </div>
+              </form>
             </div>
           )}
 
         </div>
 
+        {state.nfcReader.isScanning && <p role="status" className="text-xs text-work-muted">Aproxime a pulseira NFC.</p>}
         {(state.lookupError || state.nfcReader.readerError) && (
           <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/30 px-3.5 py-2.5 rounded-xl">
             {state.lookupError || state.nfcReader.readerError}
