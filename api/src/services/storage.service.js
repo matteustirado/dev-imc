@@ -17,6 +17,7 @@ export const ALLOWED_MEDIA_FOLDERS = new Set([
   'support',
   'wallpapers',
   'site',
+  'dj-playlists',
   'clients'
 ]);
 

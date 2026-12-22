@@ -1,4 +1,5 @@
 import prisma from '../../config/db.js';
+import { effectiveDuration } from './trackTiming.js';
 import { broadcastPublicSiteUpdate } from '../publicEvents.service.js';
 import { formatRioIsoTimestamp, getRioDateString } from '../../utils/siteDefaults.js';
 import { getOrCreateDjSettings, formatDjSettings } from './settings.service.js';
@@ -26,7 +27,7 @@ function withUnitLock(unitId, task) {
   const prev = unitLocks.get(unitId) || Promise.resolve();
   const next = prev.catch(() => {}).then(task);
   unitLocks.set(unitId, next);
-  next.finally(() => {
+  next.catch(() => {}).finally(() => {
     if (unitLocks.get(unitId) === next) {
       unitLocks.delete(unitId);
     }
@@ -78,13 +79,15 @@ function formatTrackBrief(track) {
     title: track.title,
     artist: track.artist,
     thumbnailUrl: track.thumbnailUrl || null,
-    durationSec: track.durationSec || 0,
+    durationSec: effectiveDuration(track),
+    startSec: track.startSec ?? 0,
+    endSec: track.endSec ?? null,
     status: track.status,
     loudnessDb:
       track.loudnessDb !== null && track.loudnessDb !== undefined
         ? Number(track.loudnessDb)
         : null,
-    manualGainDb: Number(track.manualGainDb || 0),
+    manualGainDb: 0,
     allowInJukebox: Boolean(track.allowInJukebox)
   };
 }
@@ -115,6 +118,8 @@ const TRACK_SELECT = {
   artist: true,
   thumbnailUrl: true,
   durationSec: true,
+  startSec: true,
+  endSec: true,
   status: true,
   loudnessDb: true,
   manualGainDb: true,
@@ -204,22 +209,9 @@ function selectTrackFromPlaylist({ playlist, tracks, currentTrackId = null, excl
   const excluded = new Set(excludeTrackIds.filter(Boolean));
   if (currentTrackId) excluded.add(currentTrackId);
 
-  if (playlist.shuffle) {
-    const candidates = tracks.filter((t) => !excluded.has(t.id));
-    const pool = candidates.length > 0 ? candidates : tracks;
-    const randomIndex = Math.floor(Math.random() * pool.length);
-    return pool[randomIndex] || null;
-  }
-
-  if (currentTrackId) {
-    const currentIndex = tracks.findIndex((t) => t.id === currentTrackId);
-    if (currentIndex >= 0) {
-      return tracks[(currentIndex + 1) % tracks.length];
-    }
-  }
-
-  const firstAllowed = tracks.find((t) => !excluded.has(t.id));
-  return firstAllowed || tracks[0];
+  const candidates = tracks.filter(t => !excluded.has(t.id));
+  const pool = candidates.length ? candidates : tracks.filter(t => !excludeTrackIds.includes(t.id));
+  return pool[Math.floor(Math.random()*pool.length)] || null;
 }
 
 async function computeNextTrackInTx(tx, { unitId, currentTrackId, activePlaylistId, excludeTrackIds = [] }) {
@@ -268,13 +260,18 @@ async function computeNextTrackInTx(tx, { unitId, currentTrackId, activePlaylist
 function scheduleAutoAdvance(unitId, state) {
   clearAdvanceTimer(unitId);
 
+  if (state?.guestDj) {
+    const end = new Date(state.guestDj.endsAt).getTime();
+    const timer = setTimeout(() => { advanceTimers.delete(unitId); advancePlaybackInternal(unitId, { reason: 'GUEST_ENDED' }).catch(err => console.error('[DJ Guest Expiry]', err)); }, Math.max(100, end - Date.now()));
+    timer.unref?.(); advanceTimers.set(unitId, timer); return;
+  }
   if (!state?.isPlaying || !state?.currentTrack || !state?.startedAt) return;
   if (!hasConnectedDisplay(unitId)) return;
 
-  const durationSec = Math.max(5, Number(state.currentTrack.durationSec || 0));
+  const durationSec = Math.max(1, Number(state.currentTrack.durationSec || 0));
   const startedAtMs = new Date(state.startedAt).getTime();
   const elapsedMs = Math.max(0, Date.now() - startedAtMs);
-  const remainingMs = Math.max(1000, durationSec * 1000 - elapsedMs + AUTO_ADVANCE_BUFFER_MS);
+  const remainingMs = Math.max(1000, durationSec * 1000 - elapsedMs + (state.currentTrack.endSec != null ? 0 : AUTO_ADVANCE_BUFFER_MS));
   const expectedTrackId = state.currentTrack.id;
 
   const timer = setTimeout(() => {
@@ -295,7 +292,7 @@ function scheduleAutoAdvance(unitId, state) {
 }
 
 export async function buildConductorSnapshot(unitId, req = null) {
-  const [settingsRecord, state, pendingQueue, recentHistory] = await Promise.all([
+  const [settingsRecord, state, pendingQueue, recentHistory, guestDjs] = await Promise.all([
     getOrCreateDjSettings(unitId),
     prisma.djPlaybackState.upsert({
       where: { unitId },
@@ -317,11 +314,12 @@ export async function buildConductorSnapshot(unitId, req = null) {
       include: { track: { select: TRACK_SELECT } },
       orderBy: [{ finishedAt: 'desc' }, { updatedAt: 'desc' }],
       take: 20
-    })
+    }),
+    prisma.djGuest.findMany({ where: { unitId }, select: { id: true, name: true }, orderBy: { name: 'asc' }, take: 500 })
   ]);
 
   const nowMs = Date.now();
-  const durationSec = state.currentTrack?.durationSec || 0;
+  const durationSec = effectiveDuration(state.currentTrack);
   const startedAtMs = state.startedAt ? new Date(state.startedAt).getTime() : null;
   const elapsedSec =
     state.isPlaying && startedAtMs !== null
@@ -341,6 +339,9 @@ export async function buildConductorSnapshot(unitId, req = null) {
 
   return {
     serverNowMs: nowMs,
+    muted: Boolean(state.muted),
+    guestDjs,
+    guestDj: state.guestDjName && state.guestDjEndsAt ? { name: state.guestDjName, endsAt: state.guestDjEndsAt.toISOString() } : null,
     settings: formatDjSettings(settingsRecord, req),
     displayCount,
     displayOnline: displayCount > 0,
@@ -400,6 +401,7 @@ async function advancePlaybackInternal(
   return withUnitLock(unitId, async () => {
     const settings = await getOrCreateDjSettings(unitId);
     if (!settings.djEnabled) {
+      if (reason === 'GUEST_ENDED') await prisma.djPlaybackState.updateMany({ where: {unitId, guestDjEndsAt: {lte:new Date()}}, data: {guestDjName:null,guestDjEndsAt:null} });
       clearAdvanceTimer(unitId);
       return buildConductorSnapshot(unitId);
     }
@@ -409,13 +411,17 @@ async function advancePlaybackInternal(
     const outcome = await prisma.$transaction(async (tx) => {
       const state = await getOrCreatePlaybackState(tx, unitId);
 
+      if (state.guestDjEndsAt && state.guestDjEndsAt > new Date()) return { skippedAsStale: true };
+      if (state.guestDjEndsAt) await tx.djPlaybackState.update({ where: { unitId }, data: { guestDjName: null, guestDjEndsAt: null } });
       if (expectedTrackId && state.currentTrackId !== expectedTrackId) {
         return { skippedAsStale: true };
       }
 
       const now = new Date();
 
-      if (state.currentQueueItem) {
+      if (state.currentQueueItem && forcePlaylistId && state.currentQueueItem.source === 'JUKEBOX') {
+        await tx.djQueueItem.update({ where: {id:state.currentQueueItem.id}, data:{status:'PENDING',startedAt:null} });
+      } else if (state.currentQueueItem) {
         const nextStatus =
           reason === 'SKIPPED'
             ? 'SKIPPED'
@@ -464,7 +470,7 @@ async function advancePlaybackInternal(
         take: 25
       });
 
-      for (const item of pendingItems) {
+      for (const item of forcePlaylistId ? [] : pendingItems) {
         if (excludeTrackIds.includes(item.trackId) || !isTrackEligibleNow(item.track, now)) {
           await tx.djQueueItem.update({
             where: { id: item.id },
@@ -568,7 +574,9 @@ async function advancePlaybackInternal(
     }
 
     if (outcome.skippedAsStale) {
-      return buildConductorSnapshot(unitId);
+      const snapshot = await buildConductorSnapshot(unitId);
+      scheduleAutoAdvance(unitId, snapshot);
+      return snapshot;
     }
 
     return broadcastConductorState(unitId, `advance_${reason.toLowerCase()}`);
@@ -590,6 +598,7 @@ export async function startPlayback({ unitId, actorId }) {
       include: STATE_INCLUDE
     });
 
+    if (currentState?.guestDjEndsAt > new Date()) throw { status: 409, message: 'DJ convidado em apresentação.' };
     if (currentState?.currentTrack && currentState.currentTrack.status === 'ACTIVE') {
       const effectivePlaylistId =
         currentState.manualPlaylistId || currentState.activePlaylistId || null;
@@ -683,7 +692,7 @@ export async function overrideQueueWithTrack({ unitId, actorId, trackId, playNow
     throw { status: 404, message: 'Faixa não encontrada no acervo desta unidade.' };
   }
 
-  if (track.status !== 'ACTIVE') {
+  if (!isTrackEligibleNow(track)) {
     throw { status: 400, message: 'Apenas faixas com status Ativa podem ser inseridas na fila.' };
   }
 
@@ -832,7 +841,7 @@ export async function switchActivePlaylist({ unitId, actorId, playlistId, playIm
     where: { id: playlistId, unitId, isActive: true },
     include: {
       items: {
-        include: { track: { select: { id: true, status: true } } }
+        include: { track: { select: TRACK_SELECT } }
       }
     }
   });
@@ -841,7 +850,7 @@ export async function switchActivePlaylist({ unitId, actorId, playlistId, playIm
     throw { status: 404, message: 'Playlist não encontrada ou desativada.' };
   }
 
-  const activeCount = playlist.items.filter((i) => i.track?.status === 'ACTIVE').length;
+  const activeCount = playlist.items.filter((i) => isTrackEligibleNow(i.track)).length;
   if (activeCount === 0) {
     throw { status: 400, message: 'Adicione pelo menos uma música ativa nesta playlist antes de ativá-la.' };
   }
@@ -849,6 +858,7 @@ export async function switchActivePlaylist({ unitId, actorId, playlistId, playIm
   await withUnitLock(unitId, async () => {
     await prisma.$transaction(async (tx) => {
       const state = await getOrCreatePlaybackState(tx, unitId);
+      if (state.guestDjEndsAt > new Date()) throw { status: 409, message: 'Aguarde o encerramento do DJ convidado para trocar a playlist.' };
       const nextPlan = await computeNextTrackInTx(tx, {
         unitId,
         currentTrackId: state.currentTrackId,
@@ -926,6 +936,7 @@ export async function handleDisplayConnected(unitId) {
 
     const snapshot = await buildConductorSnapshot(unitId);
 
+    if (snapshot.guestDj) { scheduleAutoAdvance(unitId, snapshot); return; }
     if (snapshot.isPlaying && snapshot.currentTrack) {
       scheduleAutoAdvance(unitId, snapshot);
       invalidateNowPlayingCache(unitId);
@@ -1142,34 +1153,37 @@ export async function getPublicNowPlaying(unitId) {
       select: {
         isPlaying: true,
         startedAt: true,
+        guestDjName: true,
+        guestDjEndsAt: true,
         currentTrack: {
           select: {
             title: true,
             artist: true,
             thumbnailUrl: true,
-            durationSec: true
+            durationSec: true,
+            startSec: true,
+            endSec: true
           }
         }
       }
     })
   ]);
 
+  const guest = playback?.guestDjEndsAt > new Date() && playback.guestDjName;
   const canDisplay =
     Boolean(siteConfig?.nowPlayingVisible) &&
     Boolean(djSettings?.djEnabled) &&
-    Boolean(playback?.isPlaying) &&
-    Boolean(playback?.currentTrack) &&
-    hasConnectedDisplay(unitId);
+    (Boolean(guest) || (Boolean(playback?.isPlaying) && Boolean(playback?.currentTrack) && hasConnectedDisplay(unitId)));
 
   const payload = {
     visible: Boolean(siteConfig?.nowPlayingVisible),
     isPlaying: canDisplay,
     track: canDisplay
-      ? {
+      ? guest ? { title: guest, artist: 'DJ ao vivo', thumbnailUrl: null, durationSec: 0, startedAt: null } : {
           title: playback.currentTrack.title,
           artist: playback.currentTrack.artist,
           thumbnailUrl: playback.currentTrack.thumbnailUrl || null,
-          durationSec: playback.currentTrack.durationSec || 0,
+          durationSec: effectiveDuration(playback.currentTrack),
           startedAt: playback.startedAt ? formatRioIsoTimestamp(playback.startedAt) : null
         }
       : null,
@@ -1182,4 +1196,37 @@ export async function getPublicNowPlaying(unitId) {
   });
 
   return payload;
+}
+
+export async function setConductorMute({ unitId, actorId, muted }) {
+  return withUnitLock(unitId, async () => {
+    await prisma.$transaction(async tx => {
+      const state = await getOrCreatePlaybackState(tx, unitId);
+      await tx.djPlaybackState.update({ where: { unitId }, data: { muted } });
+      await tx.auditEvent.create({ data: { unitId, actorId, action: 'DJ_AUDIO_MUTE_CHANGED', entityType: 'DjPlaybackState', entityId: state.id, details: { muted } } });
+    });
+    return broadcastConductorState(unitId, 'mute_changed');
+  });
+}
+
+export async function startGuestDj({ unitId, actorId, name, hours }) {
+  return withUnitLock(unitId, async () => {
+    const settings = await getOrCreateDjSettings(unitId);
+    if (!settings.djEnabled) throw { status: 400, message: 'Modo DJ desativado.' };
+    const normalized = name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+    const endsAt = new Date(Date.now() + hours * 3600000);
+    await prisma.$transaction(async tx => {
+      const state = await getOrCreatePlaybackState(tx, unitId);
+      const guest = await tx.djGuest.upsert({ where: { unitId_normalized: { unitId, normalized } }, update: {}, create: { unitId, name, normalized } });
+      if (state.currentQueueItemId) await tx.djQueueItem.updateMany({ where: { id: state.currentQueueItemId, unitId, status: 'PLAYING' }, data: { status: 'PENDING', startedAt: null } });
+      await tx.djPlaybackState.update({ where: { unitId }, data: { guestDjName: guest.name, guestDjEndsAt: endsAt, isPlaying: false, currentTrackId: null, currentQueueItemId: null, nextTrackId: null, startedAt: null } });
+      await tx.auditEvent.create({ data: { unitId, actorId, action: 'DJ_GUEST_STARTED', entityType: 'DjPlaybackState', entityId: state.id, details: { name: guest.name, endsAt: endsAt.toISOString() } } });
+    });
+    return broadcastConductorState(unitId, 'guest_started');
+  });
+}
+
+export async function restoreGuestDjTimers() {
+  const states = await prisma.djPlaybackState.findMany({ where: { guestDjEndsAt: { not: null } }, select: { unitId: true } });
+  for (const {unitId} of states) scheduleAutoAdvance(unitId, await buildConductorSnapshot(unitId));
 }

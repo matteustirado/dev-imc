@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useScrollGrab } from '../../../hooks/useScrollGrab';
 import {
   ListOrdered,
   History,
@@ -31,6 +32,7 @@ export function DjQueuePanel({
   vetoMutation,
   onError
 }) {
+  const queueDrag = useScrollGrab();
   const [view, setView] = useState('queue');
   const [vetoTarget, setVetoTarget] = useState(null);
   const [vetoReason, setVetoReason] = useState('');
@@ -56,38 +58,34 @@ export function DjQueuePanel({
   };
 
   return (
-    <div className="surface-glass rounded-3xl md:rounded-4xl p-5 md:p-6 flex flex-col gap-4 min-h-0 overflow-hidden relative">
+    <div className="dj-queue-panel surface-glass rounded-3xl md:rounded-4xl p-5 md:p-6 flex flex-col gap-4 min-h-0 overflow-hidden relative">
       <div className="flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1.5 bg-black/25 p-1 rounded-2xl border border-white/10">
+        <div className="dj-queue-heading flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setView('queue')}
-            className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-              view === 'queue' ? 'bg-accent text-white shadow-sm' : 'opacity-70 hover:opacity-100'
-            }`}
+            onClick={() => setView('queue')} aria-pressed={view==='queue'}
+            className="dj-queue-tab h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <ListOrdered size={13} />
-            <span>Fila ({queue.length})</span>
+            <span>Fila</span>
           </button>
 
           <button
             type="button"
-            onClick={() => setView('history')}
-            className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-              view === 'history' ? 'bg-accent text-white shadow-sm' : 'opacity-70 hover:opacity-100'
-            }`}
+            onClick={() => setView('history')} aria-pressed={view==='history'}
+            className="dj-queue-tab h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <History size={13} />
             <span>Histórico</span>
           </button>
         </div>
 
-        <span className="text-[10.5px] font-semibold opacity-60 hidden sm:inline">
-          Override → Jukebox → Playlist
+        <span className="dj-queue-priority text-[10.5px] font-semibold opacity-60 hidden sm:inline">
+          DJ · Jukebox · Playlist
         </span>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-2 pr-0.5">
+      <div {...queueDrag} className="dj-queue-list flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-2 pr-0.5">
         {view === 'queue' ? (
           queue.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 py-10 opacity-65">
@@ -104,7 +102,7 @@ export function DjQueuePanel({
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors shrink-0"
+                  className="dj-queue-row flex items-center justify-between gap-3 p-2.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors shrink-0"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <span className="w-5 text-center text-[11px] font-mono font-bold opacity-50 shrink-0">
@@ -116,7 +114,7 @@ export function DjQueuePanel({
                         src={track.thumbnailUrl}
                         alt={track.title}
                         loading="lazy"
-                        className="w-12 h-8 rounded-lg object-cover bg-black/40 shrink-0"
+                        className="w-12 aspect-video rounded-lg object-cover bg-black/40 shrink-0"
                       />
                     ) : (
                       <div className="w-12 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">

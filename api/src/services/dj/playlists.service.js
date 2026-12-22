@@ -1,10 +1,17 @@
 import { z } from 'zod';
 import prisma from '../../config/db.js';
+import { processSiteImageBufferToWebp } from '../../utils/fileSecurity.js';
+import { uploadProcessedWebp, deleteMediaKey, extractMediaKey } from '../storage.service.js';
+
+const trackIdsSchema = z.array(z.string().uuid()).max(5000).optional();
+const coverSchema = z.string().max(7 * 1024 * 1024).nullable().optional();
 
 const COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 export const createPlaylistSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome da playlist.').max(120),
+  trackIds: trackIdsSchema,
+  coverData: coverSchema,
   description: z.string().trim().max(500).nullable().optional(),
   color: z.string().regex(COLOR_REGEX, 'Cor inválida.').nullable().optional(),
   shuffle: z.boolean().optional(),
@@ -13,6 +20,8 @@ export const createPlaylistSchema = z.object({
 
 export const updatePlaylistSchema = z.object({
   name: z.string().trim().min(1, 'Informe o nome da playlist.').max(120).optional(),
+  trackIds: trackIdsSchema,
+  coverData: coverSchema,
   description: z.string().trim().max(500).nullable().optional(),
   color: z.string().regex(COLOR_REGEX, 'Cor inválida.').nullable().optional(),
   shuffle: z.boolean().optional(),
@@ -85,8 +94,9 @@ export function formatDjPlaylist(record) {
     unitId: record.unitId,
     name: record.name,
     description: record.description || null,
+    coverUrl: record.coverUrl || null,
     color: record.color || '#3b82f6',
-    shuffle: Boolean(record.shuffle),
+    shuffle: true,
     isActive: Boolean(record.isActive),
     tracksCount: items.length,
     activeTracksCount: activeItems.length,
@@ -135,14 +145,17 @@ export async function createUnitPlaylist({ unitId, actorId, payload }) {
 
   const data = parsed.data;
 
-  const created = await prisma.$transaction(async (tx) => {
+  const cover = await prepareCover(data.coverData, unitId);
+  let created;
+  try { created = await prisma.$transaction(async (tx) => {
     const playlist = await tx.djPlaylist.create({
       data: {
         unitId,
         name: data.name,
         description: data.description || null,
         color: data.color || '#3b82f6',
-        shuffle: data.shuffle ?? false,
+        shuffle: true,
+        coverUrl: cover?.value ?? null,
         isActive: data.isActive ?? true
       },
       include: PLAYLIST_INCLUDE
@@ -162,9 +175,9 @@ export async function createUnitPlaylist({ unitId, actorId, payload }) {
       }
     });
 
-    return playlist;
-  });
-
+    await replaceItems(tx, unitId, playlist.id, data.trackIds);
+    return tx.djPlaylist.findUnique({ where: { id: playlist.id }, include: PLAYLIST_INCLUDE });
+  }); } catch (error) { if (cover?.uploadedKey) await deleteMediaKey(cover.uploadedKey).catch(()=>{}); throw error; }
   return formatDjPlaylist(created);
 }
 
@@ -204,14 +217,17 @@ export async function updateUnitPlaylist({ unitId, actorId, playlistId, payload 
     }
   }
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const cover = await prepareCover(data.coverData, unitId);
+  let updated;
+  try { updated = await prisma.$transaction(async (tx) => {
     const playlist = await tx.djPlaylist.update({
       where: { id: existing.id },
       data: {
         ...(data.name !== undefined ? { name: data.name } : {}),
         ...(data.description !== undefined ? { description: data.description || null } : {}),
         ...(data.color !== undefined ? { color: data.color || '#3b82f6' } : {}),
-        ...(data.shuffle !== undefined ? { shuffle: data.shuffle } : {}),
+        shuffle: true,
+        ...(data.coverData !== undefined ? { coverUrl: cover?.value ?? null } : {}),
         ...(data.isActive !== undefined ? { isActive: data.isActive } : {})
       },
       include: PLAYLIST_INCLUDE
@@ -245,9 +261,10 @@ export async function updateUnitPlaylist({ unitId, actorId, playlistId, payload 
       }
     });
 
-    return playlist;
-  });
-
+    await replaceItems(tx, unitId, playlist.id, data.trackIds);
+    return tx.djPlaylist.findUnique({ where: { id: playlist.id }, include: PLAYLIST_INCLUDE });
+  }); } catch(error) { if(cover?.uploadedKey) await deleteMediaKey(cover.uploadedKey).catch(()=>{}); throw error; }
+  if(data.coverData !== undefined) { const oldKey=extractMediaKey(existing.coverUrl,unitId); if(oldKey?.startsWith('dj-playlists/')) await deleteMediaKey(oldKey).catch(()=>{}); }
   return formatDjPlaylist(updated);
 }
 
@@ -570,4 +587,28 @@ export async function activateUnitPlaylist({ unitId, actorId, playlistId }) {
     activePlaylistId: playlist.id,
     playlist: formatDjPlaylist(playlist)
   };
+}
+
+async function prepareCover(value, unitId) {
+  if (!value) return null;
+  const match = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(value);
+  if (!match) throw { status: 400, message: 'Imagem de capa inválida.' };
+  const input = Buffer.from(match[1], 'base64');
+  if (input.length > 5*1024*1024) throw { status: 413, message: 'Limite de 5 MB.' };
+  const buffer = await processSiteImageBufferToWebp(input, { maxWidth: 720, quality: 78 });
+  return uploadProcessedWebp({ buffer, unitId, folder: 'dj-playlists' });
+}
+async function replaceItems(tx, unitId, playlistId, ids) {
+  if (ids === undefined) return;
+  const unique = [...new Set(ids)];
+  if (unique.length) {
+    const found = await tx.djTrack.count({ where: { unitId, id: { in: unique } } });
+    if (found !== unique.length) throw { status: 400, message: 'Uma ou mais faixas não pertencem ao acervo desta unidade.' };
+  }
+  const existing = await tx.djPlaylistItem.findMany({ where:{playlistId}, select:{trackId:true,position:true} });
+  const removed = existing.filter(i=>!unique.includes(i.trackId)).map(i=>i.trackId);
+  if(removed.length) await tx.djPlaylistItem.deleteMany({where:{playlistId,trackId:{in:removed}}});
+  const added = unique.filter(id=>!existing.some(i=>i.trackId===id));
+  const start = Math.max(-1,...existing.map(i=>i.position))+1;
+  if(added.length) await tx.djPlaylistItem.createMany({data:added.map((trackId,index)=>({playlistId,trackId,position:start+index})),skipDuplicates:true});
 }

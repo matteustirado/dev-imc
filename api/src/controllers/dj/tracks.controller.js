@@ -5,6 +5,7 @@ import {
   updateUnitTrack,
   deleteUnitTrack
 } from '../../services/dj/tracks.service.js';
+import { syncNextTrackAfterExternalChange } from '../../services/dj/conductor.service.js';
 import { emitToAllDjClients } from '../../services/dj/djNotifier.service.js';
 
 function emitTracksUpdated(req, unitId, action, trackId = null) {
@@ -74,6 +75,7 @@ export const updateTrack = async (req, res) => {
       payload: req.body
     });
     emitTracksUpdated(req, req.user.unitId, 'updated', track.id);
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'track_updated').catch(()=>{});
 
     if (req.body?.manualGainDb !== undefined) {
       emitToAllDjClients(req.user.unitId, 'dj_track_gain_updated', {

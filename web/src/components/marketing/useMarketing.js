@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { socket } from '../../store/connectionStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 
@@ -29,6 +31,7 @@ export function useMarketingSiteConfig() {
     staleTime: 15000
   });
 
+  useEffect(()=>{const refresh=()=>queryClient.invalidateQueries({queryKey:['marketing-site-config']});socket.on('marketing_site_config_updated',refresh);return()=>socket.off('marketing_site_config_updated',refresh);},[queryClient]);
   const saveConfigMutation = useMutation({
     mutationFn: async (payload) => {
       const response = await api.put('/marketing/site-config', payload);

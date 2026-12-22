@@ -34,7 +34,10 @@ export function useDjController(enabled = true) {
       }
       return nextState;
     },
-    enabled
+    enabled,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
+    refetchInterval: 5000
   });
 
   const conductorState = stateQuery.data || null;
@@ -233,7 +236,9 @@ export function useDjController(enabled = true) {
     }
   });
 
-  const isMutating =
+  const muteMutation = useMutation({ mutationFn: async muted => (await api.post('/dj/conductor/mute', {muted})).data, onSuccess: applyReturnedState });
+  const guestMutation = useMutation({ mutationFn: async ({name,hours}) => (await api.post('/dj/conductor/guest', {name,hours})).data, onSuccess: applyReturnedState });
+  const isMutating = muteMutation.isPending || guestMutation.isPending ||
     playMutation.isPending ||
     pauseMutation.isPending ||
     skipMutation.isPending ||
@@ -255,6 +260,6 @@ export function useDjController(enabled = true) {
     overrideMutation,
     vetoMutation,
     activatePlaylistMutation,
-    adjustGainMutation
+    adjustGainMutation, muteMutation, guestMutation
   };
 }

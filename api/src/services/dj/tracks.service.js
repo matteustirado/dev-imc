@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import prisma from '../../config/db.js';
+import { validateTrackTiming } from './trackTiming.js';
 import { extractYoutubeId, fetchYoutubeMetadata } from './youtube.service.js';
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -19,7 +20,9 @@ export const createTrackSchema = z.object({
   title: z.string().trim().min(1, 'Informe o título da música.').max(255),
   artist: z.string().trim().min(1, 'Informe o artista.').max(255),
   thumbnailUrl: z.string().trim().url().nullable().optional(),
-  durationSec: z.number().int().min(1).max(7200).optional(),
+  durationSec: z.number().int().min(1).max(21600).optional(),
+  startSec: z.number().int().min(0).optional(),
+  endSec: z.number().int().min(1).nullable().optional(),
   kind: z.enum(['MUSIC', 'COMMERCIAL']).optional(),
   manualGainDb: z.number().min(-12).max(12).optional(),
   allowedWeekdays: weekdaysSchema,
@@ -32,6 +35,8 @@ export const updateTrackSchema = z.object({
   title: z.string().trim().min(1).max(255).optional(),
   artist: z.string().trim().min(1).max(255).optional(),
   status: z.enum(['ACTIVE', 'UNAVAILABLE', 'ARCHIVED']).optional(),
+  startSec: z.number().int().min(0).optional(),
+  endSec: z.number().int().min(1).nullable().optional(),
   manualGainDb: z.number().min(-12).max(12).optional(),
   allowedWeekdays: weekdaysSchema,
   startsOn: z.string().regex(DATE_ONLY_REGEX).nullable().optional(),
@@ -69,6 +74,8 @@ export function formatDjTrack(record) {
     artist: record.artist,
     thumbnailUrl: record.thumbnailUrl || null,
     durationSec: record.durationSec,
+    startSec: record.startSec ?? 0,
+    endSec: record.endSec ?? null,
     kind: record.kind,
     status: record.status,
     loudnessDb: record.loudnessDb !== null && record.loudnessDb !== undefined ? Number(record.loudnessDb) : null,
@@ -194,6 +201,7 @@ export async function createUnitTrack({ unitId, actorId, payload }) {
     resolvedThumb = resolvedThumb || meta.thumbnailUrl;
   }
 
+  const timing = validateTrackTiming(resolvedDuration, data.startSec ?? 0, data.endSec ?? null);
   const startsOn = parseDateOnly(data.startsOn);
   const endsOn = parseDateOnly(data.endsOn);
   if (startsOn && endsOn && endsOn < startsOn) {
@@ -210,13 +218,14 @@ export async function createUnitTrack({ unitId, actorId, payload }) {
         artist: data.artist,
         thumbnailUrl: resolvedThumb,
         durationSec: resolvedDuration,
+        ...timing,
         kind: data.kind || 'MUSIC',
         status: 'ACTIVE',
         manualGainDb: Number((data.manualGainDb ?? 0).toFixed(2)),
         allowedWeekdays: normalizeWeekdays(data.allowedWeekdays),
         startsOn,
         endsOn,
-        allowInJukebox: data.allowInJukebox ?? true,
+        allowInJukebox: true,
         createdById: actorId
       },
       include: {
@@ -263,6 +272,7 @@ export async function updateUnitTrack({ unitId, actorId, trackId, payload }) {
   }
 
   const data = parsed.data;
+  const timing = validateTrackTiming(existing.durationSec, data.startSec ?? existing.startSec, data.endSec !== undefined ? data.endSec : existing.endSec);
   const nextStartsOn = data.startsOn !== undefined ? parseDateOnly(data.startsOn) : existing.startsOn;
   const nextEndsOn = data.endsOn !== undefined ? parseDateOnly(data.endsOn) : existing.endsOn;
 
@@ -274,6 +284,7 @@ export async function updateUnitTrack({ unitId, actorId, trackId, payload }) {
     const track = await tx.djTrack.update({
       where: { id: existing.id },
       data: {
+        ...timing,
         ...(data.title !== undefined ? { title: data.title } : {}),
         ...(data.artist !== undefined ? { artist: data.artist } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
@@ -281,7 +292,7 @@ export async function updateUnitTrack({ unitId, actorId, trackId, payload }) {
         ...(data.allowedWeekdays !== undefined ? { allowedWeekdays: normalizeWeekdays(data.allowedWeekdays) } : {}),
         ...(data.startsOn !== undefined ? { startsOn: nextStartsOn } : {}),
         ...(data.endsOn !== undefined ? { endsOn: nextEndsOn } : {}),
-        ...(data.allowInJukebox !== undefined ? { allowInJukebox: data.allowInJukebox } : {})
+        allowInJukebox: true
       },
       include: {
         _count: { select: { playlistItems: true } }
@@ -333,13 +344,8 @@ export async function deleteUnitTrack({ unitId, actorId, trackId }) {
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.djQueueItem.deleteMany({
-      where: {
-        unitId,
-        trackId: existing.id,
-        status: 'PENDING'
-      }
-    });
+    const queueReferences = await tx.djQueueItem.count({where:{unitId,trackId:existing.id}});
+    if(queueReferences) throw {status:409,message:'A música possui histórico de pedidos. Arquive a faixa para preservar os registros.'};
 
     await tx.djTrack.delete({
       where: { id: existing.id }

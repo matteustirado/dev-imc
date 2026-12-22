@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
+import { invalidateNowPlayingCache } from '../services/dj/conductor.service.js';
 import { getVoucherCreatorNames } from '../services/voucherAttribution.service.js';
 import { processSiteImageBufferToWebp } from '../utils/fileSecurity.js';
 import {
@@ -433,6 +434,8 @@ export const updateMarketingSiteConfig = async (req, res) => {
     });
 
     invalidatePublicSiteCache();
+    invalidateNowPlayingCache(unitId);
+    req.app.get('io')?.toUnit?.(unitId,'marketing_site_config_updated',{});
 
     return res.json({
       success: true,

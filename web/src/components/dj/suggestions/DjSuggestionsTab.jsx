@@ -1,3 +1,4 @@
+import { useScrollGrab } from '../../../hooks/useScrollGrab';
 import { useMemo, useState } from 'react';
 import {
   Sparkles,
@@ -13,9 +14,9 @@ import {
 import { useDjSuggestions } from './useDjSuggestions';
 
 const STATUS_META = {
-  NEW: { label: 'Nova', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-400' },
-  ADDED: { label: 'Adicionada', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-400' },
-  DISMISSED: { label: 'Descartada', cls: 'bg-white/10 border-white/15 text-white/60' }
+  NEW: { label: 'Nova', cls: 'bg-amber-500/15 border-amber-500/35 text-warning' },
+  ADDED: { label: 'Adicionada', cls: 'bg-emerald-500/15 border-emerald-500/35 text-success' },
+  DISMISSED: { label: 'Descartada', cls: 'bg-white/10 border-white/15 text-ink-muted' }
 };
 
 function formatDate(iso) {
@@ -31,6 +32,7 @@ function formatDate(iso) {
 }
 
 export function DjSuggestionsTab() {
+  const suggestionsDrag = useScrollGrab();
   const { suggestions, counts, isLoading, updateStatusMutation, deleteMutation } =
     useDjSuggestions(true);
 
@@ -59,18 +61,19 @@ export function DjSuggestionsTab() {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-4">
-      <div className="surface-glass rounded-3xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shrink-0">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="dj-suggestions-toolbar surface-solid border border-solid-border rounded-3xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shrink-0">
+        <select aria-label="Filtrar sugestões" className="dj-suggestions-select pos-input glass-select" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="NEW">Novas</option><option value="ADDED">Adicionadas</option><option value="DISMISSED">Descartadas</option><option value="ALL">Todas</option></select>
+        <div className="dj-suggestions-filters flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'NEW', label: `Novas (${counts.NEW})` },
-            { id: 'ADDED', label: `Adicionadas (${counts.ADDED})` },
-            { id: 'DISMISSED', label: `Descartadas (${counts.DISMISSED})` },
-            { id: 'ALL', label: `Todas (${counts.total})` }
+            { id: 'NEW', label: 'Novas' },
+            { id: 'ADDED', label: 'Adicionadas' },
+            { id: 'DISMISSED', label: 'Descartadas' },
+            { id: 'ALL', label: 'Todas' }
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setStatusFilter(tab.id)}
+              onClick={() => setStatusFilter(tab.id)} aria-pressed={statusFilter===tab.id}
               className={`h-9 px-3.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                 statusFilter === tab.id
                   ? 'bg-accent text-white border-accent'
@@ -82,19 +85,10 @@ export function DjSuggestionsTab() {
           ))}
         </div>
 
-        <div className="relative md:w-72">
-          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrar sugestões..."
-            className="w-full h-9 pl-9 pr-3 rounded-xl bg-black/30 border border-white/15 text-xs font-medium outline-none focus:border-accent"
-          />
-        </div>
+        <label className="dj-search md:w-72"><Search size={15}/><input type="search" aria-label="Buscar sugestões" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar sugestões..." /></label>
       </div>
 
-      <div className="flex-1 min-h-0 surface-glass rounded-3xl p-4 overflow-y-auto no-scrollbar flex flex-col gap-2">
+      <div {...suggestionsDrag} className="dj-section-list flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-2">
         {isLoading ? (
           <div className="flex-1 flex items-center justify-center py-12">
             <Loader2 size={24} className="animate-spin text-accent" />
@@ -113,35 +107,33 @@ export function DjSuggestionsTab() {
             return (
               <div
                 key={item.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors shrink-0"
+                className="dj-suggestion-row list-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border transition-colors shrink-0"
               >
-                <div className="min-w-0 flex-1">
+                <div className="dj-suggestion-title min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <strong className="text-sm font-bold truncate">
-                      {item.artist} — {item.title}
+                      {item.title} - {item.artist}
                     </strong>
-                    <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${meta.cls}`}>
-                      {meta.label}
-                    </span>
+                    {item.status!=="NEW"&&<span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${meta.cls}`}>{meta.label}</span>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] opacity-65 mt-1">
+                  <div className="dj-suggestion-date flex flex-wrap items-center gap-3 text-[11px] opacity-65 mt-1">
                     <span>{formatDate(item.createdAt)}</span>
                     {item.whatsapp && (
-                      <span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+                      <span className="inline-flex items-center gap-1 text-success font-semibold">
                         <Phone size={11} /> {item.whatsapp}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="dj-suggestion-actions flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleCopy(item)}
-                    className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                    className="h-8 px-2.5 rounded-xl bg-solid-panel hover:bg-solid-border text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                     title="Copiar Artista - Música"
                   >
-                    {copiedId === item.id ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                    {copiedId === item.id ? <Check size={12} className="text-success" /> : <Copy size={12} />}
                     <span>{copiedId === item.id ? 'Copiado' : 'Copiar'}</span>
                   </button>
 
@@ -150,7 +142,7 @@ export function DjSuggestionsTab() {
                       type="button"
                       disabled={updateStatusMutation.isPending}
                       onClick={() => updateStatusMutation.mutate({ id: item.id, status: 'ADDED' })}
-                      className="h-8 px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 hover:bg-emerald-500 hover:text-black text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                      className="h-8 px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-success hover:bg-emerald-500 hover:text-black text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                       title="Marcar como adicionada ao acervo"
                     >
                       <CheckCircle2 size={12} />
@@ -163,7 +155,7 @@ export function DjSuggestionsTab() {
                       type="button"
                       disabled={updateStatusMutation.isPending}
                       onClick={() => updateStatusMutation.mutate({ id: item.id, status: 'DISMISSED' })}
-                      className="h-8 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                      className="h-8 px-2.5 rounded-xl bg-solid-panel hover:bg-solid-border text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                       title="Descartar sugestão"
                     >
                       <XCircle size={12} />
@@ -171,15 +163,6 @@ export function DjSuggestionsTab() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate(item.id)}
-                    className="w-8 h-8 rounded-xl bg-danger-soft text-danger hover:bg-danger hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                    title="Excluir sugestão"
-                  >
-                    <Trash2 size={13} />
-                  </button>
                 </div>
               </div>
             );

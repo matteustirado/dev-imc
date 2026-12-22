@@ -62,7 +62,7 @@ function formatDateOnly(value) {
 }
 
 function isTrackEligibleForJukebox(track, now = new Date()) {
-  if (!track || track.status !== 'ACTIVE' || !track.allowInJukebox) return false;
+  if (!track || track.status !== 'ACTIVE') return false;
 
   if (Array.isArray(track.allowedWeekdays) && track.allowedWeekdays.length > 0) {
     const todayWeekday = getRioWeekday(now);
@@ -223,8 +223,7 @@ export async function getJukeboxBootstrap(unitId, req = null) {
     prisma.djTrack.findMany({
       where: {
         unitId,
-        status: 'ACTIVE',
-        allowInJukebox: true
+        status: 'ACTIVE'
       },
       orderBy: [{ artist: 'asc' }, { title: 'asc' }]
     })
@@ -267,7 +266,7 @@ export async function getJukeboxBootstrap(unitId, req = null) {
     isWindowOpen,
     displayOnline: displayCount > 0,
     settings: formattedSettings,
-    nowPlaying: playback?.currentTrack
+    nowPlaying: playback?.guestDjEndsAt > now && playback.guestDjName ? { isPlaying: false, guestDj: { name: playback.guestDjName, endsAt: playback.guestDjEndsAt }, track: { title: playback.guestDjName, artist: 'DJ ao vivo', thumbnailUrl: null } } : playback?.currentTrack
       ? {
           isPlaying: Boolean(playback.isPlaying),
           startedAt: playback.startedAt ? playback.startedAt.toISOString() : null,

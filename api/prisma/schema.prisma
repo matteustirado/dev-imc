@@ -2033,6 +2033,8 @@ model DjTrack {
   artist          String            @db.VarChar(255)
   thumbnailUrl    String?           @db.Text
   durationSec     Int
+  startSec        Int               @default(0)
+  endSec          Int?
   kind            DjTrackKind       @default(MUSIC)
   status          DjTrackStatus     @default(ACTIVE)
   loudnessDb      Decimal?          @db.Decimal(6, 2)
@@ -2066,7 +2068,8 @@ model DjPlaylist {
   name          String            @db.VarChar(120)
   description   String?           @db.Text
   color         String?           @db.VarChar(32)
-  shuffle       Boolean           @default(false)
+  coverUrl      String?           @db.MediumText
+  shuffle       Boolean           @default(true)
   isActive      Boolean           @default(true)
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
@@ -2157,6 +2160,9 @@ model DjPlaybackState {
   activePlaylistId       String?
   manualPlaylistId       String?
   isPlaying              Boolean      @default(false)
+  muted                  Boolean      @default(false)
+  guestDjName            String?      @db.VarChar(120)
+  guestDjEndsAt          DateTime?
   startedAt              DateTime?
   lastDisplayHeartbeatAt DateTime?
   updatedAt              DateTime     @updatedAt
@@ -2173,6 +2179,16 @@ model DjPlaybackState {
   @@index([currentQueueItemId])
   @@index([activePlaylistId])
   @@index([manualPlaylistId])
+}
+
+model DjGuest {
+  id          String   @id @default(uuid())
+  unitId      String
+  name        String   @db.VarChar(120)
+  normalized  String   @db.VarChar(120)
+  createdAt   DateTime @default(now())
+
+  @@unique([unitId, normalized])
 }
 
 model DjSuggestion {

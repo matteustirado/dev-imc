@@ -62,6 +62,7 @@ export const updatePlaylist = async (req, res) => {
       action: 'updated',
       playlistId: playlist.id
     });
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'playlist_updated').catch(() => {});
     return res.json({ success: true, playlist });
   } catch (error) {
     if (error?.status) return res.status(error.status).json({ error: error.message });

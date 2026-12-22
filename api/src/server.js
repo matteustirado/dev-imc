@@ -42,6 +42,7 @@ import profileRoutes from './routes/profile.routes.js';
 import printerRoutes from './routes/printer.routes.js';
 import directPrintRoutes from './routes/directPrint.routes.js';
 import djRoutes from './routes/dj/index.js';
+import { restoreGuestDjTimers } from './services/dj/conductor.service.js';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -188,5 +189,6 @@ app.use((err, _req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
+  restoreGuestDjTimers().catch(err => console.error('[DJ Guest Recovery]', err));
   console.log(`🚀 API rodando na porta ${PORT}`);
 });

@@ -5,6 +5,8 @@ import {
   listUnitJukeboxProducts
 } from '../../services/dj/settings.service.js';
 
+import { invalidateNowPlayingCache, syncNextTrackAfterExternalChange } from '../../services/dj/conductor.service.js';
+
 function emitDjSettingsUpdated(req, unitId, settings) {
   const io = req.app.get('io');
   if (!io) return;
@@ -43,6 +45,8 @@ export const updateDjSettings = async (req, res) => {
 
     const formatted = formatDjSettings(updated, req);
     emitDjSettingsUpdated(req, req.user.unitId, formatted);
+    invalidateNowPlayingCache(req.user.unitId);
+    await syncNextTrackAfterExternalChange(req.user.unitId, 'settings_updated').catch(()=>{});
 
     return res.json({ success: true, settings: formatted });
   } catch (error) {

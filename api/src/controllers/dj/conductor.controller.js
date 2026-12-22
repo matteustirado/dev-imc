@@ -6,7 +6,9 @@ import {
   skipCurrentTrack,
   overrideQueueWithTrack,
   vetoQueueItem,
-  switchActivePlaylist
+  switchActivePlaylist,
+  setConductorMute,
+  startGuestDj
 } from '../../services/dj/conductor.service.js';
 
 const overrideSchema = z.object({
@@ -141,4 +143,22 @@ export const activateConductorPlaylist = async (req, res) => {
     console.error('[DJ Conductor Activate Playlist Error]', error);
     return res.status(500).json({ error: 'Erro ao trocar playlist ativa.' });
   }
+};
+
+export const muteConductor = async (req, res) => {
+  const parsed = z.object({ muted: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Estado de áudio inválido.' });
+  try {
+    const state = await setConductorMute({ unitId: req.user.unitId, actorId: req.user.id, muted: parsed.data.muted });
+    return res.json({ success: true, state });
+  } catch (error) { return res.status(error?.status || 500).json({ error: error?.status ? error.message : 'Erro ao alterar áudio.' }); }
+};
+
+export const guestConductor = async (req, res) => {
+  const parsed = z.object({ name: z.string().trim().min(1).max(120), hours: z.number().min(.5).max(24) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Nome ou duração inválidos.' });
+  try {
+    const state = await startGuestDj({ unitId: req.user.unitId, actorId: req.user.id, ...parsed.data });
+    return res.json({ success: true, state });
+  } catch (error) { return res.status(error?.status || 500).json({ error: error?.status ? error.message : 'Erro ao iniciar DJ.' }); }
 };
