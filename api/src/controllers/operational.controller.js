@@ -2,7 +2,7 @@ import { noActiveBlockWhere } from '../services/clientBlockValidity.service.js';
 import { getActiveLockerHold } from '../services/lockerHold.service.js';
 import prisma from '../config/db.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
-import { calculateHourlyAudience } from '../services/hourlyAudience.service.js';
+import { audienceForecastDates, calculateAudienceForecast } from '../services/hourlyAudience.service.js';
 
 function mapEventToHistoryItem(ev) {
   const isOut = ev.kind === 'CHECKED_OUT';
@@ -29,8 +29,7 @@ export const getOperationalSummary = async (req, res) => {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const { lastWeek: audienceStart } = audienceForecastDates(now);
 
     const [
       pricingData,
@@ -41,7 +40,8 @@ export const getOperationalSummary = async (req, res) => {
       availableWristbandsCount,
       tiers,
       lockers,
-      todayCheckIns,
+      audienceCheckIns,
+      audienceShifts,
       recentEvents
     ] = await Promise.all([
       resolveAdmissionPricing(unitId, now),
@@ -80,10 +80,10 @@ export const getOperationalSummary = async (req, res) => {
         where: {
           shift: { unitId },
           status: { in: ['OPEN', 'CLOSED'] },
-          createdAt: { lte: endOfDay },
+          createdAt: { lte: now },
           OR: [
             { checkoutAt: null },
-            { checkoutAt: { gte: startOfDay } }
+            { checkoutAt: { gte: audienceStart } }
           ]
         },
         select: {
@@ -97,6 +97,14 @@ export const getOperationalSummary = async (req, res) => {
             orderBy: { createdAt: 'asc' }
           }
         }
+      }),
+      prisma.shift.findMany({
+        where: {
+          unitId,
+          openedAt: { lte: now },
+          OR: [{ closedAt: null }, { closedAt: { gte: audienceStart } }]
+        },
+        select: { openedAt: true, closedAt: true }
       }),
       prisma.checkInEvent.findMany({
         where: {
@@ -152,7 +160,7 @@ export const getOperationalSummary = async (req, res) => {
 
     const totalAvailableLockers = lockers.filter((l) => l.status === 'AVAILABLE' && !getActiveLockerHold(l, now)).length;
 
-    const { chartData, peak } = calculateHourlyAudience(todayCheckIns, now, startOfDay);
+    const { chartData, peak } = calculateAudienceForecast(audienceCheckIns, audienceShifts, now);
 
     return res.json({
       shift: activeShift

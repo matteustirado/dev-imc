@@ -19,38 +19,7 @@ import { AudienceChart } from '../components/operacional/AudienceChart';
 import { WorkspaceNavigation } from '../components/dashboard/WorkspaceNavigation';
 import { useOperational } from '../components/operacional/useOperational';
 
-async function resolveTargetPdvScreen() {
-  if (window.screen?.isExtended === true && typeof window.getScreenDetails === 'function') {
-    try {
-      const details = await window.getScreenDetails();
-      const screens = Array.isArray(details?.screens) ? details.screens : [];
-      const current = details?.currentScreen || null;
-
-      const secondary =
-        screens.find((s) => s !== current && !s.isPrimary) ||
-        screens.find((s) => s !== current) ||
-        current;
-
-      if (secondary) {
-        return {
-          left: secondary.availLeft ?? secondary.left ?? 0,
-          top: secondary.availTop ?? secondary.top ?? 0,
-          width: secondary.availWidth ?? secondary.width ?? window.screen.availWidth,
-          height: secondary.availHeight ?? secondary.height ?? window.screen.availHeight
-        };
-      }
-    } catch {
-      // Fallback para o monitor atual caso a permissão seja negada ou indisponível
-    }
-  }
-
-  return {
-    left: typeof window.screen?.availLeft === 'number' ? window.screen.availLeft : 0,
-    top: typeof window.screen?.availTop === 'number' ? window.screen.availTop : 0,
-    width: window.screen?.availWidth || window.innerWidth,
-    height: window.screen?.availHeight || window.innerHeight
-  };
-}
+import { resolveTargetPdvScreen, isOnSecondaryDisplay } from '../utils/pdvDisplay';
 
 export function Operational({ unitId }) {
   const queryClient = useQueryClient();
@@ -100,12 +69,35 @@ export function Operational({ unitId }) {
     e?.stopPropagation();
     setPdvError('');
 
+    let target;
+    try {
+      target = await resolveTargetPdvScreen();
+    } catch (error) {
+      setPdvError(error.message);
+      return;
+    }
+
+    const left = target.availLeft ?? target.left;
+    const top = target.availTop ?? target.top;
+    const width = target.availWidth ?? target.width;
+    const height = target.availHeight ?? target.height;
     const existing = pdvWindowRef.current;
-    const pdvUrl = `${window.location.origin}/?view=pdv&autofs=1`;
-    const opened = window.open('about:blank', `vortice_pdv_${Date.now()}`, 'popup=yes,resizable=yes,scrollbars=no');
+    const opened = window.open('about:blank', `vortice_pdv_${Date.now()}`,
+      `popup=yes,resizable=yes,scrollbars=no,left=${left},top=${top},width=${width},height=${height}`);
 
     if (!opened) {
-      setPdvError('Permita pop-ups do Vórtice para abrir o PDV.');
+      setPdvError('Permita pop-ups do Vórtice e clique novamente para abrir o PDV.');
+      return;
+    }
+
+    try {
+      opened.resizeTo(width, height);
+      opened.moveTo(left, top);
+      await new Promise((resolve) => window.setTimeout(resolve, 180));
+      if (opened.closed || !isOnSecondaryDisplay(opened, target)) throw new Error();
+    } catch {
+      if (!opened.closed) opened.close();
+      setPdvError('Não foi possível posicionar o PDV no segundo monitor.');
       return;
     }
 
@@ -120,15 +112,7 @@ export function Operational({ unitId }) {
     } catch {}
 
     pdvWindowRef.current = opened;
-    const target = await resolveTargetPdvScreen();
-    if (opened.closed) return;
-
-    try {
-      opened.moveTo(Math.round(target.left), Math.round(target.top));
-      opened.resizeTo(Math.round(target.width), Math.round(target.height));
-    } catch {}
-
-    opened.location.replace(pdvUrl);
+    opened.location.replace(`${window.location.origin}/?view=pdv&autofs=1`);
     opened.focus();
   };
 

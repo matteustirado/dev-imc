@@ -1,9 +1,9 @@
 import { useState, useMemo } from 'react';
-import { TrendingUp } from 'lucide-react';
 
 const EMPTY_HOURS = Array.from({ length: 24 }, (_, h) => ({
   hour: `${String(h).padStart(2, '0')}h`,
-  today: 0
+  today: null,
+  kind: 'unknown'
 }));
 
 export function AudienceChart({ chartData = [], peak = null, currentCount = 0 }) {
@@ -23,11 +23,12 @@ export function AudienceChart({ chartData = [], peak = null, currentCount = 0 })
         <div className="operational-panel-header">
           <div>
             <h2 >Público por Hora</h2>
-            <p >Média de clientes presentes por hora</p>
+            <p >Média de presença</p>
           </div>
-          <span className="workspace-icon" data-tone="entrada">
-            <TrendingUp size={14} strokeWidth={2.5} />
-          </span>
+          <div className="operational-chart-key" aria-label="Legenda">
+            <span><i aria-hidden="true" />Real</span>
+            <span><i aria-hidden="true" data-kind="forecast" />Previsão</span>
+          </div>
         </div>
 
         <div className="operational-chart-area">
@@ -45,6 +46,7 @@ export function AudienceChart({ chartData = [], peak = null, currentCount = 0 })
                   <div className="operational-chart-hover" />
                   <div
                     className="operational-chart-bar"
+                    data-kind={data.kind}
                     style={{ height: `${heightPercent}%` }}
                   />
                 </div>
@@ -53,17 +55,21 @@ export function AudienceChart({ chartData = [], peak = null, currentCount = 0 })
           </div>
 
           <div className="operational-chart-labels">
-            <span>00h</span><span>04h</span><span>08h</span><span>12h</span><span>16h</span><span>20h</span><span>23h</span>
+            {[0, 4, 8, 12, 16, 20, 23].map((index) => <span key={index}>{safeData[index].hour}</span>)}
           </div>
         </div>
 
         <div className="operational-chart-footer">
           <span className="operational-chart-peak">
             {hoveredData
-              ? `Média às ${hoveredData.hour}: ${hoveredData.today.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`
+              ? hoveredData.kind === 'unknown'
+                ? `${hoveredData.hour}: sem histórico`
+                : hoveredData.kind === 'forecast'
+                  ? `Previsão ${hoveredData.hour}: ${hoveredData.today.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} · ${hoveredData.source === 'lastWeek' ? 'semana passada' : 'ontem'}`
+                  : `Média ${hoveredData.hour}: ${hoveredData.today.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`
               : peak && peak.count > 0
                 ? `Pico atingido: ${peak.hour} (${peak.count} ${peak.count === 1 ? 'cliente' : 'clientes'})`
-                : 'Sem movimentação registrada hoje'}
+                : 'Sem presença registrada hoje'}
           </span>
           <span className="operational-chart-now">
             <span className="operational-chart-dot" />
