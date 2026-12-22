@@ -4,7 +4,8 @@ import { api } from '../../services/api';
 import { socket } from '../../store/connectionStore';
 import { useNfcReader } from '../../hooks/useNfcReader';
 
-const INACTIVITY_TIMEOUT_MS = 45000;
+const INACTIVITY_TIMEOUT_MS = 10000;
+const SUGGESTION_INACTIVITY_TIMEOUT_MS = 45000;
 const SUCCESS_RESET_MS = 6000;
 const PAGE_BATCH_SIZE = 24;
 
@@ -15,6 +16,7 @@ export function useJukebox(unitId) {
   const [customer, setCustomer] = useState(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [authError, setAuthError] = useState('');
+  const sessionRef = useRef(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyAvailable, setOnlyAvailable] = useState(false);
@@ -66,18 +68,21 @@ export function useJukebox(unitId) {
     const clean = String(rawIdentifier || '').trim();
     if (!clean) return;
 
+    const session = ++sessionRef.current;
     setIsLookingUp(true);
     setAuthError('');
 
     try {
       const response = await api.get(`/dj/jukebox/customer/${encodeURIComponent(clean)}`);
+      if (session !== sessionRef.current) return;
       setCustomer(response.data);
       setRequestError('');
       setVisibleLimit(PAGE_BATCH_SIZE);
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setAuthError(err.response?.data?.error || 'Comanda ou pulseira não encontrada.');
     } finally {
-      setIsLookingUp(false);
+      if (session === sessionRef.current) setIsLookingUp(false);
     }
   }, []);
 
@@ -97,6 +102,8 @@ export function useJukebox(unitId) {
   }, [isAwake, isWindowOpen, customer, nfcEnabled]);
 
   const handleFinish = useCallback(() => {
+    sessionRef.current += 1;
+    setIsLookingUp(false);
     nfcReaderRef.current.stopScanning();
     setCustomer(null);
     setAuthError('');
@@ -112,26 +119,30 @@ export function useJukebox(unitId) {
     setIsAwake(false);
   }, []);
 
+  const checkInId = customer?.checkInId;
+  const isConfirmationVisible = Boolean(requestConfirmation || suggestionConfirmation);
+
   useEffect(() => {
-    if (!isAwake) return;
+    if (!isAwake || isConfirmationVisible) return;
 
     let timeoutId;
     const resetTimer = () => {
       clearTimeout(timeoutId);
       timeoutId = setTimeout(() => {
         handleFinish();
-      }, INACTIVITY_TIMEOUT_MS);
+      }, isWindowOpen || checkInId ? INACTIVITY_TIMEOUT_MS : SUGGESTION_INACTIVITY_TIMEOUT_MS);
     };
 
     resetTimer();
-    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
+    const tracksActivity = Boolean(checkInId || !nfcEnabled || !isWindowOpen);
+    const events = tracksActivity ? ['pointerdown', 'click', 'keydown', 'scroll'] : [];
     events.forEach((evt) => document.addEventListener(evt, resetTimer, true));
 
     return () => {
       clearTimeout(timeoutId);
       events.forEach((evt) => document.removeEventListener(evt, resetTimer, true));
     };
-  }, [isAwake, handleFinish]);
+  }, [isAwake, isWindowOpen, nfcEnabled, checkInId, isConfirmationVisible, handleFinish]);
 
   useEffect(() => {
     if (!requestConfirmation && !suggestionConfirmation) return;
@@ -165,6 +176,7 @@ export function useJukebox(unitId) {
   const hasMoreTracks = visibleTracks.length < filteredTracks.length;
 
   const requestMutation = useMutation({
+    onMutate: () => sessionRef.current,
     mutationFn: async (trackId) => {
       if (!customer?.checkInId) throw new Error('Cliente não identificado.');
       const response = await api.post('/dj/jukebox/request', {
@@ -173,23 +185,27 @@ export function useJukebox(unitId) {
       });
       return response.data;
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _trackId, session) => {
       queryClient.invalidateQueries({ queryKey: ['jukebox-bootstrap', unitId] });
+      if (session !== sessionRef.current) return;
       setSelectedTrack(null);
       setRequestError('');
       setRequestConfirmation(result);
     },
-    onError: (err) => {
+    onError: (err, _trackId, session) => {
+      if (session !== sessionRef.current) return;
       setRequestError(err.response?.data?.error || err.message || 'Não foi possível enviar seu pedido.');
     }
   });
 
   const suggestionMutation = useMutation({
+    onMutate: () => sessionRef.current,
     mutationFn: async (payload) => {
       const response = await api.post('/dj/jukebox/suggestions', payload);
       return response.data;
     },
-    onSuccess: (result) => {
+    onSuccess: (result, _payload, session) => {
+      if (session !== sessionRef.current) return;
       setSuggestionConfirmation(result.suggestion);
     }
   });

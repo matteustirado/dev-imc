@@ -1,65 +1,43 @@
-import { Delete, Check } from 'lucide-react';
+import { Delete, Trash2 } from 'lucide-react';
 
 const SEARCH_ROWS = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
   ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
-  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
-  ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
+  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'Ç'],
+  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'BACK']
 ];
 
-export function JukeboxSearchKeyboard({ value, onChange, onClose }) {
+export function JukeboxSearchKeyboard({ value, onChange, maxLength = 40 }) {
   const append = (char) => {
-    if (value.length >= 40) return;
+    if (value.length >= maxLength) return;
     onChange(`${value}${char}`);
   };
 
   return (
-    <div className="bg-black/70 backdrop-blur-xl border-t border-white/15 p-3 flex flex-col gap-1.5 shrink-0 animate-in slide-in-from-bottom-2 duration-200 select-none">
+    <div className="flex flex-col gap-1.5 shrink-0 animate-in slide-in-from-top-1 duration-200 select-none" aria-label="Teclado de busca">
       {SEARCH_ROWS.map((row, idx) => (
-        <div key={idx} className="flex items-center justify-center gap-1.5">
+        <div key={idx} className="flex items-center justify-center gap-1 sm:gap-1.5">
           {row.map((key) => (
             <button
               key={key}
               type="button"
-              onClick={() => append(key)}
-              className="flex-1 h-10 rounded-xl bg-white/10 hover:bg-white/20 active:bg-accent active:text-black border border-white/10 text-white font-bold text-sm flex items-center justify-center cursor-pointer touch-manipulation"
+              aria-label={key === 'BACK' ? 'Apagar' : key}
+              onClick={() => key === 'BACK' ? onChange(value.slice(0, -1)) : append(key)}
+              className="flex-1 min-w-0 h-10 min-h-10! rounded-md sm:rounded-xl terminal-control active:bg-white/20 text-white font-bold text-sm flex items-center justify-center cursor-pointer touch-manipulation"
             >
-              {key}
+              {key === 'BACK' ? <Delete size={18} /> : key}
             </button>
           ))}
         </div>
       ))}
-
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white/80 font-bold text-xs cursor-pointer touch-manipulation"
-        >
-          Limpar
+      <div className="flex items-center gap-1.5">
+        <button type="button" aria-label="Limpar" title="Limpar" onClick={() => onChange('')}
+          className="h-12 w-12 rounded-xl terminal-control grid place-items-center cursor-pointer touch-manipulation">
+          <Trash2 size={18} />
         </button>
-        <button
-          type="button"
-          onClick={() => append(' ')}
-          className="flex-1 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white font-bold text-xs cursor-pointer touch-manipulation"
-        >
+        <button type="button" onClick={() => append(' ')}
+          className="flex-1 h-12 rounded-xl terminal-control text-white/80 font-semibold text-xs cursor-pointer touch-manipulation">
           Espaço
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange(value.slice(0, -1))}
-          className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer touch-manipulation"
-        >
-          <Delete size={15} />
-          <span>Apagar</span>
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn-primary h-10! px-5! rounded-xl! text-xs! font-black flex items-center gap-1.5 cursor-pointer touch-manipulation"
-        >
-          <Check size={15} />
-          <span>Pronto</span>
         </button>
       </div>
     </div>

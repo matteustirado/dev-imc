@@ -1,5 +1,5 @@
 import { useRef, useEffect } from 'react';
-import { Clock, BookOpen, AlertTriangle, User } from 'lucide-react';
+import { Clock, AlertTriangle, User } from 'lucide-react';
 
 function formatElapsed(requestedAt, nowMs) {
   const diffSec = Math.max(0, Math.floor((nowMs - new Date(requestedAt).getTime()) / 1000));
@@ -30,11 +30,17 @@ export function BarQueueCard({
   const isWarning = elapsedMinutes >= 5 && elapsedMinutes < 10;
   const isPrep = station === 'PREP';
 
-  const handleCardClick = () => {
-    if (!isPrep) return;
+  const clearClickTimer = () => {
     if (clickTimerRef.current) {
       clearTimeout(clickTimerRef.current);
       clickTimerRef.current = null;
+    }
+  };
+
+  const handleCardClick = () => {
+    if (!isPrep) return;
+    if (clickTimerRef.current) {
+      clearClickTimer();
       return;
     }
     clickTimerRef.current = setTimeout(() => {
@@ -44,118 +50,106 @@ export function BarQueueCard({
   };
 
   const handleCardDoubleClick = () => {
-    if (clickTimerRef.current) {
-      clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
+    clearClickTimer();
     onDeliver(item.id);
   };
 
   return (
-    <div
+    <article
+      role="button"
+      tabIndex={0}
+      aria-label={isPrep ? 'Abrir receita de ' + item.productName + '; Shift e Enter para entregar' : 'Entregar ' + item.productName}
+      title={isPrep ? '1 clique: receita · 2 cliques: entrega' : '2 cliques: entrega'}
       onClick={handleCardClick}
       onDoubleClick={handleCardDoubleClick}
-      className={`surface-solid rounded-3xl p-5 flex flex-col gap-4 border-2 transition-all duration-200 select-none cursor-pointer hover:scale-[1.01] active:scale-[0.98] shadow-lg ${
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' || event.repeat) return;
+        event.preventDefault();
+        clearClickTimer();
+        if (isPrep && !event.shiftKey) onInspectRecipe(item);
+        else onDeliver(item.id);
+      }}
+      className={`terminal-card relative rounded-[1.4rem] p-3.5 sm:p-4 lg:p-[1.125rem] flex flex-col gap-3.5 min-w-0 transition-colors select-none touch-manipulation cursor-pointer focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 ${
         isUrgent
-          ? 'border-danger/60 bg-danger-soft/15'
+          ? 'border-l-[3px]! border-l-danger!'
           : isWarning
-            ? 'border-warning/50'
-            : 'border-solid-border-strong hover:border-accent/50'
+            ? 'border-l-[3px]! border-l-warning!'
+            : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="w-7 h-7 rounded-xl bg-solid-panel border border-solid-border-strong text-xs font-black text-ink-muted flex items-center justify-center tabular-nums">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="terminal-card min-w-8 h-8 px-1.5 rounded-lg text-xs font-bold text-ink-muted grid place-items-center tabular-nums shrink-0">
             #{position}
           </span>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted truncate" title={item.category}>
             {item.category || (isPrep ? 'Preparo' : 'Pronto')}
           </span>
         </div>
 
         <span
-          className={`px-2.5 py-1 rounded-xl text-xs font-black tabular-nums flex items-center gap-1.5 border ${
+          className={`px-2.5 py-1.5 rounded-full text-xs font-bold tabular-nums flex items-center gap-1.5 shrink-0 ${
             isUrgent
-              ? 'bg-danger text-white border-danger'
+              ? 'bg-danger-soft text-danger'
               : isWarning
-                ? 'bg-warning-soft text-warning border-warning/40'
-                : 'bg-solid-panel text-ink-muted border-solid-border-strong'
+                ? 'bg-warning-soft text-warning'
+                : 'text-ink-muted terminal-card'
           }`}
+          aria-label={`Tempo na fila: ${formatElapsed(item.requestedAt, nowMs)}`}
         >
-          <Clock size={12} />
+          <Clock size={13} />
           {formatElapsed(item.requestedAt, nowMs)}
         </span>
       </div>
 
-      <div className="flex items-start gap-3">
+      <div className="flex items-start gap-3 min-w-0">
         {item.imageBase64 && (
-          <div className="w-14 h-14 rounded-2xl overflow-hidden shrink-0 border border-solid-border-strong bg-solid-panel shadow-sm">
-            <img src={item.imageBase64} alt={item.productName} className="w-full h-full object-cover" />
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border border-solid-border bg-solid-panel">
+            <img src={item.imageBase64} alt="" className="w-full h-full object-cover" />
           </div>
         )}
-        <div className="px-3 py-1.5 rounded-2xl bg-accent text-white font-black text-xl tabular-nums shrink-0 leading-none">
-          {item.quantity}x
-        </div>
-        <div className="flex flex-col min-w-0 flex-1">
-          <h3 className="text-lg font-black text-ink leading-snug wrap-break-word">
-            {item.productName}
-          </h3>
+        <div className="flex flex-col min-w-0 flex-1 gap-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-lg sm:text-xl font-bold text-ink leading-snug break-words min-w-0">
+              {item.productName}
+            </h3>
+            <span className="px-2.5 h-8 rounded-lg bg-accent-soft text-accent font-bold text-base tabular-nums shrink-0 flex items-center">
+              {item.quantity}x
+            </span>
+          </div>
           {item.note && (
-            <span className="text-xs font-semibold text-accent mt-1 wrap-break-word">
+            <span className="text-sm font-medium text-ink-muted break-words">
               {item.note}
             </span>
           )}
           {item.allergyAlert && (
-            <span className="text-[11px] font-bold text-warning flex items-center gap-1 mt-1">
-              <AlertTriangle size={12} className="shrink-0" /> Alerta de alergia
+            <span className="text-xs font-semibold text-warning flex items-start gap-1.5 break-words">
+              <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+              <span>{item.allergyAlert}</span>
             </span>
           )}
         </div>
       </div>
 
-      <div className="rounded-2xl bg-solid-panel border border-solid-border p-3.5 flex flex-col gap-1.5 mt-auto">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-bold text-ink flex items-center gap-1.5 truncate">
-            <User size={14} className="text-accent shrink-0" />
+      <div className="border-t border-solid-border pt-3 mt-auto flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <span className="text-sm font-semibold text-ink flex items-center gap-1.5 min-w-0" title={item.guestName}>
+            <User size={15} className="text-ink-muted shrink-0" />
             <span className="truncate">{item.guestName}</span>
           </span>
-          <span className="text-xs font-black text-sky-500 uppercase tracking-wider shrink-0 tabular-nums">
+          <span className="text-xs font-bold text-ink uppercase tracking-wide shrink-0 tabular-nums">
             {item.comandaCode}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted min-w-0">
           <span className="truncate" title={item.playerUuid}>
             UUID: {item.playerUuid}
           </span>
           {item.lockerNumber && (
-            <span className="shrink-0 font-sans font-bold">Arm. #{item.lockerNumber}</span>
+            <span className="shrink-0 font-semibold">Arm. #{item.lockerNumber}</span>
           )}
         </div>
       </div>
-
-      <div className="flex items-center justify-between gap-2 pt-1">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted opacity-70">
-          2x clique para entregar
-        </span>
-
-        {isPrep && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (clickTimerRef.current) {
-                clearTimeout(clickTimerRef.current);
-                clickTimerRef.current = null;
-              }
-              onInspectRecipe(item);
-            }}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="h-9 px-3.5 rounded-xl bg-accent-soft text-accent hover:bg-accent hover:text-white border border-accent/25 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-          >
-            <BookOpen size={13} /> Detalhar
-          </button>
-        )}
-      </div>
-    </div>
+    </article>
   );
 }

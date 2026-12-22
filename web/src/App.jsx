@@ -1,3 +1,4 @@
+import { openPdvOnSecondaryMonitor } from './utils/pdvDisplay';
 import { subscribeOperationalRealtime } from './services/operationalRealtime';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -57,6 +58,7 @@ import {
   resolveEffectiveRole,
   getDefaultViewForUser,
   getAllowedViewsForUser,
+  getModeMenuItems,
   isLockedDirectTerminal
 } from './utils/rbac';
 
@@ -168,6 +170,7 @@ function AppContent({ chatPreview }) {
   const appliedThemeUserRef = useRef(null);
   const soundEnabledRef = useRef(true);
   const activeViewRef = useRef(null);
+  const pdvWindowRef = useRef(null);
 
   const [currentView, setCurrentView] = useState(() => readPersistedTabView());
   const [theme, setTheme] = useState(() => readLastTheme());
@@ -195,10 +198,18 @@ function AppContent({ chatPreview }) {
   const canOpenSupport = !isSystemTerminal;
   const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
-  const handleSelectView = useCallback((nextView) => {
+  const handleSelectView = useCallback(async (nextView) => {
+    if (nextView === 'pdv' && effectiveRole === 'DEVELOPER') {
+      try {
+        pdvWindowRef.current = await openPdvOnSecondaryMonitor({ previous: pdvWindowRef.current });
+      } catch (error) {
+        setDevPingBanner(error.message);
+      }
+      return;
+    }
     setCurrentView(nextView);
     writePersistedTabView(nextView);
-  }, []);
+  }, [effectiveRole]);
 
   const activeView = currentView && allowedViews.includes(currentView) ? currentView : fallbackView;
   const isCustomerDisplay = activeView === 'pdv';
@@ -683,7 +694,7 @@ function AppContent({ chatPreview }) {
   }
 
   if (user && activeView === 'telao_clipes') {
-    return <DjTerminalPlaceholder onLogout={logout} />;
+    return <DjTerminalPlaceholder onLogout={logout} onBack={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)} />;
   }
 
   const isBarTerminal = Boolean(user) && (activeView === 'bar_soft' || activeView === 'bar_prep');
@@ -786,22 +797,11 @@ function AppContent({ chatPreview }) {
     if (activeView === 'jukebox') return 'Totem Jukebox';
     if (activeView === 'bar_soft') return 'Tablet Atendente';
     if (activeView === 'bar_prep') return 'Tablet Barman';
+    if (activeView === 'telao_clipes') return 'Telão de Clipes';
     return 'Administração';
   };
 
-  const MODE_ITEMS = [
-    { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
-    { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
-    { id: 'bar_soft', label: 'Tablet Atendente', group: 'terminals' },
-    { id: 'bar_prep', label: 'Tablet Barman', group: 'terminals' },
-    { id: 'operacional', label: 'Operacional', group: 'main' },
-    { id: 'admin', label: 'Administração', group: 'main' },
-    { id: 'pessoas', label: 'Gestão de Pessoas', group: 'main', requires: 'admin', pending: true },
-    { id: 'compras', label: 'Compras e Estoque', group: 'main' },
-    { id: 'marketing', label: 'Marketing', group: 'main' },
-    { id: 'dj', label: 'Modo DJ', group: 'main' },
-    { id: 'dev', label: 'Desenvolvedor', group: 'main', pending: true }
-  ].filter((item) => roleViews.includes(item.requires || item.id));
+  const MODE_ITEMS = getModeMenuItems(user);
 
   const terminalModes = MODE_ITEMS.filter((i) => i.group === 'terminals');
   const mainModes = MODE_ITEMS.filter((i) => i.group === 'main');
@@ -942,10 +942,14 @@ function AppContent({ chatPreview }) {
               onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
               onOpenChat={handleOpenChat}
               onOpenSettings={handleOpenSettings}
+              onOpenBugReport={canOpenSupport ? handleOpenBugReport : undefined}
               unreadChatCount={totalUnreadChat}
             />
           </div>
           {renderTransientBanner()}
+          {globalModal?.id === 'bug' && canOpenSupport && (
+            <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+          )}
           {globalModal?.id === 'chat' && (
             <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} />
           )}

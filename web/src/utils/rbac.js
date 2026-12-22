@@ -208,21 +208,10 @@ export function getAllowedViewsForUser(user) {
   if (effectiveRole === 'PROCUREMENT') return ['compras'];
   if (effectiveRole === 'DJ') return ['dj'];
   if (effectiveRole === 'SUPERVISOR') {
-    return ['autoatendimento', 'bar_soft', 'bar_prep', 'pdv', 'operacional', 'admin'];
+    return ['pdv', 'operacional', 'admin'];
   }
   if (effectiveRole === 'ADMIN') {
-    return [
-      'autoatendimento',
-      'jukebox',
-      'bar_soft',
-      'bar_prep',
-      'pdv',
-      'operacional',
-      'admin',
-      'compras',
-      'marketing',
-      'dj'
-    ];
+    return ['pdv', 'operacional', 'admin', 'compras', 'marketing', 'dj'];
   }
   if (effectiveRole === 'DEVELOPER') {
     return [
@@ -231,6 +220,7 @@ export function getAllowedViewsForUser(user) {
       'bar_soft',
       'bar_prep',
       'pdv',
+      'telao_clipes',
       'operacional',
       'admin',
       'compras',
@@ -240,6 +230,34 @@ export function getAllowedViewsForUser(user) {
     ];
   }
   return [];
+}
+
+
+export function getModeMenuItems(user) {
+  const role = resolveEffectiveRole(user);
+  if (!['DEVELOPER', 'ADMIN', 'SUPERVISOR'].includes(role)) return [];
+  const allowed = getAllowedViewsForUser(user);
+  const terminalItems = [
+    { id: 'autoatendimento', label: 'Totem Autoatendimento', group: 'terminals' },
+    { id: 'jukebox', label: 'Totem Jukebox', group: 'terminals' },
+    { id: 'bar_soft', label: 'Tablet Atendente', group: 'terminals' },
+    { id: 'bar_prep', label: 'Tablet Barman', group: 'terminals' },
+    { id: 'pdv', label: 'Tela PDV', group: 'terminals' },
+    { id: 'telao_clipes', label: 'Telão de Clipes', group: 'terminals' }
+  ];
+  const mainItems = [
+    { id: 'operacional', label: 'Operacional', group: 'main' },
+    { id: 'admin', label: 'Administração', group: 'main' },
+    { id: 'pessoas', label: 'Gestão de Pessoas', group: 'main', requires: 'admin', pending: true },
+    { id: 'compras', label: 'Compras e Estoque', group: 'main' },
+    { id: 'marketing', label: 'Marketing', group: 'main' },
+    { id: 'dj', label: 'Modo DJ', group: 'main' },
+    { id: 'dev', label: 'Desenvolvedor', group: 'main', pending: true }
+  ];
+  return [
+    ...(role === 'DEVELOPER' ? terminalItems : []),
+    ...mainItems.filter(item => (role !== 'SUPERVISOR' || item.id !== 'pessoas') && allowed.includes(item.requires || item.id))
+  ];
 }
 
 export function isLockedDirectTerminal(user) {

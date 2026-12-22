@@ -4,7 +4,6 @@ import {
   Loader2,
   Search,
   Smartphone,
-  ArrowLeft,
   Delete,
   X
 } from 'lucide-react';
@@ -21,8 +20,7 @@ export function JukeboxAuth({
   nfcReader,
   isLookingUp,
   authError,
-  onSubmitCode,
-  onCancel
+  onSubmitCode
 }) {
   const [codeInput, setCodeInput] = useState('');
   const prevLookingUpRef = useRef(isLookingUp);
@@ -59,26 +57,17 @@ export function JukeboxAuth({
 
   if (nfcEnabled) {
     return (
-      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-500 select-none">
-        <div className="surface-glass rounded-4xl p-8 md:p-12 max-w-lg w-full flex flex-col items-center gap-6 shadow-2xl border border-white/20 relative text-center">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="absolute top-5 left-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-            title="Voltar à tela inicial"
-          >
-            <ArrowLeft size={18} />
-          </button>
-
+      <div className="relative z-10 w-full h-full overflow-y-auto terminal-scroll flex flex-col items-center p-2 sm:p-4 md:p-5 animate-in fade-in duration-500 select-none">
+        <div className="terminal-surface shrink-0 rounded-2xl sm:rounded-[28px] p-5 md:p-9 my-auto max-w-lg w-full flex flex-col items-center gap-6 shadow-2xl border border-white/20 relative text-center">
           <button
             type="button"
             onClick={() => {
               if (!isLookingUp && !nfcReader.isScanning) nfcReader.startScanning();
             }}
-            className={`w-28 h-28 rounded-full border-4 flex items-center justify-center transition-all mt-2 cursor-pointer ${
+            className={`w-28 h-28 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               isLookingUp || nfcReader.isScanning
-                ? 'bg-accent/20 border-accent text-accent animate-pulse'
-                : 'bg-white/10 border-white/20 text-white hover:border-accent'
+                ? 'bg-white/8 border-white/25 text-white'
+                : 'bg-white/5 border-white/15 text-white hover:border-white/35'
             }`}
             aria-label="Ativar leitura NFC"
           >
@@ -91,22 +80,9 @@ export function JukeboxAuth({
             )}
           </button>
 
-          <div>
-            <h2 className="text-3xl font-black text-white tracking-tight">
-              Aproxime sua Pulseira
-            </h2>
-            <p className="text-white/65 mt-2 text-base">
-              Encoste sua pulseira NFC no leitor para pedir músicas.
-            </p>
-          </div>
-
-          <span className="px-4 py-2 rounded-full bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-widest text-white/80">
-            {isLookingUp
-              ? 'Identificando comanda...'
-              : nfcReader.isScanning
-                ? 'Leitor NFC pronto'
-                : 'Toque no ícone para ativar o leitor'}
-          </span>
+          <h2 className="text-2xl sm:text-3xl font-semibold text-white tracking-tight" aria-live="polite">
+            {isLookingUp ? 'Identificando comanda...' : 'Encoste sua pulseira no leitor'}
+          </h2>
 
           {(authError || nfcReader.readerError) && (
             <div className="w-full text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-3 rounded-xl text-center">
@@ -119,17 +95,8 @@ export function JukeboxAuth({
   }
 
   return (
-    <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-4 md:p-6 animate-in fade-in duration-500 select-none">
-      <div className="surface-glass rounded-4xl p-6 md:p-8 max-w-2xl w-full flex flex-col items-center gap-5 shadow-2xl border border-white/20 relative">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="absolute top-5 left-5 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-          title="Voltar à tela inicial"
-        >
-          <ArrowLeft size={18} />
-        </button>
-
+    <div className="relative z-10 w-full h-full overflow-y-auto terminal-scroll flex flex-col items-center p-2 sm:p-4 md:p-5 animate-in fade-in duration-500 select-none">
+      <div className="terminal-surface shrink-0 rounded-2xl sm:rounded-[28px] p-3 sm:p-5 my-auto shrink-0 max-w-2xl w-full flex flex-col items-center gap-5 shadow-2xl border border-white/20 relative">
         <div className="flex flex-col items-center gap-3 pt-1">
           <div
             className={`w-16 h-16 rounded-full border-2 flex items-center justify-center transition-all ${
@@ -157,7 +124,7 @@ export function JukeboxAuth({
 
         <form onSubmit={handleSubmit} className="w-full flex flex-col gap-3">
           <div className="flex items-center gap-2.5 w-full">
-            <div className="relative flex-1">
+            <div className="relative flex-1 min-w-0">
               <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 pointer-events-none" />
               <input
                 type="text"
@@ -166,13 +133,13 @@ export function JukeboxAuth({
                 autoComplete="off"
                 value={codeInput}
                 placeholder="Comanda, @username ou nº do armário..."
-                className="w-full h-14 pl-12 pr-12 rounded-2xl bg-black/50 border border-white/20 text-white placeholder-white/40 outline-none focus:border-accent transition-all text-lg font-black tracking-wide"
+                className="terminal-control w-full h-14 pl-9 sm:pl-12 pr-12 rounded-xl text-white placeholder-white/40 outline-none focus:border-accent transition-all text-lg font-black tracking-wide"
               />
               {codeInput && (
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-12 h-12 rounded-xl hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                   aria-label="Limpar campo"
                 >
                   <X size={16} />
@@ -183,7 +150,7 @@ export function JukeboxAuth({
             <button
               type="submit"
               disabled={!codeInput.trim() || isLookingUp}
-              className="btn-primary h-14! px-6! rounded-2xl! text-sm! md:text-base! font-black shrink-0 disabled:opacity-40 cursor-pointer"
+              className="terminal-primary h-14! px-3! sm:px-6! rounded-xl! text-sm! md:text-base! font-black shrink-0 disabled:opacity-40 cursor-pointer"
             >
               {isLookingUp ? 'Buscando...' : 'Acessar'}
             </button>
@@ -195,7 +162,7 @@ export function JukeboxAuth({
             </div>
           )}
 
-          <div className="w-full rounded-3xl bg-black/40 border border-white/15 p-3 flex flex-col gap-2">
+          <div className="terminal-card w-full rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col gap-1 sm:gap-1.5">
             {KEYBOARD_ROWS.map((row, rowIndex) => (
               <div key={rowIndex} className="flex items-center justify-center gap-1.5">
                 {row.map((key) => (
@@ -204,7 +171,7 @@ export function JukeboxAuth({
                     type="button"
                     disabled={isLookingUp}
                     onClick={() => handleKeyPress(key)}
-                    className="flex-1 h-11 md:h-12 min-w-0 rounded-xl bg-white/10 hover:bg-white/20 active:bg-accent active:text-black border border-white/10 text-white font-bold text-base md:text-lg flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                    className="flex-1 h-12 min-w-0 rounded-xl terminal-control active:bg-white/20 text-white font-bold text-base md:text-lg flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
                   >
                     {key}
                   </button>
@@ -217,7 +184,7 @@ export function JukeboxAuth({
                 type="button"
                 disabled={!codeInput || isLookingUp}
                 onClick={handleClear}
-                className="h-12 px-5 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 border border-white/10 text-white/80 font-bold text-sm transition-colors disabled:opacity-35 cursor-pointer touch-manipulation"
+                className="h-12 px-2 sm:px-4 rounded-xl terminal-control active:bg-white/20 text-white/80 font-bold text-sm transition-colors disabled:opacity-35 cursor-pointer touch-manipulation"
               >
                 Limpar
               </button>
@@ -226,7 +193,7 @@ export function JukeboxAuth({
                 type="button"
                 disabled={!codeInput || isLookingUp}
                 onClick={handleBackspace}
-                className="flex-1 h-12 rounded-xl bg-white/10 hover:bg-white/20 active:bg-white/30 border border-white/10 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-35 cursor-pointer touch-manipulation"
+                className="flex-1 h-12 rounded-xl terminal-control active:bg-white/20 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-35 cursor-pointer touch-manipulation"
               >
                 <Delete size={18} />
                 <span>Apagar</span>

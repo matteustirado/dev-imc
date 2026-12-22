@@ -1,29 +1,19 @@
-import { Tv, LogOut } from 'lucide-react';
+import { Tv, LogOut, ArrowLeft } from 'lucide-react';
 
-export function DjTerminalPlaceholder({ onLogout }) {
+export function DjTerminalPlaceholder({ onLogout, onBack }) {
   return (
-    <div className="w-full h-screen bg-[#0b1220] text-white flex items-center justify-center p-6">
-      <div className="surface-glass rounded-4xl p-10 max-w-lg w-full flex flex-col items-center text-center gap-5 border border-white/15 shadow-2xl">
-        <div className="w-16 h-16 rounded-3xl bg-accent/20 border border-accent/40 text-accent flex items-center justify-center">
-          <Tv size={32} />
-        </div>
+    <div className="terminal-root w-full h-dvh relative overflow-hidden flex items-center justify-center p-4 sm:p-6 bg-[#090909]" data-theme="night">
+      <div className="absolute inset-0 bg-center bg-cover opacity-45 blur-sm pointer-events-none" style={{ backgroundImage: 'url("/assets/bg-full-logo.webp")' }} />
+      <div className="terminal-surface relative rounded-3xl p-6 sm:p-10 max-w-lg w-full flex flex-col items-center text-center gap-5">
+        <div className="terminal-card w-16 h-16 rounded-2xl flex items-center justify-center"><Tv size={31} /></div>
         <div>
-          <h1 className="text-2xl font-black tracking-tight">
-            Credencial do App Telão de Clipes
-          </h1>
-          <p className="text-sm text-white/65 mt-2 leading-relaxed">
-            Esta conta é exclusiva para autenticação do aplicativo desktop <strong>Vórtice Telão (Electron)</strong> e não opera pelo navegador web.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight">Telão de Clipes</h1>
+          <p className="terminal-muted text-sm mt-2 leading-relaxed">O Telão de Clipes é executado no aplicativo desktop Vórtice Telão.</p>
         </div>
-        {onLogout && (
-          <button
-            type="button"
-            onClick={onLogout}
-            className="h-11 px-6 rounded-2xl bg-white/10 hover:bg-white/20 text-sm font-bold flex items-center gap-2 cursor-pointer transition-colors"
-          >
-            <LogOut size={16} />
-            <span>Encerrar Sessão</span>
-          </button>
+        {onBack ? (
+          <button type="button" onClick={onBack} className="terminal-control h-12 rounded-full px-6 flex items-center gap-2 font-semibold"><ArrowLeft size={17} /> Voltar</button>
+        ) : onLogout && (
+          <button type="button" onClick={onLogout} className="terminal-control h-12 rounded-full px-6 flex items-center gap-2 font-semibold"><LogOut size={17} /> Encerrar sessão</button>
         )}
       </div>
     </div>

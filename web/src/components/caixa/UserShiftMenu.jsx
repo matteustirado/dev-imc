@@ -19,7 +19,7 @@ function formatElapsed(openedAt) {
     .map((part) => String(part).padStart(2, '0')).join(':');
 }
 
-export function UserShiftMenu() {
+export function UserShiftMenu({ terminal = false } = {}) {
   const { user, logout } = useAuth();
   const { data: profileData } = useProfile(Boolean(user));
   const [isOpen, setIsOpen] = useState(false);
@@ -29,7 +29,7 @@ export function UserShiftMenu() {
   const panelId = useId();
 
   const effectiveRole = resolveEffectiveRole(user);
-  const canShowShift = effectiveRole !== 'MARKETING' && effectiveRole !== 'DJ';
+  const canShowShift = !terminal && effectiveRole !== 'MARKETING' && effectiveRole !== 'DJ';
   const avatarSrc = profileData?.profile?.avatarBase64 ?? user?.avatarBase64 ?? null;
   const name = user?.name || 'Minha conta';
   const roleLabel = effectiveRole === 'DJ'
@@ -91,36 +91,49 @@ export function UserShiftMenu() {
     : <User size={size} aria-hidden="true" />;
 
   return (
-    <div className="relative" ref={dropdownRef}>
-      <button type="button" className="workspace-avatar surface-glass" aria-label="Resumo do turno e perfil"
-        aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggleMenu}>
-        {renderAvatar(20)}
-      </button>
+    <div className={`relative ${terminal ? 'min-w-0 max-w-full' : ''}`} ref={dropdownRef}>
+      {terminal ? (
+        <button type="button" className="terminal-control h-11 rounded-full px-1.5 sm:px-2.5 flex items-center gap-1 sm:gap-2 min-w-0 max-w-full cursor-pointer"
+          aria-label="Perfil do funcionário" aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggleMenu}>
+          <span className="workspace-shift-picture w-7! h-7! sm:w-8! sm:h-8!">{renderAvatar(15)}</span>
+          <span className="workspace-shift-first-name min-w-0">{name.split(' ')[0]}</span>
+        </button>
+      ) : (
+        <>
+          <button type="button" className="workspace-avatar surface-glass" aria-label="Resumo do turno e perfil"
+            aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggleMenu}>
+            {renderAvatar(20)}
+          </button>
 
-      <div className="workspace-avatar-desktop surface-glass workspace-shift-trigger">
-        <button type="button" className="workspace-shift-open" aria-label="Resumo do turno e perfil"
-          aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggleMenu}>
-          <span className="workspace-shift-picture">{renderAvatar(15)}</span>
-          <span className="workspace-shift-first-name">{name.split(' ')[0]}</span>
-          {canShowShift && shiftCode && <span className="workspace-shift-badge tabular">#{shiftCode}</span>}
-        </button>
-        <button type="button" title="Sair do sistema" aria-label="Sair do sistema"
-          className="workspace-shift-exit workspace-shift-exit-compact" onClick={handleLogout}>
-          <LogOut size={16} aria-hidden="true" />
-        </button>
-      </div>
+          <div className="workspace-avatar-desktop surface-glass workspace-shift-trigger">
+            <button type="button" className="workspace-shift-open" aria-label="Resumo do turno e perfil"
+              aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggleMenu}>
+              <span className="workspace-shift-picture">{renderAvatar(15)}</span>
+              <span className="workspace-shift-first-name">{name.split(' ')[0]}</span>
+              {canShowShift && shiftCode && <span className="workspace-shift-badge tabular">#{shiftCode}</span>}
+            </button>
+            <button type="button" title="Sair do sistema" aria-label="Sair do sistema"
+              className="workspace-shift-exit workspace-shift-exit-compact" onClick={handleLogout}>
+              <LogOut size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+        </>
+      )}
 
       {isOpen && (
-        <section id={panelId} className="workspace-shift-popover" aria-label="Resumo do turno e perfil">
+        <section id={panelId} className="workspace-shift-popover" aria-label={terminal ? 'Perfil do funcionário' : 'Resumo do turno e perfil'}>
           <div className="workspace-shift-person">
             <span className="workspace-shift-picture">{renderAvatar(22)}</span>
             <div className="workspace-shift-identity">
               <h2 title={name}>{name}</h2>
               {roleLabel && <p>{roleLabel}</p>}
             </div>
-            <button type="button" className="workspace-shift-exit" onClick={handleLogout}>
-              <LogOut size={15} aria-hidden="true" /> Sair
-            </button>
+            {!terminal && (
+              <button type="button" className="workspace-shift-exit" onClick={handleLogout}>
+                <LogOut size={15} aria-hidden="true" /> Sair
+              </button>
+            )}
           </div>
           {canShowShift && (
             <div className="workspace-shift-info">

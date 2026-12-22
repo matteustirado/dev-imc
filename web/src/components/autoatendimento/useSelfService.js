@@ -8,7 +8,7 @@ import { useNfcReader } from '../../hooks/useNfcReader';
 
 export const SELF_SERVICE_GROUPS = ['Bebidas', 'Alimentação'];
 
-const INACTIVITY_TIMEOUT_MS = 30000;
+const INACTIVITY_TIMEOUT_MS = 10000;
 const SUCCESS_RESET_MS = 6000;
 
 export function useSelfService(unitId) {
@@ -26,6 +26,14 @@ export function useSelfService(unitId) {
   });
 
   const [isAwake, setIsAwake] = useState(false);
+  const sessionRef = useRef(0);
+  const awakeRef = useRef(false);
+  const lookingUpRef = useRef(false);
+  const wake = useCallback(() => {
+    sessionRef.current += 1;
+    awakeRef.current = true;
+    setIsAwake(true);
+  }, []);
   const [customerTab, setCustomerTab] = useState(null);
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -47,20 +55,27 @@ export function useSelfService(unitId) {
 
   const lookupCustomer = useCallback(async (rawIdentifier) => {
     const clean = String(rawIdentifier || '').trim();
-    if (!clean) return;
+    if (!clean || !awakeRef.current || lookingUpRef.current) return;
 
+    const session = sessionRef.current;
+    lookingUpRef.current = true;
     setIsLookingUp(true);
     setAuthError('');
 
     try {
       const response = await api.get(`/consumption/tab/${encodeURIComponent(clean)}`);
+      if (session !== sessionRef.current) return;
       setCustomerTab(response.data);
       setLocalCart({});
       setOrderError('');
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setAuthError(err.response?.data?.error || 'Comanda ou pulseira não encontrada.');
     } finally {
-      setIsLookingUp(false);
+      if (session === sessionRef.current) {
+        lookingUpRef.current = false;
+        setIsLookingUp(false);
+      }
     }
   }, []);
 
@@ -80,6 +95,10 @@ export function useSelfService(unitId) {
   }, [isAwake, customerTab, nfcEnabled, selfServiceEnabled]);
 
   const handleFinish = useCallback(() => {
+    sessionRef.current += 1;
+    awakeRef.current = false;
+    lookingUpRef.current = false;
+    setIsLookingUp(false);
     nfcReaderRef.current.stopScanning();
     setLocalCart({});
     setIsCommandOpen(false);
@@ -97,25 +116,25 @@ export function useSelfService(unitId) {
   }, []);
 
   useEffect(() => {
-    if (!isAwake) return;
+    if (!isAwake || orderConfirmation) return;
 
     let timeoutId;
     const resetTimer = () => {
       clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => {
-        handleFinish();
-      }, INACTIVITY_TIMEOUT_MS);
+      timeoutId = setTimeout(handleFinish, INACTIVITY_TIMEOUT_MS);
     };
 
     resetTimer();
-    const events = ['mousedown', 'mousemove', 'keypress', 'scroll', 'touchstart'];
-    events.forEach((evt) => document.addEventListener(evt, resetTimer, true));
+    const events = customerTab || !nfcEnabled
+      ? ['pointerdown', 'click', 'keydown', 'input', 'scroll', 'wheel', 'touchstart']
+      : [];
+    events.forEach((event) => document.addEventListener(event, resetTimer, true));
 
     return () => {
       clearTimeout(timeoutId);
-      events.forEach((evt) => document.removeEventListener(evt, resetTimer, true));
+      events.forEach((event) => document.removeEventListener(event, resetTimer, true));
     };
-  }, [isAwake, handleFinish]);
+  }, [isAwake, customerTab, nfcEnabled, isLookingUp, orderConfirmation, handleFinish]);
 
   useEffect(() => {
     if (!orderConfirmation) return;
@@ -263,15 +282,17 @@ export function useSelfService(unitId) {
       });
       return response.data;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, session) => {
       queryClient.invalidateQueries({ queryKey: ['stockItems'] });
       queryClient.invalidateQueries({ queryKey: ['barQueue'] });
+      if (session !== sessionRef.current) return;
       setLocalCart({});
       setIsCommandOpen(false);
       setOrderError('');
       setOrderConfirmation(data);
     },
-    onError: (err) => {
+    onError: (err, session) => {
+      if (session !== sessionRef.current) return;
       setOrderError(err.response?.data?.error || err.message || 'Erro ao enviar pedido.');
     }
   });
@@ -281,7 +302,7 @@ export function useSelfService(unitId) {
       return;
     }
     setOrderError('');
-    submitOrderMutation.mutate();
+    submitOrderMutation.mutate(sessionRef.current);
   };
 
   return {
@@ -314,7 +335,7 @@ export function useSelfService(unitId) {
       orderConfirmation
     },
     actions: {
-      setIsAwake,
+      setIsAwake: wake,
       lookupCustomer,
       handleFinish,
       setActiveGroup,

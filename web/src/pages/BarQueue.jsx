@@ -1,23 +1,24 @@
 import { useState } from 'react';
 import {
   RefreshCw,
-  Wine,
-  Coffee,
   Loader2,
   CheckCircle2,
   LogOut,
-  Wifi,
-  WifiOff,
   MessageCircle,
   Settings,
   Sun,
-  Moon
+  Moon,
+  Bug
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useBarQueue } from '../components/bar/useBarQueue';
+import { useBarPresence } from '../components/bar/useBarPresence';
 import { BarQueueCard } from '../components/bar/BarQueueCard';
 import { BarRecipeModal } from '../components/bar/BarRecipeModal';
+import { UserShiftMenu } from '../components/caixa/UserShiftMenu';
 import { CopyrightFooter } from '../components/common/CopyrightFooter';
+
+const SHELL_CONTROL = 'terminal-control w-11 h-11 rounded-full text-ink grid place-items-center shrink-0 cursor-pointer';
 
 export function BarQueue({
   station = 'SOFT',
@@ -28,70 +29,27 @@ export function BarQueue({
   onExitDisplay,
   onOpenChat,
   onOpenSettings,
+  onOpenBugReport,
   unreadChatCount = 0
 }) {
   const { logout } = useAuth();
   const { state, actions, mutations } = useBarQueue({ station, unitId, socket });
+  const presence = useBarPresence(unitId, socket);
   const [selectedRecipeItem, setSelectedRecipeItem] = useState(null);
 
   const isPrep = station === 'PREP';
+  const liveClientsCount = Number.isFinite(presence.data?.count) ? presence.data.count : null;
 
   return (
-    <div className="w-full h-screen overflow-hidden relative flex flex-col bg-transparent text-ink">
-      <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto px-5 pt-5 pb-7 md:px-7 md:pt-7 md:pb-8 gap-5 min-h-0">
-        <header className="surface-solid rounded-3xl px-6 py-4 flex items-center justify-between gap-4 border border-solid-border-strong shrink-0 shadow-xl">
-          <div className="flex items-center gap-4 min-w-0">
-            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isPrep ? 'bg-accent/20 text-accent' : 'bg-emerald-500/20 text-emerald-400'}`}>
-              {isPrep ? <Wine size={24} /> : <Coffee size={24} />}
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-ink truncate">
-                {isPrep ? 'Tablet Barman · Preparo' : 'Tablet Atendente · Itens Prontos'}
-              </h1>
-              <p className="text-xs text-ink-muted mt-0.5 truncate">
-                {isPrep
-                  ? 'Clique 1x ou em Detalhar para ver a receita · Clique 2x para marcar como entregue'
-                  : 'Águas, latas, cervejas e alimentos prontos · Clique 2x no card para entregar'}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 md:gap-3 shrink-0">
-            <div className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-solid-panel border border-solid-border-strong text-xs font-bold">
-              {state.isConnected ? (
-                <>
-                  <Wifi size={14} className="text-success" />
-                  <span className="text-success">Ao vivo</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff size={14} className="text-warning" />
-                  <span className="text-warning">Sincronizando</span>
-                </>
-              )}
-            </div>
-
-            <div className="px-4 py-2 rounded-2xl bg-accent-soft border border-accent/25 text-accent text-sm font-black tabular-nums">
-              {state.queue.length} na fila
-            </div>
-
-            {onToggleTheme && (
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors"
-                title={theme === 'night' ? 'Alternar para tema Dia' : 'Alternar para tema Noite'}
-                aria-label="Alternar tema Dia e Noite"
-              >
-                {theme === 'night' ? <Moon size={18} /> : <Sun size={18} />}
-              </button>
-            )}
-
+    <div className="terminal-root w-full h-dvh overflow-hidden relative flex flex-col bg-transparent text-ink">
+      <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto px-3 pt-3 pb-2 sm:px-5 sm:pt-5 md:px-7 md:pt-6 gap-4 md:gap-5 min-h-0">
+        <header className="relative z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {onOpenSettings && (
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors"
+                className={SHELL_CONTROL}
                 title="Configurações Pessoais"
                 aria-label="Configurações Pessoais"
               >
@@ -99,87 +57,79 @@ export function BarQueue({
               </button>
             )}
 
-            {onOpenChat && (
+            {onToggleTheme && (
               <button
                 type="button"
-                onClick={onOpenChat}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors relative"
-                title="Chat Interno"
-                aria-label="Chat Interno"
+                onClick={onToggleTheme}
+                className={SHELL_CONTROL}
+                title={theme === 'night' ? 'Alternar para tema Dia' : 'Alternar para tema Noite'}
+                aria-label="Alternar tema Dia e Noite"
               >
-                <MessageCircle size={18} />
-                {unreadChatCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-black flex items-center justify-center tabular-nums shadow-md">
-                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
-                  </span>
-                )}
+                {theme === 'night' ? <Moon size={18} /> : <Sun size={18} />}
               </button>
             )}
+          </div>
 
+          <div className="flex justify-center min-w-0">
+            <UserShiftMenu terminal />
+          </div>
+
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2">
             <button
               type="button"
-              onClick={() => actions.refetch()}
-              className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-solid-border border border-solid-border-strong text-ink flex items-center justify-center cursor-pointer transition-colors"
+              onClick={() => {
+                actions.refetch();
+                presence.refetch();
+              }}
+              className={SHELL_CONTROL}
               title="Atualizar fila"
               aria-label="Atualizar fila"
             >
-              <RefreshCw size={18} className={state.isFetching ? 'animate-spin text-accent' : ''} />
+              <RefreshCw size={18} className={state.isFetching || presence.isFetching ? 'animate-spin text-accent' : ''} />
             </button>
 
-            {onExitDisplay ? (
+            {(onExitDisplay || logout) && (
               <button
                 type="button"
-                onClick={onExitDisplay}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-danger-soft hover:text-danger border border-solid-border-strong text-ink-muted flex items-center justify-center cursor-pointer transition-colors"
-                title="Voltar ao painel"
-                aria-label="Voltar ao painel"
+                onClick={onExitDisplay || logout}
+                className={`${SHELL_CONTROL} hover:text-danger`}
+                title={onExitDisplay ? 'Voltar ao painel' : 'Encerrar sessão'}
+                aria-label={onExitDisplay ? 'Voltar ao painel' : 'Encerrar sessão'}
               >
                 <LogOut size={18} />
               </button>
-            ) : logout ? (
-              <button
-                type="button"
-                onClick={logout}
-                className="w-11 h-11 rounded-2xl bg-solid-panel hover:bg-danger-soft hover:text-danger border border-solid-border-strong text-ink-muted flex items-center justify-center cursor-pointer transition-colors"
-                title="Encerrar sessão"
-                aria-label="Encerrar sessão"
-              >
-                <LogOut size={18} />
-              </button>
-            ) : null}
+            )}
           </div>
         </header>
 
         {state.deliverError && (
-          <div className="px-5 py-3 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold shrink-0">
+          <div role="alert" className="px-4 py-3 rounded-xl bg-danger-soft border border-danger/40 text-danger text-sm font-semibold shrink-0">
             {state.deliverError}
           </div>
         )}
 
-        <main className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-2">
+        <main className="terminal-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
           {state.isLoading ? (
-            <div className="w-full h-full flex items-center justify-center px-6">
-              <div className="surface-solid rounded-3xl px-8 py-6 border border-solid-border-strong shadow-xl flex flex-col items-center gap-3 text-accent">
-                <Loader2 size={36} className="animate-spin" />
-                <span className="text-sm font-bold text-ink-muted">Carregando fila de pedidos...</span>
+            <div className="w-full h-full flex items-center justify-center px-3" role="status">
+              <div className="terminal-surface rounded-3xl px-7 py-6 flex flex-col items-center gap-3 text-accent">
+                <Loader2 size={32} className="animate-spin" />
+                <span className="text-sm font-semibold text-ink-muted">Carregando fila de pedidos...</span>
               </div>
             </div>
           ) : state.queue.length === 0 ? (
-            <div className="w-full h-full flex items-center justify-center px-6">
-              <div className="surface-solid rounded-4xl px-10 py-9 border border-solid-border-strong shadow-xl flex flex-col items-center gap-4 text-center max-w-md w-full">
-                <div className="w-20 h-20 rounded-3xl bg-success-soft border border-success/30 text-success flex items-center justify-center">
-                  <CheckCircle2 size={40} />
+            <div className="w-full h-full flex items-center justify-center px-3">
+              <div className="terminal-surface rounded-[1.8rem] px-6 py-8 sm:px-9 sm:py-9 flex flex-col items-center gap-4 text-center max-w-sm w-full">
+                <div className="w-16 h-16 rounded-2xl bg-success-soft text-success flex items-center justify-center">
+                  <CheckCircle2 size={32} />
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-ink">Fila zerada</h2>
-                  <p className="text-sm text-ink-muted mt-1">
-                    Novos pedidos de {isPrep ? 'preparo' : 'itens prontos'} aparecerão aqui automaticamente.
-                  </p>
+                  <h2 className="text-2xl font-bold text-ink">Fila zerada</h2>
+                  <p className="text-sm text-ink-muted mt-1">Novos pedidos aparecerão aqui.</p>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
               {state.queue.map((item, idx) => (
                 <BarQueueCard
                   key={item.id}
@@ -188,18 +138,59 @@ export function BarQueue({
                   station={station}
                   nowMs={state.nowMs}
                   onDeliver={actions.deliverItem}
-                  onInspectRecipe={(selected) => setSelectedRecipeItem(selected)}
+                  onInspectRecipe={setSelectedRecipeItem}
                 />
               ))}
             </div>
           )}
         </main>
-      </div>
 
-      <CopyrightFooter
-        tone="over-media"
-        className="absolute bottom-1.5 inset-x-0 z-10 px-4 md:px-6"
-      />
+        <footer className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 shrink-0">
+          <div className="justify-self-start">
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={onOpenChat}
+                className={`${SHELL_CONTROL} relative`}
+                title="Chat Interno"
+                aria-label={unreadChatCount > 0 ? `Chat Interno, ${unreadChatCount} mensagens não lidas` : 'Chat Interno'}
+              >
+                <MessageCircle size={18} />
+                {unreadChatCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-accent text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                    {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          <div
+            className="terminal-card h-11 px-4 sm:px-6 rounded-full flex items-center justify-center gap-2 text-sm font-bold tabular-nums select-none"
+            role="status"
+            title="Clientes presentes"
+            aria-label={liveClientsCount === null ? 'Clientes presentes: carregando' : `Clientes presentes: ${liveClientsCount}`}
+          >
+            <span className="w-2.5 h-2.5 rounded-full bg-success shrink-0" aria-hidden="true" />
+            <span>{liveClientsCount ?? '—'}</span>
+          </div>
+
+          <div className="justify-self-end">
+            {onOpenBugReport && (
+              <button
+                type="button"
+                onClick={onOpenBugReport}
+                className={`${SHELL_CONTROL} text-warning!`}
+                title="Reportar problema"
+                aria-label="Reportar problema"
+              >
+                <Bug size={18} />
+              </button>
+            )}
+          </div>
+        </footer>
+        <CopyrightFooter tone="over-media" className="shrink-0 leading-tight!" />
+      </div>
 
       {isPrep && selectedRecipeItem && (
         <BarRecipeModal

@@ -1,5 +1,6 @@
 import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import prisma from '../config/db.js';
+import { getUnitBarPresence } from '../services/barPresence.service.js';
 import { lockOpenCheckIns } from '../services/financialIntegrity.service.js';
 import { formatClientAvatarForStaff } from '../services/clientAvatar.service.js';
 import { replaceWristbandTx, TAG_NFC_EVENT, validateTagReplacementOrder } from '../services/wristbandReplacement.service.js';
@@ -593,6 +594,16 @@ export const createConsumptionOrder = async (req, res) => {
     if (tagReplacement) console.error('Falha ao trocar TAG NFC:', error.code || error.name);
     else console.error('Erro ao registrar pedido de consumo:', error);
     return res.status(500).json({ error: 'Erro interno ao lançar pedido na comanda.' });
+  }
+};
+
+export const getBarPresence = async (req, res) => {
+  try {
+    return res.json(await getUnitBarPresence(prisma, req.user));
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error('Erro ao consultar lotação no tablet:', error);
+    return res.status(500).json({ error: 'Erro interno ao consultar lotação.' });
   }
 };
 

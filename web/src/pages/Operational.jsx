@@ -19,7 +19,7 @@ import { AudienceChart } from '../components/operacional/AudienceChart';
 import { WorkspaceNavigation } from '../components/dashboard/WorkspaceNavigation';
 import { useOperational } from '../components/operacional/useOperational';
 
-import { resolveTargetPdvScreen, isOnSecondaryDisplay } from '../utils/pdvDisplay';
+import { openPdvOnSecondaryMonitor } from '../utils/pdvDisplay';
 
 export function Operational({ unitId }) {
   const queryClient = useQueryClient();
@@ -68,52 +68,11 @@ export function Operational({ unitId }) {
   const handleOpenPdvWindow = async (e) => {
     e?.stopPropagation();
     setPdvError('');
-
-    let target;
     try {
-      target = await resolveTargetPdvScreen();
+      pdvWindowRef.current = await openPdvOnSecondaryMonitor({ previous: pdvWindowRef.current });
     } catch (error) {
       setPdvError(error.message);
-      return;
     }
-
-    const left = target.availLeft ?? target.left;
-    const top = target.availTop ?? target.top;
-    const width = target.availWidth ?? target.width;
-    const height = target.availHeight ?? target.height;
-    const existing = pdvWindowRef.current;
-    const opened = window.open('about:blank', `vortice_pdv_${Date.now()}`,
-      `popup=yes,resizable=yes,scrollbars=no,left=${left},top=${top},width=${width},height=${height}`);
-
-    if (!opened) {
-      setPdvError('Permita pop-ups do Vórtice e clique novamente para abrir o PDV.');
-      return;
-    }
-
-    try {
-      opened.resizeTo(width, height);
-      opened.moveTo(left, top);
-      await new Promise((resolve) => window.setTimeout(resolve, 180));
-      if (opened.closed || !isOnSecondaryDisplay(opened, target)) throw new Error();
-    } catch {
-      if (!opened.closed) opened.close();
-      setPdvError('Não foi possível posicionar o PDV no segundo monitor.');
-      return;
-    }
-
-    if (existing && !existing.closed) {
-      try { existing.close(); } catch {}
-    }
-
-    try {
-      const channel = new BroadcastChannel('vortice_cfd_sync');
-      channel.postMessage({ type: 'CLOSE_PDV' });
-      channel.close();
-    } catch {}
-
-    pdvWindowRef.current = opened;
-    opened.location.replace(`${window.location.origin}/?view=pdv&autofs=1`);
-    opened.focus();
   };
 
   const handleCloseModal = () => setActiveModalConfig(null);
