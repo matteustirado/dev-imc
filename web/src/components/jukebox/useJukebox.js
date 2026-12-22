@@ -28,6 +28,7 @@ export function useJukebox(unitId) {
 
   const [requestError, setRequestError] = useState('');
   const [requestConfirmation, setRequestConfirmation] = useState(null);
+  const [confirmationRemainingMs, setConfirmationRemainingMs] = useState(SUCCESS_RESET_MS);
   const [suggestionConfirmation, setSuggestionConfirmation] = useState(null);
 
   const bootstrapQuery = useQuery({
@@ -147,10 +148,11 @@ export function useJukebox(unitId) {
 
   useEffect(() => {
     if (!requestConfirmation && !suggestionConfirmation) return;
-    const timer = setTimeout(() => {
-      handleFinish();
-    }, SUCCESS_RESET_MS);
-    return () => clearTimeout(timer);
+    const deadline = Date.now() + SUCCESS_RESET_MS;
+    setConfirmationRemainingMs(SUCCESS_RESET_MS);
+    const interval = setInterval(() => setConfirmationRemainingMs(Math.max(0, deadline - Date.now())), 100);
+    const timer = setTimeout(handleFinish, SUCCESS_RESET_MS);
+    return () => { clearInterval(interval); clearTimeout(timer); };
   }, [requestConfirmation, suggestionConfirmation, handleFinish]);
 
   useEffect(() => {
@@ -239,6 +241,8 @@ export function useJukebox(unitId) {
       isSearchKeyboardOpen,
       requestError,
       requestConfirmation,
+      confirmationRemainingMs,
+      confirmationDurationMs: SUCCESS_RESET_MS,
       suggestionConfirmation
     },
     actions: {

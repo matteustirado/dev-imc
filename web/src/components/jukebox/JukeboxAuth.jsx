@@ -85,7 +85,7 @@ export function JukeboxAuth({
           </h2>
 
           {(authError || nfcReader.readerError) && (
-            <div className="w-full text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-3 rounded-xl text-center">
+            <div className="w-full text-base font-semibold text-amber-300 bg-amber-400/10 border border-amber-400/35 px-4 py-3 rounded-xl text-center">
               {authError || nfcReader.readerError}
             </div>
           )}
@@ -157,7 +157,7 @@ export function JukeboxAuth({
           </div>
 
           {authError && (
-            <div className="text-xs font-bold text-danger bg-danger-soft border border-danger/40 px-4 py-2.5 rounded-xl text-center">
+            <div className="text-base font-semibold text-amber-300 bg-amber-400/10 border border-amber-400/35 px-4 py-2.5 rounded-xl text-center">
               {authError}
             </div>
           )}

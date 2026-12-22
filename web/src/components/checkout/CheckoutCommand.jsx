@@ -1,11 +1,13 @@
 import { OperationAction } from '../common/OperationLayout';
 import { useState } from 'react';
+import { groupMusicRequests } from './groupMusicRequests';
 import {
   Printer,
   Loader2,
   Ticket,
   X,
   ChevronUp,
+  ChevronDown,
   Trash2,
   CheckCircle2,
   Fingerprint,
@@ -21,6 +23,10 @@ export function CheckoutCommand({ checkout, actionDock }) {
   const [tempVoucher, setTempVoucher] = useState('');
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
   const [voidReason, setVoidReason] = useState('');
+  const [expandedMusic, setExpandedMusic] = useState({});
+  const displayItems = groupMusicRequests(state.items, state.pendingVoids, state.approvedVoids).flatMap((item) =>
+    item.musicGroup && expandedMusic[item.uid] ? [item, ...item.requests] : [item]
+  );
 
   const handleRemoveAndCheckOverlay = (id) => {
     actions.handleRemovePayment(id);
@@ -192,7 +198,22 @@ export function CheckoutCommand({ checkout, actionDock }) {
             <div className="h-full flex items-center justify-center opacity-50 text-sm text-center">Aguardando comandas...</div>
           ) : (
             <>
-              {state.items.map((item) => {
+              {displayItems.map((item) => {
+                if (item.musicGroup) {
+                  const expanded = Boolean(expandedMusic[item.uid]);
+                  return (
+                    <button key={item.uid} type="button" aria-expanded={expanded} onClick={() => setExpandedMusic((prev) => ({ ...prev, [item.uid]: !expanded }))} className="flex justify-between items-start gap-3 text-left p-1.5 -mx-1.5 rounded-lg hover:bg-current/5 cursor-pointer">
+                      <div className="min-w-0 flex-1">
+                        <span className={`block font-medium ${item.subtotal === 0 ? 'text-success' : ''}`}>{item.label}{state.linkedWristbands.length > 1 ? ` · ${item.comandaCode}` : ''}</span>
+                        <span className="text-[11px] opacity-60">Qtd: {item.qty}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <strong className={`tabular pt-0.5 ${item.subtotal === 0 ? 'text-success' : ''}`}>{formatCurrency(item.subtotal)}</strong>
+                        <ChevronDown size={14} className={expanded ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                      </div>
+                    </button>
+                  );
+                }
                 const isNfc = item.id === 'base-nfc';
                 const isExtraDay = item.id === 'base-entry-extra';
                 const targetKey = item.orderItemId || item.id;

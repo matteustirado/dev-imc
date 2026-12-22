@@ -6,7 +6,8 @@ import {
   Music2,
   Ban,
   AlertTriangle,
-  Sparkles
+  Sparkles,
+  X
 } from 'lucide-react';
 import { formatCurrency } from '../components/checkin/useCheckIn';
 import { formatDuration } from '../components/dj/tracks/useDjTracks';
@@ -27,6 +28,8 @@ export function Jukebox({ unitId, onExitDisplay }) {
     selectedTrack,
     requestError,
     requestConfirmation,
+    confirmationRemainingMs,
+    confirmationDurationMs,
     suggestionConfirmation
   } = state;
 
@@ -80,37 +83,40 @@ export function Jukebox({ unitId, onExitDisplay }) {
           </div>
         </div>
       ) : requestConfirmation ? (
-        <div className="relative z-10 w-full h-full overflow-y-auto terminal-scroll flex flex-col items-center p-3 sm:p-6 animate-in fade-in duration-300">
-          <div className="terminal-surface rounded-[28px] p-5 md:p-9 my-auto shrink-0 max-w-lg w-full flex flex-col items-center gap-6 shadow-2xl border border-emerald-500/30 text-center">
-            <div className="w-24 h-24 rounded-full bg-emerald-500/20 border-2 border-emerald-500 text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 size={48} />
+        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 sm:p-6 bg-black/65 backdrop-blur-md animate-in fade-in duration-200">
+          <div role="status" className="terminal-surface relative w-full max-w-md rounded-3xl p-6 pb-8 flex flex-col gap-5 overflow-hidden animate-in zoom-in-95 duration-300">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={24} />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-bold tracking-tight leading-tight">Pedido confirmado</h2>
+                  <p className="text-xs opacity-60 mt-0.5">Música adicionada à fila</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="px-2.5 py-1 rounded-full text-xs font-bold tabular bg-white/5 border border-white/15 opacity-70">{Math.ceil(confirmationRemainingMs / 1000)}s</span>
+                <button type="button" aria-label="Fechar confirmação" onClick={actions.handleFinish} className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"><X size={15} /></button>
+              </div>
             </div>
-            <div>
-              <h2 className="text-3xl font-black text-white tracking-tight">Música na Fila!</h2>
-              <p className="text-white/75 mt-2 text-base font-semibold">
-                {requestConfirmation.track?.artist} — {requestConfirmation.track?.title}
-              </p>
-              <p className="text-white/55 mt-1 text-sm">
-                Posição atual na fila: <strong className="text-emerald-400">#{requestConfirmation.queuePosition}</strong>
-              </p>
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-4 flex flex-col gap-3">
+              <div className="min-w-0">
+                <span className="text-xs opacity-60">Música</span>
+                <strong className="block text-lg font-bold break-words">{requestConfirmation.track?.title}</strong>
+                <span className="text-sm opacity-70">{requestConfirmation.track?.artist}</span>
+              </div>
+              <div className="h-px bg-white/10" />
+              <div className="grid grid-cols-2 gap-3">
+                <div><span className="text-xs opacity-60">Comanda</span><strong className="block tabular font-bold text-sky-400">{requestConfirmation.comandaCode}</strong></div>
+                <div className="text-right"><span className="text-xs opacity-60">Posição na fila</span><strong className="block text-lg tabular text-emerald-400">#{requestConfirmation.queuePosition}</strong></div>
+              </div>
+              <div className="h-px bg-white/10" />
+              <div className="flex justify-between items-center"><span className="text-xs font-semibold opacity-60">Valor</span><strong className="text-emerald-400 tabular">{formatCurrency(requestConfirmation.chargedAmount || 0)}</strong></div>
             </div>
-            <div className="w-full terminal-card rounded-xl p-4 flex items-center justify-between">
-              <span className="text-xs uppercase font-bold text-white/50">
-                Comanda {requestConfirmation.comandaCode}
-              </span>
-              <span className="text-lg font-black text-emerald-400 tabular-nums">
-                {requestConfirmation.chargedAmount > 0
-                  ? formatCurrency(requestConfirmation.chargedAmount)
-                  : 'Cortesia · R$ 0,00'}
-              </span>
+            <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/10">
+              <div className="h-full bg-sky-500 transition-all duration-100 ease-linear" style={{ width: `${Math.max(0, confirmationRemainingMs / confirmationDurationMs * 100)}%` }} />
             </div>
-            <button
-              type="button"
-              onClick={actions.handleFinish}
-              className="terminal-primary w-full h-14! rounded-2xl! text-base! font-black cursor-pointer"
-            >
-              Concluir e Sair
-            </button>
           </div>
         </div>
       ) : suggestionConfirmation ? (

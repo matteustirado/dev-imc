@@ -79,6 +79,7 @@ export function JukeboxPlayer({ state, actions, mutations, quotaExhausted, sugge
   const { nowPlaying, queue, searchQuery, filteredTracks, visibleTracks, hasMoreTracks, isLoading, isSearchKeyboardOpen } = state;
   const [chosenId, setChosenId] = useState(null);
   const [suggestion, setSuggestion] = useState(null);
+  const [blockNotice, setBlockNotice] = useState(null);
   const { dragProps } = useDragToScroll();
   const searchRef = useRef(null);
   const resultsRef = useRef(null);
@@ -118,7 +119,7 @@ export function JukeboxPlayer({ state, actions, mutations, quotaExhausted, sugge
         {isSearchKeyboardOpen && searching && <div ref={resultsRef} className="jukebox-results-popover terminal-surface rounded-xl"><div {...dragProps} className="jukebox-results terminal-scroll overflow-y-auto" aria-label="Resultados da busca">
           {isLoading ? <div className="p-3 text-center text-white/60">Carregando catálogo...</div> : missing ? <p className="text-sm text-white/60 p-2">Música não encontrada no catálogo.</p> : visibleTracks.map(track => {
             const active = track.id === selected?.id;
-            return <button key={track.id} type="button" aria-pressed={active} disabled={!suggestOnly && (Boolean(track.blockReason) || quotaExhausted)} onClick={() => { setChosenId(track.id); actions.setIsSearchKeyboardOpen(false); }} className={`jukebox-track-row ${active ? 'jukebox-track-selected' : ''}`}>
+            return <button key={track.id} type="button" aria-pressed={active} disabled={!suggestOnly && quotaExhausted} onClick={() => { if (!suggestOnly && track.blockReason) { setBlockNotice(track); return; } setChosenId(track.id); actions.setIsSearchKeyboardOpen(false); }} className={`jukebox-track-row ${active ? 'jukebox-track-selected' : ''}`}>
               <span className="jukebox-track-image"><TrackImage track={track} /></span>
               <span className="min-w-0 flex-1 text-left"><strong className="block truncate text-sm">{track.title}</strong><span className="block truncate text-xs text-white/60">{track.artist}</span></span>
               {!suggestOnly && track.blockReason ? <span className="text-[11px] text-amber-300 text-right shrink-0">{BLOCK_LABELS[track.blockReason] || 'Indisponível'}</span> : active ? <Check size={16} className="shrink-0 text-emerald-300" /> : <ChevronRight size={16} className="shrink-0 text-white/40" />}
@@ -152,6 +153,17 @@ export function JukeboxPlayer({ state, actions, mutations, quotaExhausted, sugge
         </div>
       </section>}
       </div>
+      {blockNotice && <div className="fixed inset-0 z-120 bg-black/65 backdrop-blur-md grid place-items-center p-4" onClick={() => setBlockNotice(null)}>
+        <div role="alertdialog" aria-modal="true" aria-label="Pedido indisponível" onClick={event => event.stopPropagation()} className="terminal-surface w-full max-w-md rounded-3xl p-6 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3"><span className="w-11 h-11 rounded-2xl bg-amber-400/15 text-amber-300 grid place-items-center"><Clock size={22} /></span><h2 className="text-xl font-bold">Pedido indisponível</h2></div>
+            <button type="button" aria-label="Fechar aviso" onClick={() => setBlockNotice(null)} className="w-9 h-9 rounded-full bg-white/10 grid place-items-center"><X size={16} /></button>
+          </div>
+          <div className="terminal-card rounded-xl p-4"><strong className="block">{blockNotice.title}</strong><span className="text-sm opacity-70">{blockNotice.artist}</span></div>
+          <p className="text-base text-amber-300 font-semibold">{blockNotice.blockReason === 'PLAYING_NOW' ? 'Esta música está tocando agora.' : blockNotice.blockReason === 'IN_QUEUE' ? 'Esta música já está na fila.' : blockNotice.blockReason === 'ARTIST_COOLDOWN' ? 'Este artista está em espera.' : 'Esta música tocou recentemente.'}</p>
+          <p className="text-sm text-white/80">{blockNotice.blockUntilMs ? `Aguarde aproximadamente ${Math.max(1, Math.ceil((blockNotice.blockUntilMs - Date.now()) / 60000))} min para pedir novamente.` : blockNotice.blockReason === 'ARTIST_COOLDOWN' ? 'Aguarde a música desse artista tocar e o intervalo de segurança terminar.' : 'Aguarde a reprodução e o intervalo de segurança.'}</p>
+        </div>
+      </div>}
       {suggestion && <SuggestionDialog initialTitle={suggestion.title} initialArtist={suggestion.artist} allowContact={suggestOnly} mutation={mutations.suggestionMutation} onClose={() => setSuggestion(null)} />}
     </div>
   );

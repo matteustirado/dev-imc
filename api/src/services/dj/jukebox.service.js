@@ -1,6 +1,7 @@
 import { hasActiveBlock, blockFields } from '../clientBlockValidity.service.js';
 import { formatClientAvatarForStaff } from '../clientAvatar.service.js';
 import { z } from 'zod';
+import { quotaRetryAt, remainingWaitMinutes, rememberCooldown } from './jukeboxAvailability.js';
 import prisma from '../../config/db.js';
 import { getRioDateString } from '../../utils/siteDefaults.js';
 import {
@@ -132,6 +133,8 @@ async function computeCooldownSets(tx, unitId, settings, now = new Date()) {
 
   const blockedTrackReasons = new Map();
   const blockedArtistReasons = new Map();
+  const blockedTrackUntil = new Map();
+  const blockedArtistUntil = new Map();
 
   if (playback?.isPlaying && playback.currentTrackId) {
     blockedTrackReasons.set(playback.currentTrackId, 'PLAYING_NOW');
@@ -154,30 +157,24 @@ async function computeCooldownSets(tx, unitId, settings, now = new Date()) {
 
   for (const item of recentQueue) {
     const refTime = item.startedAt || item.createdAt;
-    if (trackCutoff && refTime >= trackCutoff && !blockedTrackReasons.has(item.trackId)) {
-      blockedTrackReasons.set(item.trackId, 'TRACK_COOLDOWN');
+    if (trackCutoff && refTime >= trackCutoff) {
+      rememberCooldown(blockedTrackReasons, blockedTrackUntil, item.trackId, 'TRACK_COOLDOWN', refTime.getTime() + trackCooldownMs);
     }
     if (artistCutoff && refTime >= artistCutoff && item.track?.artist) {
-      const key = normalizeArtist(item.track.artist);
-      if (!blockedArtistReasons.has(key)) {
-        blockedArtistReasons.set(key, 'ARTIST_COOLDOWN');
-      }
+      rememberCooldown(blockedArtistReasons, blockedArtistUntil, normalizeArtist(item.track.artist), 'ARTIST_COOLDOWN', refTime.getTime() + artistCooldownMs);
     }
   }
 
   for (const track of recentlyPlayedTracks) {
-    if (trackCutoff && track.lastPlayedAt >= trackCutoff && !blockedTrackReasons.has(track.id)) {
-      blockedTrackReasons.set(track.id, 'TRACK_COOLDOWN');
+    if (trackCutoff && track.lastPlayedAt >= trackCutoff) {
+      rememberCooldown(blockedTrackReasons, blockedTrackUntil, track.id, 'TRACK_COOLDOWN', track.lastPlayedAt.getTime() + trackCooldownMs);
     }
     if (artistCutoff && track.lastPlayedAt >= artistCutoff) {
-      const key = normalizeArtist(track.artist);
-      if (!blockedArtistReasons.has(key)) {
-        blockedArtistReasons.set(key, 'ARTIST_COOLDOWN');
-      }
+      rememberCooldown(blockedArtistReasons, blockedArtistUntil, normalizeArtist(track.artist), 'ARTIST_COOLDOWN', track.lastPlayedAt.getTime() + artistCooldownMs);
     }
   }
 
-  return { blockedTrackReasons, blockedArtistReasons };
+  return { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil };
 }
 
 export async function getJukeboxBootstrap(unitId, req = null) {
@@ -229,7 +226,7 @@ export async function getJukeboxBootstrap(unitId, req = null) {
     })
   ]);
 
-  const { blockedTrackReasons, blockedArtistReasons } = await computeCooldownSets(
+  const { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil } = await computeCooldownSets(
     prisma,
     unitId,
     settingsRecord,
@@ -252,7 +249,8 @@ export async function getJukeboxBootstrap(unitId, req = null) {
         thumbnailUrl: track.thumbnailUrl || null,
         durationSec: track.durationSec || 0,
         playCount: track.playCount || 0,
-        blockReason
+        blockReason,
+        blockUntilMs: (trackReason ? blockedTrackUntil.get(track.id) : blockedArtistUntil.get(normalizeArtist(track.artist))) || null
       };
     });
 
@@ -360,19 +358,31 @@ export async function lookupJukeboxCustomer({ unitId, rawIdentifier }) {
     };
   }
 
-  const windowCutoff = new Date(
-    Date.now() - Math.max(5, Number(djSettings.requestWindowMin || 30)) * 60 * 1000
-  );
+  if (checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)) {
+    throw { status: 403, message: 'Sua comanda está bloqueada para pedidos. Procure a recepção.' };
+  }
+  const nowMs = Date.now();
+  const windowMs = Math.max(5, Number(djSettings.requestWindowMin || 30)) * 60000;
+  const windowCutoff = new Date(nowMs - windowMs);
 
-  const usedRequests = await prisma.djQueueItem.count({
+  const requestRows = await prisma.djQueueItem.findMany({
     where: {
       unitId,
       checkInId: checkIn.id,
       source: 'JUKEBOX',
       status: { in: ['PENDING', 'PLAYING', 'PLAYED'] },
       createdAt: { gte: windowCutoff }
-    }
+    },
+    select: { createdAt: true },
+    orderBy: { createdAt: 'asc' }
   });
+  const usedRequests = requestRows.length;
+  const maxRequests = Math.max(1, Number(djSettings.maxRequestsPerWindow || 5));
+  const retryAt = quotaRetryAt(requestRows, maxRequests, windowMs);
+  if (retryAt !== null) {
+    const wait = remainingWaitMinutes(retryAt, nowMs);
+    throw { status: 429, message: `Você atingiu o limite de ${maxRequests} pedidos. Aguarde ${wait} min para pedir novamente.` };
+  }
 
   let jukeboxProduct = null;
   if (djSettings.jukeboxProductId) {
@@ -402,8 +412,10 @@ export async function lookupJukeboxCustomer({ unitId, rawIdentifier }) {
   const limitCents = limitActive ? toCents(parseFloat(unitSettings.consumptionLimitValue)) : null;
   const remainingLimitCents = limitActive ? Math.max(0, limitCents - consumptionCents) : null;
 
-  const maxRequests = Math.max(1, Number(djSettings.maxRequestsPerWindow || 5));
   const remainingRequests = Math.max(0, maxRequests - usedRequests);
+  if (limitActive && requestPriceCents > (remainingLimitCents ?? 0)) {
+    throw { status: 403, message: 'Limite de consumo atingido. Procure a recepção para continuar.' };
+  }
 
   return {
     checkInId: checkIn.id,
@@ -481,7 +493,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
       throw { status: 404, message: 'Comanda ativa não encontrada. Identifique-se novamente.' };
     }
 
-    if (hasActiveBlock(checkIn.clientAccount)) {
+    if (checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)) {
       throw { status: 403, message: 'Sua conta está temporariamente bloqueada. Procure a recepção.' };
     }
 
@@ -510,7 +522,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
       };
     }
 
-    const { blockedTrackReasons, blockedArtistReasons } = await computeCooldownSets(
+    const { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil } = await computeCooldownSets(
       tx,
       unitId,
       settings,
@@ -527,7 +539,7 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
     if (trackBlock === 'TRACK_COOLDOWN') {
       throw {
         status: 409,
-        message: `Esta música tocou recentemente. Aguarde ${settings.trackCooldownMin} minutos para pedir novamente.`
+        message: `Esta música tocou recentemente. Aguarde ${remainingWaitMinutes(blockedTrackUntil.get(track.id), now.getTime())} min para pedir novamente.`
       };
     }
 
@@ -535,7 +547,9 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
     if (artistBlock === 'ARTIST_COOLDOWN') {
       throw {
         status: 409,
-        message: `${track.artist} já está na fila ou tocou recentemente. Aguarde ${settings.artistCooldownMin} minutos para pedir outra música deste artista.`
+        message: blockedArtistUntil.has(normalizeArtist(track.artist))
+          ? `Este artista tocou recentemente. Aguarde ${remainingWaitMinutes(blockedArtistUntil.get(normalizeArtist(track.artist)), now.getTime())} min.`
+          : 'Este artista está tocando ou na fila. Aguarde a reprodução terminar.'
       };
     }
 
