@@ -9,6 +9,7 @@ import { Operational } from './pages/Operational';
 import { Procurement } from './pages/Procurement';
 import { Marketing } from './pages/Marketing';
 import { DjMode } from './pages/DjMode';
+import { People } from './pages/People';
 import { Jukebox } from './pages/Jukebox';
 import { DjTerminalPlaceholder } from './pages/DjTerminalPlaceholder';
 import { CustomerDisplay } from './pages/CustomerDisplay';
@@ -789,6 +790,7 @@ function AppContent({ chatPreview }) {
 
   const getModeLabel = () => {
     if (activeView === 'pdv') return 'PDV';
+    if (activeView === 'pessoas') return 'Gestão de Pessoas';
     if (activeView === 'compras') return 'Compras e Estoque';
     if (activeView === 'marketing') return 'Marketing';
     if (activeView === 'dj') return 'Modo DJ';
@@ -1114,6 +1116,8 @@ function AppContent({ chatPreview }) {
                 <DjMode unitId={user.unitId} />
               ) : activeView === 'marketing' ? (
                 <Marketing unitId={user.unitId} />
+              ) : activeView === 'pessoas' ? (
+                <People unitId={user.unitId} />
               ) : activeView === 'compras' ? (
                 <Procurement unitId={user.unitId} />
               ) : activeView === 'operacional' ? (

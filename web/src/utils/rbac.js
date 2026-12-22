@@ -211,7 +211,7 @@ export function getAllowedViewsForUser(user) {
     return ['pdv', 'operacional', 'admin'];
   }
   if (effectiveRole === 'ADMIN') {
-    return ['pdv', 'operacional', 'admin', 'compras', 'marketing', 'dj'];
+    return ['pdv', 'operacional', 'admin', 'pessoas', 'compras', 'marketing', 'dj'];
   }
   if (effectiveRole === 'DEVELOPER') {
     return [
@@ -223,6 +223,7 @@ export function getAllowedViewsForUser(user) {
       'telao_clipes',
       'operacional',
       'admin',
+      'pessoas',
       'compras',
       'marketing',
       'dj',
@@ -248,7 +249,7 @@ export function getModeMenuItems(user) {
   const mainItems = [
     { id: 'operacional', label: 'Operacional', group: 'main' },
     { id: 'admin', label: 'Administração', group: 'main' },
-    { id: 'pessoas', label: 'Gestão de Pessoas', group: 'main', requires: 'admin', pending: true },
+    { id: 'pessoas', label: 'Gestão de Pessoas', group: 'main' },
     { id: 'compras', label: 'Compras e Estoque', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dj', label: 'Modo DJ', group: 'main' },
