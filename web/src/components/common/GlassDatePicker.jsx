@@ -17,6 +17,13 @@ function dayOfMonth(date, offset = 0, day = 1) {
   return next;
 }
 
+function findCalendarScroller(anchor) {
+  for (let ancestor = anchor.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    if (/^(auto|scroll)$/.test(getComputedStyle(ancestor).overflowY)) return ancestor;
+  }
+  return document.scrollingElement;
+}
+
 function moveMonth(date, offset) {
   const lastDay = dayOfMonth(date, offset + 1, 0).getUTCDate();
   return dayOfMonth(date, offset, Math.min(date.getUTCDate(), lastDay));
@@ -58,6 +65,10 @@ export function GlassDatePicker({ label, value, onChange, required = false, disa
     const anchor = trigger.current;
     const popup = panel.current;
     const viewport = window.visualViewport;
+    const scroller = findCalendarScroller(anchor);
+    const initialPadding = scroller?.style.paddingBlockEnd ?? '';
+    const basePadding = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
+    let reservedSpace = 0;
 
     function place() {
       const rect = anchor.getBoundingClientRect();
@@ -73,12 +84,27 @@ export function GlassDatePicker({ label, value, onChange, required = false, disa
       popup.style.maxHeight = Math.min(464, Math.max(0, bottom - top - 8)) + 'px';
     }
 
-    const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight);
-    if (bottom - anchor.getBoundingClientRect().bottom < 190) {
-      anchor.scrollIntoView({ block: 'center', inline: 'nearest' });
+    function fitBelow() {
+      place();
+      if (!scroller) return;
+      const height = viewport?.height ?? window.innerHeight;
+      const bottom = (viewport?.offsetTop ?? 0) + height;
+      const desired = Math.min(popup.scrollHeight + 2, 464, Math.floor(height * .76));
+      const delta = Math.max(0, Math.ceil(anchor.getBoundingClientRect().bottom + 14 + desired - bottom));
+      if (!delta) return;
+      const availableScroll = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+      const extra = Math.max(0, Math.ceil(delta - availableScroll) + 2);
+      if (extra) {
+        reservedSpace += extra;
+        scroller.style.paddingBlockEnd = basePadding + reservedSpace + 'px';
+      }
+      scroller.scrollTop += delta;
+      place();
     }
+
     place();
     popup.showPopover();
+    fitBelow();
     const frame = requestAnimationFrame(place);
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
@@ -86,6 +112,7 @@ export function GlassDatePicker({ label, value, onChange, required = false, disa
     viewport?.addEventListener('scroll', place);
     return () => {
       cancelAnimationFrame(frame);
+      if (reservedSpace && scroller) scroller.style.paddingBlockEnd = initialPadding;
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
       viewport?.removeEventListener('resize', place);
@@ -93,12 +120,17 @@ export function GlassDatePicker({ label, value, onChange, required = false, disa
     };
   }, [open, floating]);
 
-  function focusDay(next) {
+  function focusDay(next, reveal = true) {
     setCursor(next);
     requestAnimationFrame(() => {
       const day = panel.current?.querySelector('[data-date="' + dateKey(next) + '"]');
       day?.focus({ preventScroll: true });
-      if (day) day.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+      if (!day || !reveal) return;
+      const popup = panel.current;
+      const dayRect = day.getBoundingClientRect();
+      const popupRect = popup.getBoundingClientRect();
+      if (dayRect.top < popupRect.top) popup.scrollTop -= popupRect.top - dayRect.top;
+      if (dayRect.bottom > popupRect.bottom) popup.scrollTop += dayRect.bottom - popupRect.bottom;
     });
   }
 
@@ -110,7 +142,7 @@ export function GlassDatePicker({ label, value, onChange, required = false, disa
   function openCalendar() {
     if (open) return close();
     setOpen(true);
-    focusDay(fromKey(selected || today));
+    focusDay(fromKey(selected || today), false);
   }
 
   function choose(key) {
