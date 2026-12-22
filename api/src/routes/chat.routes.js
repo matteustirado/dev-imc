@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { chatWriteLimiter, staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getChatContacts,
   getChatConversations,
@@ -19,17 +20,17 @@ router.use(requireAuth);
 
 router.get('/contacts', getChatContacts);
 router.get('/conversations', getChatConversations);
-router.post('/conversations/direct', openDirectConversation);
+router.post('/conversations/direct', chatWriteLimiter, openDirectConversation);
 router.get('/conversations/:id/messages', getConversationMessages);
 router.patch('/conversations/:id/read', markConversationRead);
-router.post('/conversations/:id/messages', sendConversationMessage);
+router.post('/conversations/:id/messages', chatWriteLimiter, sendConversationMessage);
 
 router.get('/groups', listChatGroups);
-router.post('/groups', createChatGroup);
+router.post('/groups', staffUploadLimiter, createChatGroup);
 router.patch('/group-invites/:inviteId', decideChatGroupInvite);
-router.post('/groups/:groupId/invites', inviteToChatGroup);
+router.post('/groups/:groupId/invites', chatWriteLimiter, inviteToChatGroup);
 router.get('/groups/:groupId/messages', getChatGroupMessages);
-router.post('/groups/:groupId/messages', sendChatGroupMessage);
+router.post('/groups/:groupId/messages', chatWriteLimiter, sendChatGroupMessage);
 router.patch('/groups/:groupId/members/:userId', changeChatGroupMember);
 router.post('/groups/:groupId/leave', leaveChatGroup);
 

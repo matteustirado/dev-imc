@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffUploadLimiter, marketingTranslateLimiter } from '../middlewares/rateLimitMiddleware.js';
 import express from 'express';
 import multer from 'multer';
 import {
@@ -43,8 +44,8 @@ function handleSiteMediaUpload(req, res, next) {
 router.use(requireAuth);
 router.use(requireRole(['MARKETING', 'ADMIN', 'DEVELOPER']));
 
-router.post('/translate', jsonParser, translateMarketingText);
-router.post('/media', handleSiteMediaUpload, uploadMarketingMedia);
+router.post('/translate', marketingTranslateLimiter, jsonParser, translateMarketingText);
+router.post('/media', staffUploadLimiter, handleSiteMediaUpload, uploadMarketingMedia);
 
 router.get('/site-config', getMarketingSiteConfig);
 router.put('/site-config', jsonParser, updateMarketingSiteConfig);

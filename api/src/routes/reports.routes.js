@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { reportGenerationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import { generateReport } from '../controllers/reports.controller.js';
 import { requireAuth, requireRole } from '../middlewares/authMiddleware.js';
 
@@ -7,6 +8,6 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireRole(['ADMIN', 'DEVELOPER']));
 
-router.post('/generate', generateReport);
+router.post('/generate', reportGenerationLimiter, generateReport);
 
 export default router;

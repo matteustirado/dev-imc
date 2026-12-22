@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken';
+import { getClientIp } from '../middlewares/rateLimitMiddleware.js';
+import { createFixedWindowLimiter } from '../utils/fixedWindowLimiter.js';
 import prisma from '../config/db.js';
 import { getPasswordVersion, getTokenIssuedAtMs } from '../middlewares/authMiddleware.js';
 import {
@@ -128,12 +130,14 @@ export function createScopedIo(rawIo) {
 }
 
 export function initializeSocketServer(rawIo) {
+  const permitHandshake = createFixedWindowLimiter({ limit: 300, windowMs: 60000 });
   rawIo.use(async (socket, next) => {
     try {
       if (!process.env.JWT_SECRET) {
         return next(new Error('UNAUTHORIZED'));
       }
 
+      if (!permitHandshake(getClientIp(socket.request))) return next(new Error('TOO_MANY_CONNECTIONS'));
       const cookies = parseCookies(socket.handshake.headers?.cookie);
       const token = cookies.token;
 
@@ -232,6 +236,12 @@ export function initializeSocketServer(rawIo) {
   rawIo.on('connection', (socket) => {
     const { id, name, role, effectiveRole, systemRoleKey, unitId } = socket.user;
     const djRooms = getDjRoomNames(unitId);
+
+    const permitEvent = createFixedWindowLimiter({ limit: 120, windowMs: 60000, maxKeys: 1 });
+    socket.use((_packet, next) => {
+      if (permitEvent(socket.id)) return next();
+      next(new Error('TOO_MANY_EVENTS'));
+    });
 
     socket.join(`unit:${unitId}`);
     socket.join(`unit:${unitId}:role:${role}`);

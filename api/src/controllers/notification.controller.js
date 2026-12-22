@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { readMoney, resolveCheckoutVoidTarget } from '../services/financialIntegrity.service.js';
 import { RETURN_BLOCK_APPROVAL, applyReturnBlockTx, persistReturnBlockOutcomeTx, requireReturnBlockReviewer } from '../services/returnBlockReview.service.js';
 import { CLIENT_BLOCK_APPROVAL, CLIENT_BLOCK_RESULT } from '../services/clientBlockReview.service.js';
 import {
@@ -271,22 +272,37 @@ export const createApprovalRequest = async (req, res) => {
     if (approvalType === 'CHECKOUT_VOID_ITEM') {
       const checkInId = String(body.checkInId || '').trim();
       const targetKey = String(body.targetKey || '').trim().slice(0, 120);
-      const itemLabel = String(body.itemLabel || '').trim().slice(0, 160);
-      const parsedAmount = Number(parseFloat(String(body.amount ?? 0).replace(',', '.')).toFixed(2));
+
       const cleanReason = String(body.reason || '').trim().slice(0, 240);
 
-      if (!checkInId || !targetKey || !itemLabel || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      if (!checkInId || !targetKey) {
         return res.status(400).json({ error: 'Dados do item para estorno inválidos.' });
       }
 
       const checkIn = await prisma.checkIn.findFirst({
         where: { id: checkInId, status: 'OPEN', shift: { unitId } },
-        include: { player: { select: { nickname: true } } }
+        include: {
+          player: { select: { nickname: true } },
+          locker: { include: { tier: true } },
+          checkInEventRecords: {
+            where: { kind: 'REOPENED' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { createdAt: true }
+          },
+          orders: {
+            where: { status: 'UNPAID' },
+            include: { items: { where: { voidedAt: null } } }
+          }
+        }
       });
 
       if (!checkIn) {
         return res.status(404).json({ error: 'Comanda aberta não encontrada.' });
       }
+
+      const settings = await prisma.unitSettings.findUnique({ where: { unitId } });
+      const { amount: parsedAmount, label: itemLabel } = resolveCheckoutVoidTarget(checkIn, targetKey, settings);
 
       const recentRequests = await prisma.notification.findMany({
         where: {
@@ -307,6 +323,7 @@ export const createApprovalRequest = async (req, res) => {
           meta.approvalType === 'CHECKOUT_VOID_ITEM' &&
           meta.payload?.checkInId === checkInId &&
           meta.payload?.targetKey === targetKey &&
+          Math.round(Number(meta.payload?.amount) * 100) === Math.round(parsedAmount * 100) &&
           !meta.consumedByCheckoutId &&
           meta.approvalStatus !== 'REJECTED'
         );
@@ -352,7 +369,7 @@ export const createApprovalRequest = async (req, res) => {
     if (approvalType === 'CHECKOUT_MIXED_DISCOUNT') {
       const rawIds = Array.isArray(body.checkInIds) ? body.checkInIds : [];
       const checkInIds = [...new Set(rawIds.map((id) => String(id || '').trim()).filter(Boolean))].sort();
-      const parsedAmount = Number(parseFloat(String(body.amount ?? 0).replace(',', '.')).toFixed(2));
+      const parsedAmount = readMoney(body.amount, { positive: true });
       const cleanReason = String(body.reason || '').trim().slice(0, 240);
 
       if (checkInIds.length === 0 || checkInIds.length > 4) {

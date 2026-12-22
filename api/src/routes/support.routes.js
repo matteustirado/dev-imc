@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getTickets,
   createTicket,
@@ -28,8 +29,8 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/tickets', getTickets);
-router.post('/tickets', createTicket);
-router.post('/tickets/:id/messages', replyTicket);
+router.post('/tickets', staffUploadLimiter, createTicket);
+router.post('/tickets/:id/messages', staffUploadLimiter, replyTicket);
 router.patch('/tickets/:id/status', updateTicketStatus);
 
 router.get('/dev/overview', requireRole(['DEVELOPER']), getDevOverview);

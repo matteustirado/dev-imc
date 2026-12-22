@@ -1,6 +1,9 @@
 import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import { claimAvailableLocker } from '../services/admissionClaims.service.js';
+import { formatClientAvatarForStaff } from '../services/clientAvatar.service.js';
 import prisma from '../config/db.js';
+import { resolveAdmissionItems } from '../services/financialIntegrity.service.js';
+import { confirmOrderItemStockTx } from '../services/stockLedger.service.js';
 import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
 import { isQaUnit, isQaShift, resolveQaClientCode } from '../services/qaShift.service.js';
 import {
@@ -385,9 +388,7 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
 
   const lockerPrice = locker.tier ? parseFloat(locker.tier.price) : 0;
 
-  const requestedItems = Array.isArray(items)
-    ? items.filter((i) => i && i.productId && parseInt(i.quantity, 10) > 0)
-    : [];
+  const requestedItems = resolveAdmissionItems(items);
 
   const productIds = [...new Set(requestedItems.map((i) => i.productId))];
   const dbProducts = productIds.length > 0
@@ -524,7 +525,9 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
 
   for (const reqItem of requestedItems) {
     const product = productMap.get(reqItem.productId);
-    if (!product || !product.isAvailable || !isAdditionalProduct(product)) continue;
+    if (!product || !product.isAvailable || product.isDraft || (!product.isFree && product.price === null) || !isAdditionalProduct(product)) {
+      throw { status: 409, message: 'Adicional indisponível ou inválido.' };
+    }
 
     const qty = parseInt(reqItem.quantity, 10);
     const unitPrice = product.isFree ? 0 : parseFloat(product.price);
@@ -712,35 +715,20 @@ async function registerCheckIn(tx, { unitId, actorId, now, groupBatch = false, c
           unitPrice: line.unitPrice,
           totalPrice: line.totalPrice,
           labelSnapshot: line.labelSnapshot,
-          note: line.note
+          note: line.note,
+          consumedAt: now
         }
       });
 
-      const components = line.product?.productStockComponentRecords || [];
-      for (const comp of components) {
-        const deductQty = parseFloat(comp.quantity) * line.quantity;
-        if (deductQty <= 0) continue;
-
-        await tx.inventoryItem.update({
-          where: { id: comp.inventoryItemId },
-          data: {
-            currentStock: {
-              decrement: deductQty
-            }
-          }
-        });
-
-        await tx.stockMovement.create({
-          data: {
-            inventoryItemId: comp.inventoryItemId,
-            actorId,
-            orderItemId: createdItem.id,
-            kind: 'CONSUMPTION',
-            quantity: deductQty,
-            reason: `Check-in ${checkIn.comandaCode} · ${line.labelSnapshot}`
-          }
-        });
-      }
+      await confirmOrderItemStockTx(tx, {
+        unitId,
+        orderItemId: createdItem.id,
+        actorId,
+        reason: "Check-in " + checkIn.comandaCode + " · " + line.labelSnapshot,
+        product: line.product,
+        soldQuantity: line.quantity,
+        now
+      });
     }
   }
 
@@ -966,7 +954,7 @@ export const lookupClientByUsername = async (req, res) => {
         id: client.id,
         fullName: client.fullName,
         username: client.username,
-        avatarUrl: client.avatarUrl || null,
+        avatarUrl: formatClientAvatarForStaff(client.avatarUrl, unitId, client.id),
         isBlocked: hasActiveBlock(client),
         blockReason: client.blockReason || '',
         visitsCount: client._count?.checkIns || 0,

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { printDeviceFailureLimiter, printDeviceLimiter } from '../middlewares/rateLimitMiddleware.js';
 import { randomBytes, createHash } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -76,8 +77,13 @@ async function device(req) {
   return station;
 }
 
-router.post('/next', handle(async (req, res) => {
-  const station = await device(req);
+const requirePrintDevice = (req, res, next) => handle(async () => {
+  req.printStation = await device(req);
+  next();
+})(req, res);
+
+router.post('/next', printDeviceFailureLimiter, requirePrintDevice, printDeviceLimiter, handle(async (req, res) => {
+  const station = req.printStation;
   const { ready } = clean(z.object({ready:z.boolean()}).strict(), req.body);
   const now = new Date();
   const poll = await prisma.directPrintStation.updateMany({
@@ -96,8 +102,8 @@ router.post('/next', handle(async (req, res) => {
   return res.type('png').send(Buffer.from(job.payload));
 }));
 
-router.post('/jobs/:id/result', handle(async (req, res) => {
-  const station = await device(req);
+router.post('/jobs/:id/result', printDeviceFailureLimiter, requirePrintDevice, printDeviceLimiter, handle(async (req, res) => {
+  const station = req.printStation;
   const jobId = clean(id, req.params.id);
   const { result } = clean(z.object({ result:z.enum(['SPOOLED','REJECTED','UNKNOWN']) }).strict(), req.body);
   const update = await prisma.directPrintJob.updateMany({

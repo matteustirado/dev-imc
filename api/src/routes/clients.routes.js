@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffSearchLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getClients,
   getClientDetail,
@@ -14,8 +15,8 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
-router.get('/', getClients);
-router.get('/:id', getClientDetail);
+router.get('/', staffSearchLimiter, getClients);
+router.get('/:id', staffSearchLimiter, getClientDetail);
 router.patch('/:id', updateClientCriticalData);
 router.post('/:id/reset-password', resetClientPassword);
 router.patch('/:id/block', toggleClientBlock);

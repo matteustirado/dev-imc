@@ -1,6 +1,6 @@
 import rateLimit from 'express-rate-limit';
 
-function getClientIp(req) {
+export function getClientIp(req) {
   const cfIp = req.headers?.['cf-connecting-ip'];
   if (typeof cfIp === 'string' && cfIp.trim()) {
     return cfIp.split(',')[0].trim();
@@ -154,3 +154,25 @@ export const clientAuthLimiter = rateLimit({
     details: {}
   }
 });
+
+const staffKey = (req) => req.user?.id ? 'staff:' + req.user.id : 'ip:' + getClientIp(req);
+const clientKey = (req) => req.client?.id ? 'client:' + req.client.id : 'ip:' + getClientIp(req);
+
+export function createOperationLimiter({ limit, windowMs = 60000, keyGenerator = staffKey, message = 'Muitas requisi\u00e7\u00f5es em sequ\u00eancia. Tente novamente em instantes.', skipSuccessfulRequests = false }) {
+  return rateLimit({
+    limit, windowMs, keyGenerator, skipSuccessfulRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { code: 'RATE_LIMITED', error: message, message }
+  });
+}
+
+export const staffSearchLimiter = createOperationLimiter({ limit: 180 });
+export const staffUploadLimiter = createOperationLimiter({ limit: 30 });
+export const clientUploadLimiter = createOperationLimiter({ limit: 12, keyGenerator: clientKey });
+export const reportGenerationLimiter = createOperationLimiter({ limit: 15 });
+export const marketingTranslateLimiter = createOperationLimiter({ limit: 90 });
+export const chatWriteLimiter = createOperationLimiter({ limit: 120 });
+export const publicEventConnectLimiter = createOperationLimiter({ limit: 60, keyGenerator: getClientIp });
+export const printDeviceFailureLimiter = createOperationLimiter({ limit: 120, keyGenerator: getClientIp, skipSuccessfulRequests: true });
+export const printDeviceLimiter = createOperationLimiter({ limit: 180, keyGenerator: (req) => req.printStation.id });

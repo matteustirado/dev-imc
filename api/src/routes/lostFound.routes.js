@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getLostFoundItems,
   saveLostFoundItem,
@@ -13,7 +14,7 @@ router.use(requireAuth);
 router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
 router.get('/', getLostFoundItems);
-router.post('/', saveLostFoundItem);
+router.post('/', staffUploadLimiter, saveLostFoundItem);
 router.patch('/:id/return', markLostFoundReturned);
 router.delete('/:id', requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']), deleteLostFoundItem);
 

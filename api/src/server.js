@@ -2,12 +2,14 @@ import express from 'express';
 import http from 'http';
 import cors from 'cors';
 import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { Server } from 'socket.io';
 
 import { initializeSocketServer } from './sockets/socketManager.js';
 import { bindDjSocketServer, getDjSocketServer } from './services/dj/djNotifier.service.js';
 import { noStoreCache } from './middlewares/authMiddleware.js';
+import { createCookieWriteGuard } from './middlewares/requestIntegrity.js';
 import mediaRoutes from './routes/media.routes.js';
 import authRoutes from './routes/authRoutes.js';
 import publicSiteRoutes from './routes/publicSite.routes.js';
@@ -84,6 +86,17 @@ app.use(
 );
 app.use(cors(corsOptions));
 app.use(cookieParser());
+
+app.use('/api', createCookieWriteGuard([process.env.FRONTEND_URL || 'http://localhost:5173']));
+app.use('/api', rateLimit({
+  windowMs: 60000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: req => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
+    (Number(req.get('Content-Length') || 0) < 262144 && !req.get('Transfer-Encoding')),
+  message: { error: 'Muitos envios de arquivos nesta rede. Tente novamente em um minuto.' }
+}));
 
 app.use('/api/media', mediaRoutes);
 app.use('/api', noStoreCache);

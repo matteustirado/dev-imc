@@ -1,5 +1,7 @@
 import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import prisma from '../config/db.js';
+import { lockOpenCheckIns } from '../services/financialIntegrity.service.js';
+import { formatClientAvatarForStaff } from '../services/clientAvatar.service.js';
 import { replaceWristbandTx, TAG_NFC_EVENT, validateTagReplacementOrder } from '../services/wristbandReplacement.service.js';
 import { getActiveAutomaticPromotions } from '../services/voucherEngine.service.js';
 import {
@@ -207,7 +209,7 @@ export const getCustomerTab = async (req, res) => {
       playerDcode: checkIn.player?.dcode || '',
       guestName: checkIn.player?.nickname || 'Cliente',
       clientUsername: checkIn.clientAccount?.username || null,
-      clientAvatarUrl: checkIn.clientAccount?.avatarUrl || null,
+      clientAvatarUrl: formatClientAvatarForStaff(checkIn.clientAccount?.avatarUrl, unitId, checkIn.clientAccount?.id),
       clientAccountBlocked,
       clientBlockReason: checkIn.clientAccount?.blockReason || '',
       isVip: checkIn.type === 'VIP',
@@ -288,6 +290,7 @@ export const createConsumptionOrder = async (req, res) => {
     const activeAutoPromos = await getActiveAutomaticPromotions(unitId, now);
 
     const outcome = await prisma.$transaction(async (tx) => {
+      await lockOpenCheckIns(tx, unitId, [checkInId]);
       const checkIn = await tx.checkIn.findFirst({
         where: { id: checkInId, status: 'OPEN', shift: { unitId } },
         include: {
@@ -556,7 +559,7 @@ export const createConsumptionOrder = async (req, res) => {
         guestName: checkIn.player?.nickname || 'Cliente',
         comandaCode: checkIn.comandaCode
       };
-    });
+    }, { isolationLevel: 'ReadCommitted' });
 
     const io = req.app.get('io');
     if (io) {
@@ -699,6 +702,12 @@ export const deliverQueueItem = async (req, res) => {
     const now = new Date();
 
     const result = await prisma.$transaction(async (tx) => {
+      const target = await tx.orderItem.findFirst({
+        where: { id: orderItemId, order: { shift: { unitId } } },
+        select: { order: { select: { checkInId: true } } }
+      });
+      if (!target) throw { status: 404, message: 'Pedido não encontrado nesta unidade.' };
+      await lockOpenCheckIns(tx, unitId, [target.order.checkInId]);
       const existing = await tx.orderItem.findFirst({
         where: {
           id: orderItemId,
@@ -760,7 +769,7 @@ export const deliverQueueItem = async (req, res) => {
         checkInId: existing.order.checkInId,
         station: existing.fulfillmentStation
       };
-    });
+    }, { isolationLevel: 'ReadCommitted' });
 
     const io = req.app.get('io');
     if (io) {

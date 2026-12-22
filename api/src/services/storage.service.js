@@ -22,8 +22,7 @@ export const ALLOWED_MEDIA_FOLDERS = new Set([
 
 export const PUBLIC_MEDIA_FOLDERS = new Set([
   'branding',
-  'site',
-  'clients'
+  'site'
 ]);
 
 const MIME_TO_EXT = {
@@ -113,7 +112,7 @@ function getIpanemaR2Client() {
 }
 
 function getTargetForFolder(folder) {
-  if (PUBLIC_MEDIA_FOLDERS.has(folder)) {
+  if (PUBLIC_MEDIA_FOLDERS.has(folder) || folder === 'clients') {
     if (isIpanemaPublicConfigured()) {
       return {
         client: getIpanemaR2Client(),
@@ -287,6 +286,9 @@ export async function getMediaObject(key) {
 }
 
 export async function uploadProcessedWebp({ buffer, unitId, folder }) {
+  if (folder === 'clients') {
+    throw { status: 400, code: 'INVALID_STORAGE_TARGET', message: 'Avatar de cliente deve permanecer privado.' };
+  }
   if (!ALLOWED_MEDIA_FOLDERS.has(folder) || !SAFE_UNIT_REGEX.test(String(unitId || ''))) {
     throw { status: 400, code: 'INVALID_STORAGE_TARGET', message: 'Destino de mídia inválido.' };
   }
@@ -412,6 +414,9 @@ export async function deletePrivateResumeKey(key) {
 }
 
 export async function syncImageField({ incoming, existing = null, unitId, folder }) {
+  if (folder === 'clients') {
+    throw { status: 400, message: 'Avatar de cliente deve permanecer privado.' };
+  }
   if (!ALLOWED_MEDIA_FOLDERS.has(folder)) {
     throw { status: 400, message: 'Categoria de mídia inválida.' };
   }
@@ -431,7 +436,7 @@ export async function syncImageField({ incoming, existing = null, unitId, folder
 
   if (trimmed.startsWith('/api/media/') || (publicBase && trimmed.startsWith(`${publicBase}/`))) {
     const incomingKey = extractMediaKey(trimmed, unitId);
-    if (!incomingKey) {
+    if (!incomingKey || incomingKey.startsWith('clients/')) {
       throw { status: 400, message: 'Referência de imagem inválida para esta unidade.' };
     }
     const isPublicUrl = Boolean(publicBase && trimmed.startsWith(`${publicBase}/`));

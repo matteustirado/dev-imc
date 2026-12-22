@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { clientUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import express from 'express';
 import multer from 'multer';
 import {
@@ -45,7 +46,7 @@ function handleAvatarUpload(req, res, next) {
 router.use(requireClientAuth);
 
 router.patch('/profile', jsonParser, updateClientProfile);
-router.post('/avatar', handleAvatarUpload, uploadClientAvatar);
+router.post('/avatar', clientUploadLimiter, handleAvatarUpload, uploadClientAvatar);
 router.delete('/avatar', deleteClientAvatar);
 router.patch('/password', jsonParser, changeClientPassword);
 router.delete('/', jsonParser, deleteClientAccountSelf);

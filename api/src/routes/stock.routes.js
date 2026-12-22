@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffSearchLimiter, staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import { getProcurementOverview } from '../controllers/stock/overview.controller.js';
 import {
   getSuppliers,
@@ -106,9 +107,9 @@ router.patch('/lots/:id/printed', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADM
 router.patch('/lots/:id/consume', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), consumeInventoryLot);
 router.post('/lots/:id/discard', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), discardInventoryLot);
 
-router.get('/inventory/search', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), searchInventoryCandidates);
+router.get('/inventory/search', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), staffSearchLimiter, searchInventoryCandidates);
 router.get('/inventory', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryItems);
-router.post('/inventory', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), saveInventoryItem);
+router.post('/inventory', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), staffUploadLimiter, saveInventoryItem);
 router.get('/inventory/:id/links', requireRole(['PROCUREMENT', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']), getInventoryItemLinks);
 router.post('/inventory/:id/packs', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), addInventoryPack);
 router.post('/inventory/:id/pendings', requireRole(['PROCUREMENT', 'ADMIN', 'DEVELOPER']), addInventoryPending);

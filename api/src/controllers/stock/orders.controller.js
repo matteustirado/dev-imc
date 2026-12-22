@@ -1,4 +1,5 @@
 import prisma from '../../config/db.js';
+import { readMoney, resolvePurchasePaymentStatus } from '../../services/financialIntegrity.service.js';
 import {
   MANAGER_ROLES,
   roundQty,
@@ -281,10 +282,12 @@ export const recordPurchasePayment = async (req, res) => {
     const unitId = req.user.unitId;
     const actorId = req.user.id;
     const { id } = req.params;
-    const { paidAmount, paymentStatus } = req.body || {};
+    const { paidAmount } = req.body || {};
 
-    const parsedPaid = parseNonNegativeDecimal(paidAmount);
-    if (parsedPaid === null) {
+    let parsedPaid;
+    try {
+      parsedPaid = readMoney(paidAmount, { max: 100000000 });
+    } catch {
       return res.status(400).json({ error: 'Valor pago inválido.' });
     }
 
@@ -306,13 +309,7 @@ export const recordPurchasePayment = async (req, res) => {
     }
 
     const formattedBefore = formatPurchaseOrderRecord(existing);
-    const nextPaymentStatus = ['PENDING', 'PARTIAL', 'PAID'].includes(String(paymentStatus || '').toUpperCase())
-      ? String(paymentStatus).toUpperCase()
-      : parsedPaid <= 0
-        ? 'PENDING'
-        : parsedPaid + 0.01 >= formattedBefore.total
-          ? 'PAID'
-          : 'PARTIAL';
+    const nextPaymentStatus = resolvePurchasePaymentStatus(parsedPaid, formattedBefore.total);
 
     const updated = await prisma.$transaction(async (tx) => {
       const po = await tx.purchaseOrder.update({

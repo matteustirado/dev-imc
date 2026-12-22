@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffSearchLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   prepareCheckIn,
   checkWristbandAvailability,
@@ -16,9 +17,9 @@ router.use(requireRole(['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
 router.get('/prepare', prepareCheckIn);
 router.get('/active', getActiveCheckIns);
-router.get('/lookup', lookupActiveCheckIn);
-router.get('/client/:username', lookupClientByUsername);
-router.get('/wristband/:hash', checkWristbandAvailability);
+router.get('/lookup', staffSearchLimiter, lookupActiveCheckIn);
+router.get('/client/:username', staffSearchLimiter, lookupClientByUsername);
+router.get('/wristband/:hash', staffSearchLimiter, checkWristbandAvailability);
 router.post('/', createCheckin);
 
 export default router;

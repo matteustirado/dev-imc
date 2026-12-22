@@ -1,4 +1,5 @@
 import { hasActiveBlock, blockFields } from '../clientBlockValidity.service.js';
+import { formatClientAvatarForStaff } from '../clientAvatar.service.js';
 import { z } from 'zod';
 import prisma from '../../config/db.js';
 import { getRioDateString } from '../../utils/siteDefaults.js';
@@ -410,7 +411,7 @@ export async function lookupJukeboxCustomer({ unitId, rawIdentifier }) {
     comandaCode: checkIn.comandaCode,
     guestName: checkIn.player?.nickname || 'Cliente',
     clientUsername: checkIn.clientAccount?.username || null,
-    clientAvatarUrl: checkIn.clientAccount?.avatarUrl || null,
+    clientAvatarUrl: formatClientAvatarForStaff(checkIn.clientAccount?.avatarUrl, unitId, checkIn.clientAccount?.id),
     isVip,
     clientAccountBlocked: hasActiveBlock(checkIn.clientAccount),
     consumptionBlocked: Boolean(checkIn.consumptionBlocked || hasActiveBlock(checkIn.clientAccount) || hasActiveBlock(checkIn.player)),

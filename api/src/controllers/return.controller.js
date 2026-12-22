@@ -1,10 +1,13 @@
 import { hasActiveBlock, noActiveBlockWhere, blockFields } from '../services/clientBlockValidity.service.js';
 import { claimAvailableLocker, claimCheckInReturn } from '../services/admissionClaims.service.js';
 import prisma from '../config/db.js';
+import { resolveAdmissionItems, resolveVoucherClient } from '../services/financialIntegrity.service.js';
+import { lockCouponForCheckIn } from '../services/groupAdmission.service.js';
+import { confirmOrderItemStockTx } from '../services/stockLedger.service.js';
 import { claimWristbandTx, isNfcTagProduct } from '../services/wristbandReplacement.service.js';
 import {
   checkVoucherEligibility,
-  calculateVoucherEffect
+  calculateVoucherEffect, evaluateClientCriteria
 } from '../services/voucherEngine.service.js';
 
 const DEFAULT_RETURN_LIMIT_MINUTES = 1440;
@@ -139,7 +142,7 @@ export const reopenCheckIn = async (req, res) => {
         where: { id: checkInId, shift: { unitId } },
         include: {
           player: true,
-          clientAccount: { select: { ...blockFields } },
+          clientAccount: { select: { id: true, birthDate: true, createdAt: true, ...blockFields } },
           locker: { include: { tier: true } }
         }
       });
@@ -243,9 +246,7 @@ export const reopenCheckIn = async (req, res) => {
       const newLockerPrice = newLocker.tier ? parseFloat(newLocker.tier.price) : 0;
       const lockerDiff = Math.max(0, Number((newLockerPrice - oldLockerPrice).toFixed(2)));
 
-      const requestedItems = Array.isArray(items)
-        ? items.filter((i) => i && i.productId && parseInt(i.quantity, 10) > 0)
-        : [];
+      const requestedItems = resolveAdmissionItems(items);
 
       const productIds = [...new Set(requestedItems.map((i) => i.productId))];
       const dbProducts = productIds.length > 0
@@ -269,6 +270,7 @@ export const reopenCheckIn = async (req, res) => {
 
       const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
       if (cleanVoucherCode) {
+        await lockCouponForCheckIn(tx, { unitId, code: cleanVoucherCode });
         const voucher = await tx.coupon.findFirst({
           where: { unitId, code: cleanVoucherCode },
           include: {
@@ -278,6 +280,7 @@ export const reopenCheckIn = async (req, res) => {
                 product: true
               }
             },
+            issuedClientClaim: { select: { id: true, status: true, clientId: true } },
             _count: {
               select: { couponRedemptionRecords: true }
             }
@@ -288,6 +291,10 @@ export const reopenCheckIn = async (req, res) => {
         if (!eligibility.valid) {
           throw { status: 400, message: eligibility.reason };
         }
+
+        const voucherClient = resolveVoucherClient(voucher, [originalCheckIn.clientAccount]);
+        const criteria = await evaluateClientCriteria(voucher, voucherClient, now, tx);
+        if (!criteria.eligible) throw { status: 400, message: criteria.reason };
 
         if (voucher.benefitType === 'free_item') {
           for (const bi of voucher.couponBenefitItemRecords) {
@@ -303,7 +310,9 @@ export const reopenCheckIn = async (req, res) => {
 
       for (const reqItem of requestedItems) {
         const product = productMap.get(reqItem.productId);
-        if (!product || !product.isAvailable || !isAdditionalProduct(product)) continue;
+        if (!product || !product.isAvailable || product.isDraft || (!product.isFree && product.price === null) || !isAdditionalProduct(product)) {
+          throw { status: 409, message: 'Adicional indisponível ou inválido.' };
+        }
 
         const qty = parseInt(reqItem.quantity, 10);
         const unitPrice = product.isFree ? 0 : parseFloat(product.price);
@@ -429,10 +438,18 @@ export const reopenCheckIn = async (req, res) => {
         });
 
         if (appliedVoucher.validityType === 'individual') {
-          await tx.coupon.update({
-            where: { id: appliedVoucher.id },
+          const used = await tx.coupon.updateMany({
+            where: { id: appliedVoucher.id, isUsed: false },
             data: { isUsed: true }
           });
+          if (used.count !== 1) throw { status: 409, message: 'Este voucher de uso único já foi utilizado.' };
+        }
+        if (appliedVoucher.issuedClientClaim) {
+          const claim = await tx.clientVoucherClaim.updateMany({
+            where: { id: appliedVoucher.issuedClientClaim.id, status: 'ACTIVE' },
+            data: { status: 'USED', usedAt: now }
+          });
+          if (claim.count !== 1) throw { status: 409, message: 'Este cupom nominal já foi utilizado.' };
         }
       }
 
@@ -460,35 +477,20 @@ export const reopenCheckIn = async (req, res) => {
               unitPrice: line.unitPrice,
               totalPrice: line.totalPrice,
               labelSnapshot: line.labelSnapshot,
-              note: line.note
+              note: line.note,
+              consumedAt: now
             }
           });
 
-          const components = line.product?.productStockComponentRecords || [];
-          for (const comp of components) {
-            const deductQty = parseFloat(comp.quantity) * line.quantity;
-            if (deductQty <= 0) continue;
-
-            await tx.inventoryItem.update({
-              where: { id: comp.inventoryItemId },
-              data: {
-                currentStock: {
-                  decrement: deductQty
-                }
-              }
-            });
-
-            await tx.stockMovement.create({
-              data: {
-                inventoryItemId: comp.inventoryItemId,
-                actorId,
-                orderItemId: createdItem.id,
-                kind: 'CONSUMPTION',
-                quantity: deductQty,
-                reason: `Retorno ${reopenedCheckIn.comandaCode} · ${line.labelSnapshot}`
-              }
-            });
-          }
+          await confirmOrderItemStockTx(tx, {
+            unitId,
+            orderItemId: createdItem.id,
+            actorId,
+            reason: "Retorno " + reopenedCheckIn.comandaCode + " · " + line.labelSnapshot,
+            product: line.product,
+            soldQuantity: line.quantity,
+            now
+          });
         }
       }
 
@@ -509,7 +511,7 @@ export const reopenCheckIn = async (req, res) => {
           nfcLinked: Boolean(wristband)
         }
       };
-    });
+    }, { isolationLevel: 'ReadCommitted' });
 
     const io = req.app.get('io');
     if (io) {

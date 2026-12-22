@@ -5,12 +5,12 @@ import prisma from '../config/db.js';
 import { signClientToken } from '../middlewares/clientAuthMiddleware.js';
 import { resolvePublicUnitId } from './publicSite.controller.js';
 import { processAvatarBufferToWebp } from '../utils/fileSecurity.js';
+import { deleteMediaKey } from '../services/storage.service.js';
 import {
-  uploadProcessedWebp,
-  extractMediaKey,
-  deleteMediaKey,
-  resolvePublicMediaUrl
-} from '../services/storage.service.js';
+  encodePrivateClientAvatar,
+  extractClientAvatarKey,
+  formatClientAvatarForOwner
+} from '../services/clientAvatar.service.js';
 import {
   getRioDateString,
   formatRioIsoTimestamp,
@@ -136,7 +136,7 @@ function getJsWeekdayFromIsoDate(isoDate) {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-function formatClientForSite(req, client) {
+async function formatClientForSite(client) {
   return {
     id: client.id,
     role: 'CLIENT',
@@ -150,7 +150,7 @@ function formatClientForSite(req, client) {
     ddi: client.ddi || '+55',
     phone: client.phone || '',
     fullPhone: client.fullPhone || '',
-    avatarUrl: resolvePublicMediaUrl(req, client.avatarUrl || '') || null,
+    avatarUrl: await formatClientAvatarForOwner(client),
     createdAt: formatRioIsoTimestamp(client.createdAt)
   };
 }
@@ -460,7 +460,7 @@ export const registerClient = async (req, res) => {
 
     return res.status(201).json({
       token,
-      user: formatClientForSite(req, created)
+      user: await formatClientForSite(created)
     });
   } catch (error) {
     if (error.code === 'P2002') {
@@ -557,7 +557,7 @@ export const loginClient = async (req, res) => {
         const token = signClientToken(mirrorClient);
         return res.json({
           token,
-          user: formatClientForSite(req, mirrorClient)
+          user: await formatClientForSite(mirrorClient)
         });
       }
     }
@@ -592,7 +592,7 @@ export const loginClient = async (req, res) => {
 
     return res.json({
       token,
-      user: formatClientForSite(req, client)
+      user: await formatClientForSite(client)
     });
   } catch (error) {
     console.error('[Client Login Error]', error);
@@ -606,7 +606,7 @@ export const loginClient = async (req, res) => {
 
 export const getClientMe = async (req, res) => {
   return res.json({
-    user: formatClientForSite(req, req.client)
+    user: await formatClientForSite(req.client)
   });
 };
 
@@ -669,7 +669,7 @@ export const updateClientProfile = async (req, res) => {
     }
 
     return res.json({
-      user: formatClientForSite(req, updated)
+      user: await formatClientForSite(updated)
     });
   } catch (error) {
     if (error.code === 'P2002') {
@@ -689,8 +689,6 @@ export const updateClientProfile = async (req, res) => {
 };
 
 export const uploadClientAvatar = async (req, res) => {
-  let uploadedKey = null;
-
   try {
     const client = req.client;
     if (!req.file?.buffer) {
@@ -702,21 +700,14 @@ export const uploadClientAvatar = async (req, res) => {
     }
 
     const webpBuffer = await processAvatarBufferToWebp(req.file.buffer);
-    const oldKey = extractMediaKey(client.avatarUrl, client.unitId);
-
-    const uploaded = await uploadProcessedWebp({
-      buffer: webpBuffer,
-      unitId: client.unitId,
-      folder: 'clients'
-    });
-    uploadedKey = uploaded.uploadedKey;
+    const oldKey = extractClientAvatarKey(client.avatarUrl, client.unitId);
 
     const updated = await prisma.clientAccount.update({
       where: { id: client.id },
-      data: { avatarUrl: uploaded.value }
+      data: { avatarUrl: encodePrivateClientAvatar(webpBuffer) }
     });
 
-    if (oldKey && oldKey !== uploadedKey) {
+    if (oldKey) {
       await deleteMediaKey(oldKey);
     }
 
@@ -725,15 +716,12 @@ export const uploadClientAvatar = async (req, res) => {
       io.emit('clients_updated', { unitId: client.unitId, clientId: client.id });
     }
 
-    const formattedUser = formatClientForSite(req, updated);
+    const formattedUser = await formatClientForSite(updated);
     return res.json({
       avatarUrl: formattedUser.avatarUrl,
       user: formattedUser
     });
   } catch (error) {
-    if (uploadedKey) {
-      await deleteMediaKey(uploadedKey);
-    }
     if (error?.status) {
       return res.status(error.status).json({
         code: error.code || 'UPLOAD_ERROR',
@@ -753,7 +741,7 @@ export const uploadClientAvatar = async (req, res) => {
 export const deleteClientAvatar = async (req, res) => {
   try {
     const client = req.client;
-    const oldKey = extractMediaKey(client.avatarUrl, client.unitId);
+    const oldKey = extractClientAvatarKey(client.avatarUrl, client.unitId);
 
     const updated = await prisma.clientAccount.update({
       where: { id: client.id },
@@ -771,7 +759,7 @@ export const deleteClientAvatar = async (req, res) => {
 
     return res.json({
       avatarUrl: null,
-      user: formatClientForSite(req, updated)
+      user: await formatClientForSite(updated)
     });
   } catch (error) {
     console.error('[Client Avatar Delete Error]', error);
@@ -895,7 +883,7 @@ export const deleteClientAccountSelf = async (req, res) => {
       });
     }
 
-    const avatarKeyToDelete = extractMediaKey(existing.avatarUrl, existing.unitId);
+    const avatarKeyToDelete = extractClientAvatarKey(existing.avatarUrl, existing.unitId);
     const activeIssuedCouponIds = existing.voucherClaims
       .filter((c) => c.status === 'ACTIVE' && c.issuedCouponId)
       .map((c) => c.issuedCouponId);

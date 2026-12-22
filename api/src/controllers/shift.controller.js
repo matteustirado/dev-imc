@@ -1,13 +1,11 @@
 import prisma from '../config/db.js';
+import { readMoney } from '../services/financialIntegrity.service.js';
 import { isQaUnit, QA_SHIFT } from '../services/qaShift.service.js';
 
 function parseInitialBalance(raw) {
   if (raw === '' || raw === null || raw === undefined) return 0;
-  const str = String(raw).trim();
-  if (str.includes('-')) return null;
-  const num = parseFloat(str.replace(',', '.'));
-  if (!Number.isFinite(num) || num < 0 || num > 10000000) return null;
-  return Number(num.toFixed(2));
+  try { return readMoney(raw, { max: 10000000 }); }
+  catch { return null; }
 }
 
 export const openShift = async (req, res) => {

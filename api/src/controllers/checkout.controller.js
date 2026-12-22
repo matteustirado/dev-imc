@@ -1,7 +1,13 @@
 import prisma from '../config/db.js';
+import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
+import { lockCouponForCheckIn } from '../services/groupAdmission.service.js';
+import {
+  readMoney, settleCheckoutPayments, distributeCheckoutDiscount,
+  resolveVoucherClient, lockOpenCheckIns
+} from '../services/financialIntegrity.service.js';
 import {
   checkVoucherEligibility,
-  calculateVoucherEffect
+  calculateVoucherEffect, evaluateClientCriteria
 } from '../services/voucherEngine.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
 import {
@@ -223,15 +229,26 @@ export const processCheckout = async (req, res) => {
     return res.status(400).json({ error: 'Lista de descontos inválida.' });
   }
 
+  if (accounts.some((account) => ['wristbandReturned', 'cancelEntry', 'cancelExtraDays'].some(
+    (field) => account?.[field] !== undefined && typeof account[field] !== 'boolean'
+  ))) {
+    return res.status(400).json({ error: 'Indicadores da comanda inválidos.' });
+  }
+
   const parsedPayments = [];
   for (const p of payments) {
     const mappedMethod = mapPaymentMethod(p?.method);
     if (!mappedMethod) {
       return res.status(400).json({ error: `Forma de pagamento inválida: ${String(p?.method || 'não informada')}.` });
     }
-    const rawAmount = parseFloat(String(p?.amount ?? '').replace(',', '.'));
-    if (!Number.isFinite(rawAmount) || rawAmount < 0 || rawAmount > 1000000) {
+    let rawAmount;
+    try {
+      rawAmount = readMoney(p?.amount);
+    } catch {
       return res.status(400).json({ error: 'Valor de pagamento inválido.' });
+    }
+    if (mappedMethod === 'VIP' && rawAmount > 0) {
+      return res.status(400).json({ error: 'VIP não é uma forma de pagamento.' });
     }
     if (rawAmount > 0) {
       parsedPayments.push({
@@ -244,8 +261,10 @@ export const processCheckout = async (req, res) => {
 
   const parsedManualDiscounts = [];
   for (const d of manualDiscounts) {
-    const rawAmount = parseFloat(String(d?.amount ?? '').replace(',', '.'));
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 1000000) {
+    let rawAmount;
+    try {
+      rawAmount = readMoney(d?.amount, { positive: true });
+    } catch {
       return res.status(400).json({ error: 'Valor de desconto manual inválido.' });
     }
     parsedManualDiscounts.push({
@@ -299,6 +318,7 @@ export const processCheckout = async (req, res) => {
         throw { status: 400, message: 'Você precisa abrir o seu caixa antes de registrar um checkout.' };
       }
 
+      await lockOpenCheckIns(tx, unitId, checkInIds);
       const settings = await tx.unitSettings.findUnique({ where: { unitId } });
       const nfcEnabled = Boolean(settings?.nfcEnabled);
       const depositFee = nfcEnabled && settings?.lostCardFeeActive
@@ -323,6 +343,7 @@ export const processCheckout = async (req, res) => {
         },
         include: {
           player: true,
+          clientAccount: { select: { id: true, birthDate: true, createdAt: true, ...blockFields } },
           wristband: true,
           locker: { include: { tier: true } },
           checkInEventRecords: {
@@ -377,8 +398,8 @@ export const processCheckout = async (req, res) => {
       const claimedApprovalIds = new Set();
       const approvalsToConsume = [];
 
-      const claimVoidApproval = (checkInId, targetKey, label) => {
-        if (isManagerOrAbove) return null;
+      const claimVoidApproval = (checkInId, targetKey, label, value) => {
+        if (isManagerOrAbove || value === 0) return null;
 
         const matching = approvedPool.filter((n) => {
           if (claimedApprovalIds.has(n.id)) return false;
@@ -386,7 +407,8 @@ export const processCheckout = async (req, res) => {
           return (
             meta.approvalType === 'CHECKOUT_VOID_ITEM' &&
             meta.payload?.checkInId === checkInId &&
-            meta.payload?.targetKey === targetKey
+            meta.payload?.targetKey === targetKey &&
+            Math.round(Number(meta.payload?.amount) * 100) === Math.round(Number(value) * 100)
           );
         });
 
@@ -427,11 +449,11 @@ export const processCheckout = async (req, res) => {
           if (meta.approvalType !== 'CHECKOUT_MIXED_DISCOUNT') return false;
           if (discountEntry.approvalId && n.id !== discountEntry.approvalId) return false;
           const approvedAmount = Number(parseFloat(meta.payload?.amount || 0).toFixed(2));
-          if (Math.abs(approvedAmount - discountEntry.amount) > 0.01) return false;
+          if (Math.round(approvedAmount * 100) !== Math.round(discountEntry.amount * 100)) return false;
           const approvedCheckInIds = Array.isArray(meta.payload?.checkInIds)
             ? meta.payload.checkInIds
             : [];
-          if (approvedCheckInIds.length === 0) return false;
+          if (approvedCheckInIds.length !== checkInIdSet.size || new Set(approvedCheckInIds).size !== checkInIdSet.size) return false;
           return approvedCheckInIds.every((id) => checkInIdSet.has(id));
         });
 
@@ -447,7 +469,7 @@ export const processCheckout = async (req, res) => {
         manualDiscountTotal += discountEntry.amount;
         validatedManualDiscounts.push({
           amount: discountEntry.amount,
-          reason: discountEntry.reason || matched.metadata?.payload?.reason || null,
+          reason: matched.metadata?.payload?.reason || null,
           approvalId: matched.id,
           approvedByName: matched.metadata?.decidedByName || null
         });
@@ -472,7 +494,7 @@ export const processCheckout = async (req, res) => {
       const perAccountTotals = [];
 
       for (const acc of accounts) {
-        const ci = checkInMap.get(acc.checkInId);
+        const ci = checkInMap.get(String(acc.checkInId).trim());
         const voidedSet = new Set(Array.isArray(acc.voidedOrderItemIds) ? acc.voidedOrderItemIds : []);
 
         const originalEntryNet = Math.max(
@@ -489,12 +511,12 @@ export const processCheckout = async (req, res) => {
 
         let entryApproval = null;
         if (acc.cancelEntry && originalEntryNet > 0) {
-          entryApproval = claimVoidApproval(ci.id, 'base-entry', 'Entrada');
+          entryApproval = claimVoidApproval(ci.id, 'base-entry', 'Entrada', originalEntryNet);
         }
 
         let extraDaysApproval = null;
         if (acc.cancelExtraDays && originalExtraCharge > 0) {
-          extraDaysApproval = claimVoidApproval(ci.id, 'base-entry-extra', '+24 horas');
+          extraDaysApproval = claimVoidApproval(ci.id, 'base-entry-extra', '+24 horas', originalExtraCharge);
         }
 
         const entryNet = acc.cancelEntry ? 0 : originalEntryNet;
@@ -534,7 +556,7 @@ export const processCheckout = async (req, res) => {
 
             if (voidedSet.has(item.id)) {
               const itemLabel = item.labelSnapshot || 'Item';
-              const voidApproval = claimVoidApproval(ci.id, item.id, itemLabel);
+              const voidApproval = claimVoidApproval(ci.id, item.id, itemLabel, itemTotal);
               const wasPending = item.fulfillmentStatus === 'PENDING';
 
               voidedItemsCount += item.quantity;
@@ -639,11 +661,13 @@ export const processCheckout = async (req, res) => {
 
       const cleanVoucherCode = String(voucherCode || '').trim().toUpperCase();
       if (cleanVoucherCode) {
+        await lockCouponForCheckIn(tx, { unitId, code: cleanVoucherCode });
         const voucher = await tx.coupon.findFirst({
           where: { unitId, code: cleanVoucherCode },
           include: {
             weekDays: true,
             couponBenefitItemRecords: true,
+            issuedClientClaim: { select: { id: true, status: true, clientId: true } },
             _count: { select: { couponRedemptionRecords: true } }
           }
         });
@@ -652,6 +676,11 @@ export const processCheckout = async (req, res) => {
         if (!eligibility.valid) {
           throw { status: 400, message: eligibility.reason };
         }
+
+        const voucherClient = resolveVoucherClient(voucher, dbCheckIns.map((ci) => ci.clientAccount));
+        if (hasActiveBlock(voucherClient)) throw { status: 403, message: 'A conta vinculada ao cupom está bloqueada.' };
+        const criteria = await evaluateClientCriteria(voucher, voucherClient, now, tx);
+        if (!criteria.eligible) throw { status: 400, message: criteria.reason };
 
         const effect = calculateVoucherEffect(voucher, {
           entryPrice: combinedEntryBase,
@@ -666,7 +695,7 @@ export const processCheckout = async (req, res) => {
       const combinedSubtotal = Number((combinedEntryBase + combinedConsumptionBase + combinedDepositBase).toFixed(2));
       const maxManualAllowed = Number(Math.max(0, combinedSubtotal - voucherDiscount).toFixed(2));
 
-      if (manualDiscountTotal > maxManualAllowed + 0.01) {
+      if (Math.round(manualDiscountTotal * 100) > Math.round(maxManualAllowed * 100)) {
         throw {
           status: 400,
           message: `O desconto total (R$ ${manualDiscountTotal.toFixed(2)}) excede o valor restante da conta (R$ ${maxManualAllowed.toFixed(2)}).`
@@ -676,30 +705,7 @@ export const processCheckout = async (req, res) => {
       const totalDiscount = Number(Math.min(combinedSubtotal, voucherDiscount + manualDiscountTotal).toFixed(2));
       const grandTotal = Number(Math.max(0, combinedSubtotal - totalDiscount).toFixed(2));
 
-      if (grandTotal > 0 && parsedPayments.length === 0) {
-        throw { status: 400, message: 'Informe ao menos uma forma de pagamento com valor positivo.' };
-      }
-
-      const totalPaid = Number(
-        parsedPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2)
-      );
-
-      if (totalPaid + 0.01 < grandTotal) {
-        throw {
-          status: 400,
-          message: `Valor recebido (R$ ${totalPaid.toFixed(2)}) é inferior ao total da conta (R$ ${grandTotal.toFixed(2)}).`
-        };
-      }
-
-      const change = Number(Math.max(0, totalPaid - grandTotal).toFixed(2));
-      const hasCashPayment = parsedPayments.some((p) => p.method === 'CASH');
-
-      if (change > 0.01 && !hasCashPayment) {
-        throw {
-          status: 400,
-          message: 'O valor recebido excede o total da conta. Troco só é permitido com pagamento em Dinheiro.'
-        };
-      }
+      const { totalPaid, change } = settleCheckoutPayments(grandTotal, parsedPayments);
 
       const checkout = await tx.checkout.create({
         data: {
@@ -731,12 +737,11 @@ export const processCheckout = async (req, res) => {
         });
       }
 
-      let remainingDiscount = totalDiscount;
+      const allocatedDiscounts = distributeCheckoutDiscount(perAccountTotals.map((entry) => entry.subtotal), totalDiscount);
 
       for (let i = 0; i < perAccountTotals.length; i++) {
         const entry = perAccountTotals[i];
         const ci = entry.checkIn;
-        const isLast = i === perAccountTotals.length - 1;
 
         const closedResult = await tx.checkIn.updateMany({
           where: { id: ci.id, status: 'OPEN', wristbandId: ci.wristbandId },
@@ -754,13 +759,7 @@ export const processCheckout = async (req, res) => {
           };
         }
 
-        const proportionalDiscount = combinedSubtotal > 0
-          ? (isLast
-            ? Number(remainingDiscount.toFixed(2))
-            : Number(((entry.subtotal / combinedSubtotal) * totalDiscount).toFixed(2)))
-          : 0;
-
-        remainingDiscount = Math.max(0, remainingDiscount - proportionalDiscount);
+        const proportionalDiscount = allocatedDiscounts[i];
         const accountTotal = Number(Math.max(0, entry.subtotal - proportionalDiscount).toFixed(2));
 
         await tx.checkoutAccount.create({
@@ -836,6 +835,13 @@ export const processCheckout = async (req, res) => {
           }
         }
 
+        if (appliedVoucher.issuedClientClaim) {
+          const claim = await tx.clientVoucherClaim.updateMany({
+            where: { id: appliedVoucher.issuedClientClaim.id, status: 'ACTIVE' },
+            data: { status: 'USED', usedAt: now }
+          });
+          if (claim.count !== 1) throw { status: 409, message: 'Este cupom nominal já foi utilizado.' };
+        }
         await tx.couponRedemption.create({
           data: {
             couponId: appliedVoucher.id,
@@ -919,7 +925,7 @@ export const processCheckout = async (req, res) => {
         },
         timestamp: now.toISOString()
       };
-    });
+    }, { isolationLevel: 'ReadCommitted' });
 
     const io = req.app.get('io');
     if (io) {

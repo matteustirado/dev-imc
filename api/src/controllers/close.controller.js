@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { readMoney } from '../services/financialIntegrity.service.js';
 import { issueClosePrintGrant } from '../services/closePrintGrant.service.js';
 import { isQaShift } from '../services/qaShift.service.js';
 import {
@@ -61,15 +62,8 @@ function formatCurrencyBrl(value) {
 
 function parseNonNegativeMoney(raw) {
   if (raw === '' || raw === null || raw === undefined) return 0;
-  const str = String(raw).trim();
-  if (str.includes('-')) return null;
-  const normalized = str.replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
-  const n = parseFloat(normalized);
-  if (!Number.isFinite(n) || n < 0 || n > 10000000) {
-    return null;
-  }
-  return Number(n.toFixed(2));
+  try { return readMoney(raw, { max: 10000000 }); }
+  catch { return null; }
 }
 
 export const getCurrentCloseData = async (req, res) => {

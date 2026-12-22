@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getTeam,
   saveFixedMember,
@@ -22,11 +23,11 @@ router.use(requireAuth);
 router.use(requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']));
 
 router.get('/', getTeam);
-router.post('/fixed', saveFixedMember);
+router.post('/fixed', staffUploadLimiter, saveFixedMember);
 router.patch('/fixed/:id/toggle', toggleFixedMember);
 router.delete('/fixed/:id', deleteFixedMember);
 
-router.post('/freela', saveFreelaMember);
+router.post('/freela', staffUploadLimiter, saveFreelaMember);
 router.patch('/freela/:id/toggle', toggleFreelaMember);
 router.delete('/freela/:id', deleteFreelaMember);
 

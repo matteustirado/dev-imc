@@ -2,7 +2,8 @@ import { hasActiveBlock, activeBlockWhere, noActiveBlockWhere } from '../service
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import prisma from '../config/db.js';
-import { extractMediaKey, deleteMediaKey } from '../services/storage.service.js';
+import { deleteMediaKey } from '../services/storage.service.js';
+import { extractClientAvatarKey, formatClientAvatarForStaff } from '../services/clientAvatar.service.js';
 import { getRioDateString } from '../utils/siteDefaults.js';
 
 const USERNAME_REGEX = /^[a-z0-9._]{3,30}$/;
@@ -124,7 +125,7 @@ function formatClientSummary(client) {
     ddi: client.ddi || '+55',
     phone: client.phone || '',
     fullPhone: client.fullPhone || '',
-    avatarUrl: client.avatarUrl || null,
+    avatarUrl: formatClientAvatarForStaff(client.avatarUrl, client.unitId, client.id),
     isBlocked: hasActiveBlock(client),
     blockReason: hasActiveBlock(client) ? client.blockReason || '' : '',
     blockExpiresAt: hasActiveBlock(client) ? client.blockExpiresAt : null,
@@ -623,7 +624,7 @@ export const deleteClientAccountByStaff = async (req, res) => {
       return res.status(404).json({ error: 'Cliente não encontrado.' });
     }
 
-    const avatarKeyToDelete = extractMediaKey(existing.avatarUrl, unitId);
+    const avatarKeyToDelete = extractClientAvatarKey(existing.avatarUrl, unitId);
     const activeIssuedCouponIds = existing.voucherClaims
       .filter((c) => c.status === 'ACTIVE' && c.issuedCouponId)
       .map((c) => c.issuedCouponId);
