@@ -35,6 +35,10 @@ function formatProfileResponse(userRecord) {
     },
     profile: {
       nickname: staff.nickname || '',
+      chatBio: staff.chatBio || '',
+      chatInstagram: staff.chatInstagram || '',
+      chatX: staff.chatX || '',
+      chatBubbleColor: staff.chatBubbleColor || 'jade',
       whatsapp: staff.whatsapp || '',
       emergencyName: staff.emergencyName || '',
       emergencyPhone: staff.emergencyPhone || '',
@@ -79,8 +83,33 @@ export const updateMyProfile = async (req, res) => {
   try {
     const userId = req.user.id;
     const unitId = req.user.unitId;
-    const { nickname, whatsapp, emergencyName, emergencyPhone, avatarBase64 } = req.body || {};
+    const { nickname, whatsapp, emergencyName, emergencyPhone, avatarBase64, chatBio, chatBubbleColor, chatInstagram, chatX } = req.body || {};
 
+    if (chatBio != null && (typeof chatBio !== 'string' || chatBio.length > 180)) {
+      return res.status(400).json({ error: 'A descrição do chat deve ter até 180 caracteres.' });
+    }
+
+    const socialHandles = [
+      ['Instagram', 'chatInstagram', chatInstagram, /^[a-z0-9._]{1,30}$/i],
+      ['X', 'chatX', chatX, /^[a-z0-9_]{1,30}$/i]
+    ];
+    const socialUpdate = {};
+    for (const [label, field, value, pattern] of socialHandles) {
+      if (value === undefined) continue;
+      const handle = typeof value === 'string' ? value.trim().replace(/^@+/, '') : value;
+      if (handle !== null && handle !== '' && (typeof handle !== 'string' || !pattern.test(handle))) {
+        return res.status(400).json({ error: `Informe apenas o @ do ${label}.` });
+      }
+      socialUpdate[field] = handle || null;
+    }
+    if (chatBubbleColor !== undefined && !['jade', 'blue', 'lilac', 'graphite'].includes(chatBubbleColor)) {
+      return res.status(400).json({ error: 'Escolha uma cor de conversa válida.' });
+    }
+    const chatUpdate = {
+      ...(chatBio === undefined ? {} : { chatBio: chatBio?.trim() || null }),
+      ...socialUpdate,
+      ...(chatBubbleColor === undefined ? {} : { chatBubbleColor })
+    };
     const cleanNickname = String(nickname || '').trim() || null;
     const cleanWhatsapp = String(whatsapp || '').trim() || null;
     const cleanEmergencyName = String(emergencyName || '').trim() || null;
@@ -106,16 +135,18 @@ export const updateMyProfile = async (req, res) => {
         create: {
           userId,
           nickname: cleanNickname,
+          ...chatUpdate,
           whatsapp: cleanWhatsapp,
           emergencyName: cleanEmergencyName,
           emergencyPhone: cleanEmergencyPhone,
           avatarBase64: avatarSync ? avatarSync.value : null
         },
         update: {
-          nickname: cleanNickname,
-          whatsapp: cleanWhatsapp,
-          emergencyName: cleanEmergencyName,
-          emergencyPhone: cleanEmergencyPhone,
+          ...chatUpdate,
+          ...(nickname === undefined ? {} : { nickname: cleanNickname }),
+          ...(whatsapp === undefined ? {} : { whatsapp: cleanWhatsapp }),
+          ...(emergencyName === undefined ? {} : { emergencyName: cleanEmergencyName }),
+          ...(emergencyPhone === undefined ? {} : { emergencyPhone: cleanEmergencyPhone }),
           ...(avatarSync ? { avatarBase64: avatarSync.value } : {})
         }
       });
@@ -127,7 +158,7 @@ export const updateMyProfile = async (req, res) => {
           action: 'PROFILE_UPDATED',
           entityType: 'User',
           entityId: userId,
-          details: { nickname: cleanNickname }
+          details: nickname === undefined ? { chatPreferencesUpdated: true } : { nickname: cleanNickname }
         }
       });
     });

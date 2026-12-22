@@ -1302,7 +1302,7 @@
   .workspace-chat-host[data-open] > .operation-viewport > .workspace-chat-window { max-width: min(72rem, calc(100% - 8rem)); }
 }
 @media (max-width: 63.999rem) {
-  .workspace-chat-host:has(.workspace-chat-nav) { --workspace-dock-space: calc(3.25rem + env(safe-area-inset-bottom)); }
+  .workspace-chat-host { --workspace-dock-space: calc(3.25rem + env(safe-area-inset-bottom)); }
   .workspace-chat-host .workspace-chat-nav { border-radius: 1rem 1rem 0 0; }
 }
 @media (max-width: 47.999rem) {

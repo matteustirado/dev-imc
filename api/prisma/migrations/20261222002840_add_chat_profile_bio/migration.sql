@@ -1,0 +1,1 @@
+ALTER TABLE `StaffProfile` ADD COLUMN `chatBio` VARCHAR(180) NULL;

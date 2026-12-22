@@ -184,6 +184,7 @@ export function useProfile(enabled = true) {
     onSuccess: (data) => {
       queryClient.setQueryData(['profile-me'], data);
       queryClient.invalidateQueries({ queryKey: ['chat-contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['chat-conversations'] });
       queryClient.invalidateQueries({ queryKey: ['team'] });
     }
   });

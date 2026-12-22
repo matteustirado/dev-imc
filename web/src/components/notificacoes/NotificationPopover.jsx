@@ -57,13 +57,15 @@ const NOTIFICATION_TYPES = {
   system: 'Sistema'
 };
 
+const pendingGroupInvite = (item) => item.metadata?.type === 'CHAT_GROUP_INVITE' && !item.metadata?.status;
+
 function getNotificationType(item) {
-  if (item.requiresConfirmation && !item.confirmedAt) return 'pending';
+  if (pendingGroupInvite(item) || (item.requiresConfirmation && !item.confirmedAt)) return 'pending';
   if (item.category === 'SUPPORT' && item.metadata?.ticketId) return 'dev';
   return 'system';
 }
 
-export function NotificationPopover({ isOpen, onClose }) {
+export function NotificationPopover({ isOpen, onClose, onOpenGroupInvite }) {
   const { user } = useAuth();
   const effectiveRole = resolveEffectiveRole(user);
   const canConfirm = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
@@ -271,6 +273,13 @@ export function NotificationPopover({ isOpen, onClose }) {
                     </div>
                   </div>
 
+                  {pendingGroupInvite(item) && item.metadata.inviteId && onOpenGroupInvite && (
+                    <button type="button" className="voucher-secondary flex w-full justify-center" onClick={(event) => {
+                      event.stopPropagation();
+                      if (!item.isRead) markRead(item.id);
+                      onOpenGroupInvite(event, item.metadata.inviteId);
+                    }}>Ver convite</button>
+                  )}
                   {isBlockReview && <ClientBlockReview notification={item} canReview={user?.role === 'ADMIN'} />}
                   {isBlockResult && <ClientBlockFeedback notification={item} />}
                   {isReturnBlockReview && user?.role === 'ADMIN' && effectiveRole !== 'SYSTEM' && !item.confirmedAt && (

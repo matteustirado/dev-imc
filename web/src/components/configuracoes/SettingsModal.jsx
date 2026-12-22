@@ -173,6 +173,7 @@ export function SettingsModal({
 
   const [profileForm, setProfileForm] = useState({
     nickname: '',
+    chatBio: '',
     whatsapp: '',
     emergencyName: '',
     emergencyPhone: '',
@@ -209,6 +210,7 @@ export function SettingsModal({
     });
     setProfileForm({
       nickname: data.profile?.nickname || '',
+      chatBio: data.profile?.chatBio || '',
       whatsapp: data.profile?.whatsapp || '',
       emergencyName: data.profile?.emergencyName || '',
       emergencyPhone: data.profile?.emergencyPhone || '',
@@ -676,6 +678,13 @@ export function SettingsModal({
                     </div>
                   </div>
 
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={`${formId}-chatBio`} className="text-xs font-semibold text-ink-muted">Descrição no chat</label>
+                    <textarea id={`${formId}-chatBio`} value={profileForm.chatBio}
+                      onChange={(event) => setProfileForm((prev) => ({ ...prev, chatBio: event.target.value }))}
+                      maxLength={180} rows={2} placeholder="Opcional, visível para colegas no chat"
+                      className="pos-input resize-none" />
+                  </div>
                 </form>
 
                 <div className="workspace-settings-card h-fit">

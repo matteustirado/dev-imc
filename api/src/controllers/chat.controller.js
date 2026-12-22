@@ -1,5 +1,7 @@
 import prisma from '../config/db.js';
 
+const CHAT_MESSAGE_LIMIT = 220;
+
 function buildDirectKey(userIdA, userIdB) {
   return [userIdA, userIdB].sort().join(':');
 }
@@ -14,6 +16,9 @@ function formatPeer(user, onlineSet) {
     role: user.role,
     sector: profile?.sector || (user.role === 'DEVELOPER' ? 'DEV' : 'Geral'),
     position: profile?.position || '',
+    chatBio: profile?.chatBio || '',
+    chatInstagram: profile?.chatInstagram || '',
+    chatX: profile?.chatX || '',
     avatarBase64: profile?.avatarBase64 || null,
     unitId: user.unitId,
     unitName: user.unit?.name || '',
@@ -336,8 +341,8 @@ export const sendConversationMessage = async (req, res) => {
       return res.status(400).json({ error: 'Digite uma mensagem antes de enviar.' });
     }
 
-    if (cleanBody.length > 2000) {
-      return res.status(400).json({ error: 'A mensagem excede o limite de 2000 caracteres.' });
+    if (cleanBody.length > CHAT_MESSAGE_LIMIT) {
+      return res.status(400).json({ error: `A mensagem excede o limite de ${CHAT_MESSAGE_LIMIT} caracteres.` });
     }
 
     const conversation = await prisma.chatConversation.findUnique({

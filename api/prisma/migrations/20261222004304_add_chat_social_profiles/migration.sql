@@ -1,0 +1,1 @@
+ALTER TABLE `StaffProfile` ADD COLUMN `chatInstagram` VARCHAR(30) NULL, ADD COLUMN `chatX` VARCHAR(30) NULL;

@@ -3,12 +3,14 @@ import { X, Search, Loader2, MessageCircle, ArrowLeft, Users } from 'lucide-reac
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { ChatComposer } from './ChatComposer';
-import { ChatProfile } from './ChatWorkspacePanels';
+import { ChatQuickNav, ChatExtraPanel, ChatProfile } from './ChatWorkspacePanels';
+import { useProfile } from '../configuracoes/useProfile';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat, CHAT_ROLE_LABELS, formatChatTime, getInitials } from './useChat';
 
-export function ChatModal({ originRect, onClose }) {
+export function ChatModal({ originRect, onClose, previewGroups, inviteId }) {
   const { user } = useAuth();
+  const account = useProfile(Boolean(user));
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, {
     verticalInset: 0,
     fluid: true
@@ -17,7 +19,14 @@ export function ChatModal({ originRect, onClose }) {
   const setActiveConversationIdRef = useRef(actions.setActiveConversationId);
   setActiveConversationIdRef.current = actions.setActiveConversationId;
 
+  const [tab, setTab] = useState(inviteId ? 'groups' : 'conversations');
   const [profile, setProfile] = useState(null);
+  useEffect(() => {
+    if (inviteId) {
+      setProfile(null);
+      setTab('groups');
+    }
+  }, [inviteId]);
   const hostRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [draft, setDraft] = useState('');
@@ -136,6 +145,8 @@ export function ChatModal({ originRect, onClose }) {
     peer.isOnline ? 'Online agora' : 'Offline',
     peer.position || CHAT_ROLE_LABELS[peer.role]
   ].filter(Boolean).join(' · ');
+  const isChat = tab === 'conversations';
+  const title = tab === 'groups' ? 'Grupos' : tab === 'settings' ? 'Configurações' : 'Chat interno';
 
   return (
     <div ref={hostRef} className="workspace-module workspace-chat-host" data-open data-module="chat" onKeyDown={handleKeyDown}>
@@ -143,14 +154,15 @@ export function ChatModal({ originRect, onClose }) {
         onClick={(event) => { if (event.target === backdropRef.current) triggerClose(); }}>
         <section ref={modalRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
           className="operation-window workspace-chat-window relative w-full min-w-0"
-          data-conversation={Boolean(activeConversationId)} data-peer-profile={Boolean(profile)}>
+          data-conversation={isChat && Boolean(activeConversationId)} data-peer-profile={Boolean(profile)}
+          data-chat-color={account.data?.profile?.chatBubbleColor || "jade"}>
           <div ref={contentRef} className="operation-shell workspace-chat-shell" style={{ opacity: 0 }}>
             <header className="operation-header voucher-header workspace-chat-header">
               <button ref={dismissRef} type="button" onClick={triggerClose}
                 className="operation-close workspace-chat-close cursor-pointer" aria-label="Fechar chat">
                 <X size={18} aria-hidden="true" />
               </button>
-              {activeConversationId && (
+              {isChat && activeConversationId && (
                 <button ref={backRef} type="button" onClick={profile ? () => setProfile(null) : backToConversations}
                   className="operation-close workspace-chat-back cursor-pointer" aria-label={profile ? "Voltar para conversa" : "Voltar para conversas"}>
                   <ArrowLeft size={18} aria-hidden="true" />
@@ -158,9 +170,9 @@ export function ChatModal({ originRect, onClose }) {
               )}
               <div className="workspace-chat-heading min-w-0">
                 <h1 id={titleId} className="operation-title truncate">
-                  <span className="workspace-chat-title">Chat interno</span>
-                  {profile && <span className="workspace-chat-mobile-profile-title">Perfil</span>}
-                  {peer && <button type="button" className="workspace-chat-peer-title workspace-chat-mobile-peer"
+                  <span className="workspace-chat-title">{title}</span>
+                  {isChat && profile && <span className="workspace-chat-mobile-profile-title">Perfil</span>}
+                  {isChat && peer && <button type="button" className="workspace-chat-peer-title workspace-chat-mobile-peer"
                     onClick={() => setProfile(peer)} aria-label={`Ver perfil de ${peer.name}`}>
                     <span className="relative shrink-0">
                       <span className="workspace-chat-avatar">
@@ -175,12 +187,12 @@ export function ChatModal({ originRect, onClose }) {
                   </button>}
                 </h1>
               </div>
-              <span className="workspace-chat-count" aria-label={`${onlineContacts.length} pessoas online`}>
+              {isChat && <span className="workspace-chat-count" aria-label={`${onlineContacts.length} pessoas online`}>
                 <span aria-hidden="true" />{onlineContacts.length} online
-              </span>
+              </span>}
             </header>
 
-            <div className="workspace-chat-layout">
+            {isChat ? <div className="workspace-chat-layout">
               <aside className="workspace-chat-sidebar" aria-label="Conversas">
 
               <div className="workspace-chat-sidebar-top">
@@ -469,10 +481,15 @@ export function ChatModal({ originRect, onClose }) {
               )}
             </section>
 
-            </div>
+            </div> : <ChatExtraPanel view={tab} contacts={contacts} user={user}
+              previewGroups={previewGroups} account={account} inviteId={inviteId} />}
           </div>
         </section>
       </div>
+      <ChatQuickNav tab={tab} onSelect={(next) => {
+        setProfile(null);
+        setTab(next);
+      }} />
     </div>
   );
 }

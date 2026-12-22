@@ -139,7 +139,7 @@ function writePersistedTabView(view) {
   }
 }
 
-function AppContent() {
+function AppContent({ chatPreview }) {
   const {
     user,
     loading,
@@ -385,6 +385,8 @@ function AppContent() {
       setConnected(true);
       if (hasConnectedOnceRef.current) {
         invalidateAllAfterReconnect();
+        queryClient.invalidateQueries({ queryKey: ['chat-groups'] });
+        queryClient.invalidateQueries({ queryKey: ['chat-group-messages'] });
       }
       hasConnectedOnceRef.current = true;
     };
@@ -554,6 +556,11 @@ function AppContent() {
 
     const unsubscribeOperational = subscribeOperationalRealtime({ socket, queryClient, unitId: realtimeUnitId });
 
+    const handleChatGroupUpdated = ({ groupId } = {}) => {
+      queryClient.invalidateQueries({ queryKey: ['chat-groups'] });
+      if (groupId) queryClient.invalidateQueries({ queryKey: ['chat-group-messages', realtimeUserId, groupId] });
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connect_error', handleConnectError);
@@ -571,6 +578,7 @@ function AppContent() {
     socket.on('dj_playlists_updated', invalidateDjPlaylists);
     socket.on('presence_updated', handlePresenceUpdated);
     socket.on('chat_message', handleChatMessage);
+    socket.on('chat_group_updated', handleChatGroupUpdated);
     socket.on('chat_read', handleChatRead);
     socket.on('notification_new', handleNotificationNew);
     socket.on('notification_updated', handleNotificationUpdated);
@@ -600,6 +608,7 @@ function AppContent() {
       socket.off('dj_playlists_updated', invalidateDjPlaylists);
       socket.off('presence_updated', handlePresenceUpdated);
       socket.off('chat_message', handleChatMessage);
+      socket.off('chat_group_updated', handleChatGroupUpdated);
       socket.off('chat_read', handleChatRead);
       socket.off('notification_new', handleNotificationNew);
       socket.off('notification_updated', handleNotificationUpdated);
@@ -938,7 +947,7 @@ function AppContent() {
           </div>
           {renderTransientBanner()}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} />
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
@@ -1209,13 +1218,18 @@ function AppContent() {
             </div>
           )}
 
-          <NotificationPopover isOpen={isNotifOpen} onClose={() => setIsNotifOpen(false)} />
+          <NotificationPopover isOpen={isNotifOpen} onClose={() => setIsNotifOpen(false)}
+            onOpenGroupInvite={(event, inviteId) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setIsNotifOpen(false);
+              setGlobalModal({ id: 'chat', rect, inviteId });
+            }} />
 
           {globalModal?.id === 'bug' && canOpenSupport && (
             <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
           )}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} />
           )}
           {globalModal?.id === 'history' && canReadOperational && (
             <HistoryModal
@@ -1250,10 +1264,10 @@ function AppContent() {
   );
 }
 
-export default function App() {
+export default function App({ chatPreview } = {}) {
   return (
     <AuthProvider>
-      <AppContent />
+      <AppContent chatPreview={import.meta.env.DEV ? chatPreview : undefined} />
     </AuthProvider>
   );
 }
