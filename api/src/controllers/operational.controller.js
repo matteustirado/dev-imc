@@ -2,6 +2,7 @@ import { noActiveBlockWhere } from '../services/clientBlockValidity.service.js';
 import { getActiveLockerHold } from '../services/lockerHold.service.js';
 import prisma from '../config/db.js';
 import { resolveAdmissionPricing } from '../services/pricing.service.js';
+import { calculateHourlyAudience } from '../services/hourlyAudience.service.js';
 
 function mapEventToHistoryItem(ev) {
   const isOut = ev.kind === 'CHECKED_OUT';
@@ -78,7 +79,7 @@ export const getOperationalSummary = async (req, res) => {
       prisma.checkIn.findMany({
         where: {
           shift: { unitId },
-          status: { not: 'CANCELLED' },
+          status: { in: ['OPEN', 'CLOSED'] },
           createdAt: { lte: endOfDay },
           OR: [
             { checkoutAt: null },
@@ -89,7 +90,12 @@ export const getOperationalSummary = async (req, res) => {
           id: true,
           createdAt: true,
           checkoutAt: true,
-          status: true
+          status: true,
+          checkInEventRecords: {
+            where: { kind: { in: ['OPENED', 'REOPENED', 'CHECKED_OUT', 'CANCELLED'] }, createdAt: { lte: now } },
+            select: { kind: true, createdAt: true },
+            orderBy: { createdAt: 'asc' }
+          }
         }
       }),
       prisma.checkInEvent.findMany({
@@ -146,31 +152,7 @@ export const getOperationalSummary = async (req, res) => {
 
     const totalAvailableLockers = lockers.filter((l) => l.status === 'AVAILABLE' && !getActiveLockerHold(l, now)).length;
 
-    const chartData = [];
-    let peak = { hour: '00h', count: 0 };
-
-    for (let h = 0; h < 24; h++) {
-      const hourLabel = `${String(h).padStart(2, '0')}h`;
-      const hourStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 0, 0, 0);
-      const hourEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 59, 59, 999);
-
-      let count = 0;
-      if (hourStart <= now) {
-        const effectiveEnd = hourEnd > now ? now : hourEnd;
-        for (const ci of todayCheckIns) {
-          const enteredAt = new Date(ci.createdAt);
-          const leftAt = ci.checkoutAt ? new Date(ci.checkoutAt) : null;
-          if (enteredAt <= effectiveEnd && (!leftAt || leftAt >= hourStart)) {
-            count += 1;
-          }
-        }
-      }
-
-      chartData.push({ hour: hourLabel, today: count });
-      if (count > peak.count) {
-        peak = { hour: hourLabel, count };
-      }
-    }
+    const { chartData, peak } = calculateHourlyAudience(todayCheckIns, now, startOfDay);
 
     return res.json({
       shift: activeShift

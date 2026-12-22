@@ -23,7 +23,7 @@ export function AudienceChart({ chartData = [], peak = null, currentCount = 0 })
         <div className="operational-panel-header">
           <div>
             <h2 >Público por Hora</h2>
-            <p >Volume de clientes presentes no clube</p>
+            <p >Média de clientes presentes por hora</p>
           </div>
           <span className="workspace-icon" data-tone="entrada">
             <TrendingUp size={14} strokeWidth={2.5} />
@@ -60,7 +60,7 @@ export function AudienceChart({ chartData = [], peak = null, currentCount = 0 })
         <div className="operational-chart-footer">
           <span className="operational-chart-peak">
             {hoveredData
-              ? `Público às ${hoveredData.hour} (${hoveredData.today} ${hoveredData.today === 1 ? 'cliente' : 'clientes'})`
+              ? `Média às ${hoveredData.hour}: ${hoveredData.today.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`
               : peak && peak.count > 0
                 ? `Pico atingido: ${peak.hour} (${peak.count} ${peak.count === 1 ? 'cliente' : 'clientes'})`
                 : 'Sem movimentação registrada hoje'}

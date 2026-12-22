@@ -1,12 +1,10 @@
 import { useState, useRef, useContext } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2, ShieldAlert } from 'lucide-react';
+import { UserPlus, ShoppingCart, RotateCcw, Archive, Monitor, Users, Box, ArrowRight, Loader2 } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
-import { canRequestClientBlock } from '../utils/rbac';
 import { ConsumptionModal } from '../components/consumo/ConsumptionModal';
 import { CheckInModal } from '../components/checkin/CheckInModal';
-import { ClientBlockModal } from '../components/checkout/ClientBlockModal';
 import { CheckoutModal } from '../components/checkout/CheckoutModal';
 import { ReturnModal } from '../components/retorno/ReturnModal';
 import { CloseModal } from '../components/fechamento/CloseModal';
@@ -22,7 +20,7 @@ import { WorkspaceNavigation } from '../components/dashboard/WorkspaceNavigation
 import { useOperational } from '../components/operacional/useOperational';
 
 async function resolveTargetPdvScreen() {
-  if (typeof window.getScreenDetails === 'function') {
+  if (window.screen?.isExtended === true && typeof window.getScreenDetails === 'function') {
     try {
       const details = await window.getScreenDetails();
       const screens = Array.isArray(details?.screens) ? details.screens : [];
@@ -59,7 +57,6 @@ export function Operational({ unitId }) {
   const { onOpenHistory } = useContext(WorkspaceNavigation) ?? {};
   const { user } = useAuth();
   const isDeveloper = user?.role === 'DEVELOPER';
-  const showClientBlock = canRequestClientBlock(user);
   const [activeModalConfig, setActiveModalConfig] = useState(null);
   const [showDevOpenShift, setShowDevOpenShift] = useState(false);
 
@@ -76,6 +73,7 @@ export function Operational({ unitId }) {
   const { data: summary, isLoading: isLoadingSummary } = useOperational(unitId, isShiftOpen || isDeveloper);
 
   const pdvWindowRef = useRef(null);
+  const [pdvError, setPdvError] = useState('');
   const lockersGrab = useScrollGrab();
   const historyGrab = useScrollGrab();
 
@@ -99,57 +97,39 @@ export function Operational({ unitId }) {
   };
 
   const handleOpenPdvWindow = async (e) => {
-    if (e && e.stopPropagation) e.stopPropagation();
+    e?.stopPropagation();
+    setPdvError('');
 
     const existing = pdvWindowRef.current;
+    const pdvUrl = `${window.location.origin}/?view=pdv&autofs=1`;
+    const opened = window.open('about:blank', `vortice_pdv_${Date.now()}`, 'popup=yes,resizable=yes,scrollbars=no');
+
+    if (!opened) {
+      setPdvError('Permita pop-ups do Vórtice para abrir o PDV.');
+      return;
+    }
+
     if (existing && !existing.closed) {
-      try {
-        existing.close();
-      } catch {
-        // Ignora caso o navegador impeça o fechamento direto
-      }
-      pdvWindowRef.current = null;
+      try { existing.close(); } catch {}
     }
 
     try {
       const channel = new BroadcastChannel('vortice_cfd_sync');
       channel.postMessage({ type: 'CLOSE_PDV' });
       channel.close();
-    } catch {
-      // BroadcastChannel indisponível
-    }
+    } catch {}
 
+    pdvWindowRef.current = opened;
     const target = await resolveTargetPdvScreen();
+    if (opened.closed) return;
 
-    const features = [
-      'popup=yes',
-      'fullscreen=yes',
-      `left=${Math.round(target.left)}`,
-      `top=${Math.round(target.top)}`,
-      `width=${Math.round(target.width)}`,
-      `height=${Math.round(target.height)}`,
-      'menubar=no',
-      'toolbar=no',
-      'location=no',
-      'status=no',
-      'resizable=yes',
-      'scrollbars=no'
-    ].join(',');
+    try {
+      opened.moveTo(Math.round(target.left), Math.round(target.top));
+      opened.resizeTo(Math.round(target.width), Math.round(target.height));
+    } catch {}
 
-    const pdvUrl = `${window.location.origin}/?view=pdv&autofs=1`;
-    const windowName = `vortice_pdv_${Date.now()}`;
-    const opened = window.open(pdvUrl, windowName, features);
-
-    if (opened) {
-      pdvWindowRef.current = opened;
-      try {
-        opened.moveTo(Math.round(target.left), Math.round(target.top));
-        opened.resizeTo(Math.round(target.width), Math.round(target.height));
-      } catch {
-        // Navegador pode restringir reposicionamento após abertura
-      }
-      opened.focus();
-    }
+    opened.location.replace(pdvUrl);
+    opened.focus();
   };
 
   const handleCloseModal = () => setActiveModalConfig(null);
@@ -226,19 +206,15 @@ export function Operational({ unitId }) {
                   <button type="button" className="operational-action-main" onClick={(event) => handleOpenModal(id, event)}>
                     <Icon size={21} aria-hidden="true" /><span>{label}</span>
                   </button>
-                  {id === 'checkout' && showClientBlock && (
-                    <button type="button" className="operational-block-action" onClick={(event) => handleOpenModal('client_block', event)}>
-                      <ShieldAlert size={13} aria-hidden="true" /><span>Bloquear cliente</span>
-                    </button>
-                  )}
                 </div>
               ))}
               <div className="operational-action-tile" data-tone="neutral">
-                <button type="button" className="operational-action-main" onClick={handleOpenPdvWindow} title="Abrir ou atualizar tela do cliente (PDV) no Monitor 2">
+                <button type="button" className="operational-action-main" onClick={handleOpenPdvWindow} title="Abrir tela do cliente (PDV)">
                   <Monitor size={21} aria-hidden="true" /><span>Abrir PDV</span>
                 </button>
               </div>
             </div>
+            {pdvError && <p className="operational-pdv-error" role="status">{pdvError}</p>}
           </section>
         </div>
 
@@ -306,7 +282,6 @@ export function Operational({ unitId }) {
 
         {activeModalConfig?.id === 'launch_consumption' && <ConsumptionModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkin' && <CheckInModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
-        {activeModalConfig?.id === 'client_block' && showClientBlock && <ClientBlockModal onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'checkout' && <CheckoutModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'retorno' && <ReturnModal unitId={unitId} originRect={activeModalConfig.rect} onClose={handleCloseModal} />}
         {activeModalConfig?.id === 'fechamento' && <CloseModal unitId={unitId} originRect={activeModalConfig.rect} initialTab={activeModalConfig.tab} onClose={handleCloseModal} />}

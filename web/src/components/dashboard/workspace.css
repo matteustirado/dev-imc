@@ -1549,9 +1549,8 @@
 .operational-action-tile[data-tone="entrada"] svg { color: var(--operational-blue); }
 .operational-action-tile[data-tone="return"] svg { color: var(--operational-green); }
 .operational-action-tile[data-tone="cash"] svg { color: var(--operational-amber); }
-.operational-action-main:hover, .operational-block-action:hover, .operational-history-open:hover { background: rgb(127 127 127 / 12%); }
-.operational-block-action { display: flex; align-items: center; justify-content: center; gap: .25rem; min-height: 1.8rem; border-top: 1px solid var(--operational-separator); color: var(--operational-red); font-size: .63rem; font-weight: 680; line-height: 1.05; cursor: pointer; padding-inline: .15rem; }
-.operational-block-action svg { color: inherit !important; flex: none; }
+.operational-action-main:hover, .operational-history-open:hover { background: rgb(127 127 127 / 12%); }
+.operational-pdv-error { color: var(--operational-red); font-size: .73rem; margin-top: .5rem; }
 .operational-chart-content { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .operational-chart-area { flex: 1; min-height: 10rem; position: relative; margin-block: .9rem .75rem; }
 .operational-chart-columns { position: absolute; inset: 0 0 1.25rem; display: flex; align-items: end; background: repeating-linear-gradient(to top, var(--operational-separator) 0 1px, transparent 1px 25%); }
