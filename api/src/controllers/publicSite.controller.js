@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
 import { validatePdfBuffer } from '../utils/fileSecurity.js';
+import { verifiedPublicSubmitter } from '../utils/publicSubmitter.js';
 import {
   uploadPrivateResume,
   deletePrivateResumeKey,
@@ -497,8 +498,7 @@ export const submitContactMessage = async (req, res) => {
     const message = String(body.message || '').trim().slice(0, 4000);
     const rawLocale = String(body.locale || req.headers['accept-language'] || 'pt').trim().toLowerCase().slice(0, 2);
     const locale = ['pt', 'en', 'es'].includes(rawLocale) ? rawLocale : 'pt';
-    const clientId = body.clientId ? String(body.clientId).trim().slice(0, 64) : null;
-    const username = body.username ? String(body.username).trim().replace(/^@/, '').toLowerCase().slice(0, 64) : null;
+    const { clientId, username } = verifiedPublicSubmitter(req.client, unitId);
 
     if (fullName.length < 2) {
       return res.status(400).json({
@@ -595,8 +595,7 @@ export const submitCareerApplication = async (req, res) => {
     const message = String(body.message || '').trim().slice(0, 3000) || null;
     const rawLocale = String(body.locale || req.headers['accept-language'] || 'pt').trim().toLowerCase().slice(0, 2);
     const locale = ['pt', 'en', 'es'].includes(rawLocale) ? rawLocale : 'pt';
-    const clientId = body.clientId ? String(body.clientId).trim().slice(0, 64) : null;
-    const username = body.username ? String(body.username).trim().replace(/^@/, '').toLowerCase().slice(0, 64) : null;
+    const { clientId, username } = verifiedPublicSubmitter(req.client, unitId);
 
     if (fullName.length < 2) {
       return res.status(400).json({
@@ -620,7 +619,7 @@ export const submitCareerApplication = async (req, res) => {
       });
     }
 
-    const pdfCheck = validatePdfBuffer(file?.buffer);
+    const pdfCheck = await validatePdfBuffer(file?.buffer);
     if (!pdfCheck.ok) {
       return res.status(pdfCheck.status).json({
         code: pdfCheck.code,
@@ -630,7 +629,7 @@ export const submitCareerApplication = async (req, res) => {
     }
 
     const uploaded = await uploadPrivateResume({
-      buffer: file.buffer,
+      buffer: pdfCheck.buffer,
       unitId
     });
     uploadedResumeKey = uploaded.key;
@@ -656,7 +655,7 @@ export const submitCareerApplication = async (req, res) => {
         username,
         resumeKey: uploaded.key,
         resumeOriginalName: safeOriginalName,
-        resumeSize: file.buffer.length,
+        resumeSize: pdfCheck.buffer.length,
         status: 'RECEIVED'
       }
     });

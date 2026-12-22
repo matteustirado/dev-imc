@@ -2,7 +2,9 @@ import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.ser
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import prisma from '../config/db.js';
-import { signClientToken } from '../middlewares/clientAuthMiddleware.js';
+import { issueClientSession } from '../middlewares/clientAuthMiddleware.js';
+import { clientSessionCookieName, clientSessionCookieOptions, isCurrentMirrorStaff, resolveClientCredential } from '../services/clientSession.service.js';
+import { isStaffPortalRole } from '../utils/rbac.js';
 import { resolvePublicUnitId } from './publicSite.controller.js';
 import { processAvatarBufferToWebp } from '../utils/fileSecurity.js';
 import { deleteMediaKey } from '../services/storage.service.js';
@@ -195,21 +197,29 @@ async function resolveUniqueMirrorEmail(staffUser, normalizedUsername) {
 async function ensureMirrorClientForStaffUser(staffUser) {
   const normalizedUsername = normalizeUsername(staffUser.username);
   const staffProfile = staffUser.staffProfile || {};
-  const existingByUsername = await prisma.clientAccount.findUnique({
-    where: { username: normalizedUsername }
+  const existing = await prisma.clientAccount.findUnique({
+    where: { mirrorStaffUserId: staffUser.id }
   });
 
-  if (existingByUsername) {
-    const passwordChanged = existingByUsername.password !== staffUser.password;
+  if (existing) {
+    if (!isCurrentMirrorStaff(existing, staffUser)) {
+      throw { status: 403, code: 'ACCOUNT_BLOCKED', message: 'Conta de colaborador indisponível.' };
+    }
     return prisma.clientAccount.update({
-      where: { id: existingByUsername.id },
+      where: { id: existing.id },
       data: {
-        fullName: staffUser.name || existingByUsername.fullName,
-        password: staffUser.password,
-        ...(passwordChanged ? { passwordChangedAt: new Date() } : {}),
+        username: normalizedUsername,
+        fullName: staffUser.name || existing.fullName,
         lastLoginAt: new Date()
       }
     });
+  }
+
+  const usernameConflict = await prisma.clientAccount.findUnique({
+    where: { username: normalizedUsername }, select: { id: true }
+  });
+  if (usernameConflict) {
+    throw { status: 409, code: 'ACCOUNT_CONFLICT', message: 'A conta precisa ser vinculada pela gerência.' };
   }
 
   const safeEmail = await resolveUniqueMirrorEmail(staffUser, normalizedUsername);
@@ -242,7 +252,8 @@ async function ensureMirrorClientForStaffUser(staffUser) {
       fullName: staffUser.name || normalizedUsername,
       username: normalizedUsername,
       email: safeEmail,
-      password: staffUser.password,
+      mirrorStaffUserId: staffUser.id,
+      password: await bcrypt.hash(crypto.randomBytes(48).toString('hex'), 10),
       cpf: safeCpf,
       isForeigner: !safeCpf,
       birthDate,
@@ -451,7 +462,7 @@ export const registerClient = async (req, res) => {
       }
     });
 
-    const token = signClientToken(created);
+    await issueClientSession(req, res, created, hashedPassword);
 
     const io = req.app.get('io');
     if (io) {
@@ -459,7 +470,6 @@ export const registerClient = async (req, res) => {
     }
 
     return res.status(201).json({
-      token,
       user: await formatClientForSite(created)
     });
   } catch (error) {
@@ -509,7 +519,7 @@ export const loginClient = async (req, res) => {
     const emailCandidate = normalizeEmail(rawIdentifier);
     const usernameCandidate = normalizeUsername(rawIdentifier);
 
-    const [client, staffUser] = await Promise.all([
+    const [client, matchedStaff] = await Promise.all([
       prisma.clientAccount.findFirst({
         where: {
           OR: [
@@ -520,7 +530,6 @@ export const loginClient = async (req, res) => {
       }),
       prisma.user.findFirst({
         where: {
-          role: { not: 'NONE' },
           OR: [
             { username: usernameCandidate },
             ...(emailCandidate ? [{ email: emailCandidate }] : [])
@@ -532,10 +541,15 @@ export const loginClient = async (req, res) => {
       })
     ]);
 
+    const staffUser = client?.mirrorStaffUserId
+      ? (matchedStaff?.id === client.mirrorStaffUserId ? matchedStaff : null)
+      : matchedStaff;
+
     if (staffUser) {
       const staffPassValid = await bcrypt.compare(rawPassword, staffUser.password || DUMMY_PASSWORD_HASH);
       if (staffPassValid) {
-        if (!staffUser.isActive) {
+        if (!staffUser.isActive || !isStaffPortalRole(staffUser.role) ||
+            (client?.mirrorStaffUserId && !isCurrentMirrorStaff(client, staffUser))) {
           return res.status(403).json({
             code: 'ACCOUNT_BLOCKED',
             message: 'Sua conta está inativa no Vórtice. Procure a gerência.',
@@ -554,18 +568,19 @@ export const loginClient = async (req, res) => {
           });
         }
 
-        const token = signClientToken(mirrorClient);
+        await issueClientSession(req, res, mirrorClient, staffUser.password);
         return res.json({
-          token,
           user: await formatClientForSite(mirrorClient)
         });
       }
     }
 
-    const hashToCompare = client?.password || DUMMY_PASSWORD_HASH;
-    const isPasswordValid = await bcrypt.compare(rawPassword, hashToCompare);
+    const clientCredential = client?.mirrorStaffUserId || (client && matchedStaff?.username === client.username)
+      ? null
+      : await resolveClientCredential(prisma, client);
+    const isPasswordValid = await bcrypt.compare(rawPassword, clientCredential || DUMMY_PASSWORD_HASH);
 
-    if (!client || !isPasswordValid) {
+    if (!client || !clientCredential || !isPasswordValid) {
       return res.status(401).json({
         code: 'INVALID_CREDENTIALS',
         message: 'E-mail/@username ou senha inválidos.',
@@ -588,13 +603,13 @@ export const loginClient = async (req, res) => {
       data: { lastLoginAt: new Date() }
     });
 
-    const token = signClientToken(client);
+    await issueClientSession(req, res, client, clientCredential);
 
     return res.json({
-      token,
       user: await formatClientForSite(client)
     });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ code: error.code, message: error.message, details: {} });
     console.error('[Client Login Error]', error);
     return res.status(500).json({
       code: 'INTERNAL_ERROR',
@@ -805,6 +820,14 @@ export const changeClientPassword = async (req, res) => {
       });
     }
 
+    if (existing.mirrorStaffUserId) {
+      return res.status(403).json({
+        code: 'STAFF_ACCOUNT_MANAGED',
+        message: 'Altere a senha do colaborador pelo Vórtice.',
+        details: {}
+      });
+    }
+
     const isValid = await bcrypt.compare(currentPassword, existing.password);
     if (!isValid) {
       return res.status(400).json({
@@ -815,26 +838,19 @@ export const changeClientPassword = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(newPassword, 10);
-    const updated = await prisma.clientAccount.update({
-      where: { id: clientId },
-      data: {
-        password: hashedPassword,
-        passwordChangedAt: new Date()
-      }
+    const updated = await prisma.$transaction(async tx => {
+      const changed = await tx.clientAccount.updateMany({
+        where: { id: clientId, password: existing.password, mirrorStaffUserId: null },
+        data: { password: hashedPassword, passwordChangedAt: new Date() }
+      });
+      if (changed.count !== 1) throw { status: 409, code: 'CREDENTIALS_CHANGED', message: 'As credenciais foram alteradas. Entre novamente.' };
+      await tx.clientPortalSession.deleteMany({ where: { clientId } });
+      return tx.clientAccount.findUnique({ where: { id: clientId } });
     });
-
-    await prisma.user.updateMany({
-      where: { username: existing.username },
-      data: { password: hashedPassword }
-    });
-
-    const token = signClientToken(updated);
-
-    return res.json({
-      message: 'Senha alterada com sucesso.',
-      token
-    });
+    await issueClientSession(req, res, updated, hashedPassword);
+    return res.json({ message: 'Senha alterada com sucesso.' });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ code: error.code, message: error.message, details: {} });
     console.error('[Client Password Change Error]', error);
     return res.status(500).json({
       code: 'INTERNAL_ERROR',
@@ -870,6 +886,14 @@ export const deleteClientAccountSelf = async (req, res) => {
       return res.status(401).json({
         code: 'UNAUTHORIZED',
         message: 'Conta não encontrada.',
+        details: {}
+      });
+    }
+
+    if (existing.mirrorStaffUserId) {
+      return res.status(403).json({
+        code: 'STAFF_ACCOUNT_MANAGED',
+        message: 'A conta do colaborador é gerenciada no Vórtice.',
         details: {}
       });
     }
@@ -932,6 +956,7 @@ export const deleteClientAccountSelf = async (req, res) => {
       io.emit('clients_updated', { unitId: existing.unitId, clientId: existing.id, deleted: true });
     }
 
+    res.clearCookie(clientSessionCookieName(), clientSessionCookieOptions());
     return res.json({
       deleted: true,
       message: 'Sua conta foi excluída e seus dados liberados.'

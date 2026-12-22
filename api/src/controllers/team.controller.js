@@ -319,9 +319,9 @@ export const saveFixedMember = async (req, res) => {
         if (cleanUsername !== existing.username) {
           const clientConflict = await prisma.clientAccount.findUnique({
             where: { username: cleanUsername },
-            select: { id: true }
+            select: { id: true, mirrorStaffUserId: true }
           });
-          if (clientConflict) {
+          if (clientConflict && clientConflict.mirrorStaffUserId !== existing.id) {
             return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
           }
         }
@@ -388,14 +388,14 @@ export const saveFixedMember = async (req, res) => {
           }
         });
 
-        if (requestedRole !== 'NONE' && (hashedPassword || finalUsername !== existing.username)) {
+        if (requestedRole !== 'NONE' && finalUsername !== existing.username) {
           await tx.clientAccount.updateMany({
-            where: { username: existing.username },
-            data: {
-              ...(finalUsername !== existing.username ? { username: finalUsername } : {}),
-              ...(hashedPassword ? { password: hashedPassword, passwordChangedAt: new Date() } : {})
-            }
+            where: { mirrorStaffUserId: existing.id },
+            data: { username: finalUsername }
           });
+        }
+        if (hashedPassword || requestedRole !== existing.role || finalUsername !== existing.username) {
+          await tx.clientPortalSession.deleteMany({ where: { client: { mirrorStaffUserId: existing.id } } });
         }
 
         await tx.auditEvent.create({
@@ -568,9 +568,10 @@ export const toggleFixedMember = async (req, res) => {
       });
     }
 
-    const updated = await prisma.user.update({
-      where: { id },
-      data: { isActive: !existing.isActive }
+    const updated = await prisma.$transaction(async tx => {
+      const changed = await tx.user.update({ where: { id }, data: { isActive: !existing.isActive } });
+      await tx.clientPortalSession.deleteMany({ where: { client: { mirrorStaffUserId: id } } });
+      return changed;
     });
 
     await prisma.auditEvent.create({
@@ -639,9 +640,9 @@ export const deleteFixedMember = async (req, res) => {
     const hasHistory = Object.values(existing._count).some((count) => count > 0);
 
     if (hasHistory) {
-      await prisma.user.update({
-        where: { id },
-        data: { isActive: false, badgeKey: null }
+      await prisma.$transaction(async tx => {
+        await tx.user.update({ where: { id }, data: { isActive: false, badgeKey: null } });
+        await tx.clientPortalSession.deleteMany({ where: { client: { mirrorStaffUserId: id } } });
       });
 
       const io = req.app.get('io');
@@ -662,6 +663,7 @@ export const deleteFixedMember = async (req, res) => {
     const avatarKeyToDelete = extractMediaKey(existing.staffProfile?.avatarBase64, unitId);
 
     await prisma.$transaction(async (tx) => {
+      await tx.clientPortalSession.deleteMany({ where: { client: { mirrorStaffUserId: id } } });
       await tx.staffProfile.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });

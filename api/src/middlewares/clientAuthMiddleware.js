@@ -1,110 +1,76 @@
-import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
-import jwt from 'jsonwebtoken';
+import { hasActiveBlock } from '../services/clientBlockValidity.service.js';
 import prisma from '../config/db.js';
-import { getPasswordVersion } from './authMiddleware.js';
+import {
+  CLIENT_SESSION_TTL_MS,
+  clientSessionCookieName,
+  clientSessionCookieOptions,
+  createClientSession,
+  portalWriteOriginAllowed,
+  resolveClientSession,
+  revokeClientSession
+} from '../services/clientSession.service.js';
 
-export const CLIENT_JWT_SCOPE = 'CLIENT_PORTAL';
-
-export function signClientToken(client) {
-  return jwt.sign(
-    {
-      id: client.id,
-      unitId: client.unitId,
-      role: 'CLIENT',
-      scope: CLIENT_JWT_SCOPE,
-      pwv: getPasswordVersion(client.password),
-      iatMs: Date.now()
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: '30d' }
-  );
+function readClientToken(req) {
+  return req.cookies?.[clientSessionCookieName()] || null;
 }
 
-export const requireClientAuth = async (req, res, next) => {
+function unauthorized(res) {
+  res.clearCookie(clientSessionCookieName(), clientSessionCookieOptions());
+  return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Sessão inválida ou expirada.', details: {} });
+}
+
+export const requirePortalWriteOrigin = (req, res, next) => {
+  if (portalWriteOriginAllowed({
+    method: req.method,
+    origin: req.get('Origin'),
+    host: req.get('Host'),
+    fetchSite: req.get('Sec-Fetch-Site'),
+    production: process.env.NODE_ENV === 'production'
+  })) return next();
+  return res.status(403).json({ code: 'ORIGIN_NOT_ALLOWED', message: 'Origem não autorizada.', details: {} });
+};
+
+export async function issueClientSession(req, res, client, credential) {
+  const token = await createClientSession(prisma, client, credential, readClientToken(req));
+  res.cookie(clientSessionCookieName(), token, { ...clientSessionCookieOptions(), maxAge: CLIENT_SESSION_TTL_MS });
+}
+
+export async function logoutClientSession(req, res) {
   try {
-    if (!process.env.JWT_SECRET) {
-      console.error('[Client Auth Config Error] JWT_SECRET não configurado.');
-      return res.status(500).json({
-        code: 'INTERNAL_ERROR',
-        message: 'Erro de configuração de autenticação.',
+    await revokeClientSession(prisma, readClientToken(req));
+    res.clearCookie(clientSessionCookieName(), clientSessionCookieOptions());
+    return res.sendStatus(204);
+  } catch {
+    return res.status(503).json({ code: 'INTERNAL_ERROR', message: 'Não foi possível encerrar a sessão. Tente novamente.', details: {} });
+  }
+}
+
+export const requireClientAuth = (req, res, next) => requirePortalWriteOrigin(req, res, async () => {
+  try {
+    const session = await resolveClientSession(prisma, readClientToken(req));
+    if (!session) return unauthorized(res);
+    const client = session.client;
+    const expectedAccount = req.get('X-Portal-Account');
+    if (expectedAccount && expectedAccount !== client.id) {
+      return res.status(409).json({
+        code: 'SESSION_ACCOUNT_CHANGED',
+        message: 'A conta ativa neste navegador mudou. Entre novamente.',
         details: {}
       });
     }
-
-    const authHeader = String(req.headers.authorization || '');
-    const match = authHeader.match(/^Bearer\s+(.+)$/i);
-    const token = match ? match[1].trim() : null;
-
-    if (!token) {
-      return res.status(401).json({
-        code: 'UNAUTHORIZED',
-        message: 'Sessão não autenticada.',
-        details: {}
-      });
-    }
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    if (decoded.scope !== CLIENT_JWT_SCOPE || decoded.role !== 'CLIENT' || !decoded.id) {
-      return res.status(401).json({
-        code: 'UNAUTHORIZED',
-        message: 'Token inválido para esta área.',
-        details: {}
-      });
-    }
-
-    const client = await prisma.clientAccount.findUnique({
-      where: { id: decoded.id },
-      select: {
-        id: true,
-        unitId: true,
-        fullName: true,
-        username: true,
-        email: true,
-        cpf: true,
-        isForeigner: true,
-        birthDate: true,
-        ddi: true,
-        phone: true,
-        fullPhone: true,
-        avatarUrl: true,
-        ...blockFields,
-        blockReason: true,
-        password: true,
-        createdAt: true
-      }
-    });
-
-    if (!client) {
-      return res.status(401).json({
-        code: 'UNAUTHORIZED',
-        message: 'Conta não encontrada ou removida.',
-        details: {}
-      });
-    }
-
-    const expectedPwv = getPasswordVersion(client.password);
-    if (!decoded.pwv || decoded.pwv !== expectedPwv) {
-      return res.status(401).json({
-        code: 'UNAUTHORIZED',
-        message: 'Sessão expirada após alteração de senha. Faça login novamente.',
-        details: {}
-      });
-    }
-
     if (hasActiveBlock(client)) {
+      await revokeClientSession(prisma, readClientToken(req));
+      res.clearCookie(clientSessionCookieName(), clientSessionCookieOptions());
       return res.status(403).json({
         code: 'ACCOUNT_BLOCKED',
         message: 'Sua conta está bloqueada. Procure a recepção para regularizar.',
-        details: {
-          reason: client.blockReason || null
-        }
+        details: { reason: client.blockReason || null }
       });
     }
-
     req.client = {
       id: client.id,
       unitId: client.unitId,
+      mirrorStaffUserId: client.mirrorStaffUserId,
       role: 'CLIENT',
       accessLevel: 0,
       fullName: client.fullName,
@@ -119,13 +85,11 @@ export const requireClientAuth = async (req, res, next) => {
       avatarUrl: client.avatarUrl,
       createdAt: client.createdAt
     };
-
-    next();
+    return next();
   } catch {
-    return res.status(401).json({
-      code: 'UNAUTHORIZED',
-      message: 'Sessão inválida ou expirada.',
-      details: {}
-    });
+    return res.status(503).json({ code: 'INTERNAL_ERROR', message: 'Não foi possível validar a sessão.', details: {} });
   }
-};
+});
+
+export const optionalClientAuth = (req, res, next) =>
+  readClientToken(req) || req.get('Authorization') ? requireClientAuth(req, res, next) : next();

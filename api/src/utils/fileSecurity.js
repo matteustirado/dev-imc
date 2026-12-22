@@ -1,71 +1,9 @@
 import sharp from 'sharp';
 
-export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+export { MAX_RESUME_BYTES } from './resumePdfPolicy.js';
+export { validatePdfBuffer } from './resumePdfValidator.js';
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 export const MAX_SITE_IMAGE_BYTES = 5 * 1024 * 1024;
-
-const PDF_MAGIC = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d]); // %PDF-
-
-const FORBIDDEN_PDF_TOKENS = [
-  { name: '/JavaScript', regex: /\/JavaScript(?![A-Za-z0-9])/i },
-  { name: '/JS', regex: /\/JS(?![A-Za-z0-9])/i },
-  { name: '/Launch', regex: /\/Launch(?![A-Za-z0-9])/i },
-  { name: '/RichMedia', regex: /\/RichMedia(?![A-Za-z0-9])/i },
-  { name: '/XFA', regex: /\/XFA(?![A-Za-z0-9])/i },
-  { name: '/EmbeddedFile', regex: /\/EmbeddedFile(?![A-Za-z0-9])/i }
-];
-
-export function validatePdfBuffer(buffer) {
-  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_PDF',
-      message: 'O arquivo PDF do currículo é obrigatório.'
-    };
-  }
-
-  if (buffer.length > MAX_RESUME_BYTES) {
-    return {
-      ok: false,
-      status: 413,
-      code: 'FILE_TOO_LARGE',
-      message: 'O currículo excede o limite máximo de 5 MB.'
-    };
-  }
-
-  if (buffer.length < 10 || !buffer.subarray(0, 5).equals(PDF_MAGIC)) {
-    return {
-      ok: false,
-      status: 422,
-      code: 'INVALID_PDF',
-      message: 'O arquivo enviado não é um PDF válido.'
-    };
-  }
-
-  const rawLatin1 = buffer.toString('latin1');
-  if (!rawLatin1.includes('%%EOF')) {
-    return {
-      ok: false,
-      status: 422,
-      code: 'INVALID_PDF',
-      message: 'O arquivo PDF está corrompido ou incompleto.'
-    };
-  }
-
-  for (const rule of FORBIDDEN_PDF_TOKENS) {
-    if (rule.regex.test(rawLatin1)) {
-      return {
-        ok: false,
-        status: 422,
-        code: 'UNSAFE_PDF',
-        message: 'O PDF contém conteúdo ativo não permitido (scripts ou arquivos embutidos).'
-      };
-    }
-  }
-
-  return { ok: true };
-}
 
 export function detectAllowedImageMime(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;

@@ -18,6 +18,7 @@ import {
   publicCareersLimiter
 } from '../middlewares/rateLimitMiddleware.js';
 import { MAX_RESUME_BYTES } from '../utils/fileSecurity.js';
+import { optionalClientAuth } from '../middlewares/clientAuthMiddleware.js';
 
 const router = Router();
 const jsonParser = express.json({ limit: '256kb' });
@@ -27,7 +28,7 @@ const resumeUpload = multer({
   limits: {
     fileSize: MAX_RESUME_BYTES,
     files: 1,
-    fields: 20
+    fields: 20, fieldSize: 16384, fieldNameSize: 64, parts: 22
   }
 });
 
@@ -65,7 +66,7 @@ router.get('/now-playing', publicReadLimiter, getPublicNowPlaying);
 router.get('/posts', publicReadLimiter, getPublicPosts);
 router.get('/posts/:slug', publicReadLimiter, getPublicPostBySlug);
 
-router.post('/contact', publicContactLimiter, jsonParser, submitContactMessage);
-router.post('/careers', publicCareersLimiter, handleResumeUpload, submitCareerApplication);
+router.post('/contact', publicContactLimiter, optionalClientAuth, jsonParser, submitContactMessage);
+router.post('/careers', publicCareersLimiter, optionalClientAuth, handleResumeUpload, submitCareerApplication);
 
 export default router;

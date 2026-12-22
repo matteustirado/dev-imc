@@ -1,3 +1,4 @@
+import { sanitizeExternalUrl } from './secureUrl.js';
 import { parseWeekdaysField } from '../services/pricing.service.js';
 import { NUM_TO_WEEKDAY, formatMinutesToTime } from '../services/voucherEngine.service.js';
 
@@ -29,19 +30,7 @@ export function formatRioIsoTimestamp(date = new Date()) {
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}-03:00`;
 }
 
-export function sanitizeExternalUrl(rawUrl) {
-  const str = String(rawUrl || '').trim();
-  if (!str) return '';
-  try {
-    const parsed = new URL(str);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString();
-    }
-    return '';
-  } catch {
-    return '';
-  }
-}
+export { sanitizeExternalUrl };
 
 export function ensureLocalized(value, fallbackPt = '', fallbackEn = '', fallbackEs = '') {
   if (value && typeof value === 'object' && !Array.isArray(value)) {

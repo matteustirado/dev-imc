@@ -372,6 +372,9 @@ export const updateClientCriticalData = async (req, res) => {
       return res.status(409).json({ error: 'Este CPF já pertence a outra conta cadastrada.' });
     }
 
+    if (existing.mirrorStaffUserId && username !== existing.username) {
+      return res.status(403).json({ error: 'Altere o usuário do colaborador na gestão de equipe.' });
+    }
     const changedFields = [];
     if (fullName !== existing.fullName) changedFields.push('fullName');
     if (username !== existing.username) changedFields.push('username');
@@ -406,12 +409,7 @@ export const updateClientCriticalData = async (req, res) => {
         }
       });
 
-      if (username !== existing.username) {
-        await tx.user.updateMany({
-          where: { username: existing.username },
-          data: { username }
-        });
-      }
+
 
       await tx.auditEvent.create({
         data: {
@@ -476,13 +474,16 @@ export const resetClientPassword = async (req, res) => {
 
     const existing = await prisma.clientAccount.findFirst({
       where: { id, unitId },
-      select: { id: true, username: true, fullName: true }
+      select: { id: true, username: true, fullName: true, mirrorStaffUserId: true }
     });
 
     if (!existing) {
       return res.status(404).json({ error: 'Cliente não encontrado.' });
     }
 
+    if (existing.mirrorStaffUserId) {
+      return res.status(403).json({ error: 'Altere a senha do colaborador na gestão da equipe.' });
+    }
     const plainPassword = customPassword || generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(plainPassword, 10);
 
@@ -495,10 +496,7 @@ export const resetClientPassword = async (req, res) => {
         }
       });
 
-      await tx.user.updateMany({
-        where: { username: existing.username },
-        data: { password: hashedPassword }
-      });
+      await tx.clientPortalSession.deleteMany({ where: { clientId: existing.id } });
 
       await tx.auditEvent.create({
         data: {

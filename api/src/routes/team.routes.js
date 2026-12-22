@@ -33,7 +33,7 @@ router.delete('/freela/:id', deleteFreelaMember);
 
 router.get('/recruitment', getRecruitmentApplications);
 router.patch('/recruitment/:id', updateRecruitmentApplication);
-router.get('/recruitment/:id/resume', downloadApplicationResume);
+router.get('/recruitment/:id/resume', staffUploadLimiter, downloadApplicationResume);
 router.delete('/recruitment/:id', deleteRecruitmentApplication);
 
 export default router;

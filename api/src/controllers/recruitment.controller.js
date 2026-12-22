@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { validatePdfBuffer, readStoredResume } from '../utils/resumePdfValidator.js';
 import {
   getPrivateResumeObject,
   deletePrivateResumeKey
@@ -196,6 +197,8 @@ export const downloadApplicationResume = async (req, res) => {
     }
 
     const fileObj = await getPrivateResumeObject(application.resumeKey, unitId);
+    const checked = await validatePdfBuffer(await readStoredResume(fileObj));
+    if (!checked.ok) return res.status(checked.status).json({ error: checked.message, code: checked.code });
 
     const safeSlug = String(application.fullName || 'candidato')
       .normalize('NFD')
@@ -211,24 +214,10 @@ export const downloadApplicationResume = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store, max-age=0');
-    if (fileObj.contentLength) {
-      res.setHeader('Content-Length', String(fileObj.contentLength));
-    }
-
-    if (fileObj.kind === 'buffer') {
-      return res.send(fileObj.body);
-    }
-
-    if (fileObj.body && typeof fileObj.body.pipe === 'function') {
-      fileObj.body.on('error', () => {
-        if (!res.headersSent) res.status(500).end();
-        else res.end();
-      });
-      return fileObj.body.pipe(res);
-    }
-
-    const bytes = await fileObj.body.transformToByteArray();
-    return res.send(Buffer.from(bytes));
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Length', String(checked.buffer.length));
+    return res.send(checked.buffer);
   } catch (error) {
     if (error?.name === 'NoSuchKey' || error?.code === 'ENOENT' || error?.$metadata?.httpStatusCode === 404) {
       return res.status(404).json({ error: 'Arquivo de currículo não encontrado no armazenamento.' });

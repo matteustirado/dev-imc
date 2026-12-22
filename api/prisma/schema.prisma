@@ -1737,6 +1737,7 @@ model ClientAccount {
   username          String               @unique
   email             String               @unique
   password          String
+  mirrorStaffUserId String?              @unique
   cpf               String?              @unique
   isForeigner       Boolean              @default(false)
   birthDate         DateTime             @db.Date
@@ -1757,11 +1758,25 @@ model ClientAccount {
   unit              Unit                 @relation(fields: [unitId], references: [id])
   blockedBy         User?                @relation("ClientBlocker", fields: [blockedById], references: [id], onDelete: SetNull)
   voucherClaims     ClientVoucherClaim[]
+  portalSessions    ClientPortalSession[]
   checkIns          CheckIn[]
 
   @@index([unitId])
   @@index([isBlocked])
   @@index([fullName])
+}
+
+model ClientPortalSession {
+  id                String        @id @default(uuid())
+  clientId          String
+  tokenHash         String        @unique
+  credentialVersion String
+  expiresAt         DateTime
+  createdAt         DateTime      @default(now())
+  client            ClientAccount @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId, expiresAt])
+  @@index([expiresAt])
 }
 
 model ArchivedClientAccount {
