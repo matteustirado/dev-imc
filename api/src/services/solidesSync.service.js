@@ -78,7 +78,7 @@ export function authorizeGestaoWebhook(headers, body, env = process.env) {
   if (!body || !EVENTS.has(body.acao)) throw new SolidesError(400,'UNSUPPORTED_EVENT','Evento não suportado.');
 }
 
-export function createSolidesSyncService({ prisma, reader, env = process.env, now = () => new Date(), schedule = setTimeout }) {
+export function createSolidesSyncService({ prisma, reader, env = process.env, now = () => new Date(), schedule = setTimeout, repeat = setInterval }) {
   let running = null, queued = false, wake = null, lastStarted = 0;
   const machineActor = () => ({unitId:env.SOLIDES_UNIT_ID?.trim(),role:'ADMIN',effectiveRole:'ADMIN'});
   const stateFor = async (actor,binding) => prisma.solidesGestaoSyncState.findFirst({where:{unitId:actor.unitId,providerBinding:binding}});
@@ -175,7 +175,7 @@ export function createSolidesSyncService({ prisma, reader, env = process.env, no
     startPolling() {
       if (env.SOLIDES_GESTAO_POLL_ENABLED !== 'true' || !getDirectoryBinding(machineActor(),env)) return;
       queue();
-      const timer=setInterval(queue,15*60*1000);
+      const timer=repeat(queue,12*60*60*1000);
       timer.unref();
     }
   };

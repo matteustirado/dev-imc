@@ -63,3 +63,11 @@ test('webhook permits only configured secret and documented employee events',()=
   assert.throws(()=>authorizeGestaoWebhook(headers,{acao:'novo_curriculo'},env),{code:'UNSUPPORTED_EVENT'});
   assert.throws(()=>authorizeGestaoWebhook(headers,{acao:'edicao_colaborador'},{...env,SOLIDES_GESTAO_WEBHOOK_ENABLED:'false'}),{code:'SYNC_DENIED'});
 });
+test('periodic directory refresh runs every twelve hours and remains optional',()=>{
+  const db=fakeDb(); let interval; let initial=0;
+  const service=createSolidesSyncService({prisma:db.prisma,reader:{},env:{...env,SOLIDES_GESTAO_POLL_ENABLED:'true'},
+    schedule:()=>{initial++;return {unref(){}};},repeat:(_fn,ms)=>{interval=ms;return {unref(){}};}});
+  service.startPolling();
+  assert.equal(initial,1);
+  assert.equal(interval,12*60*60*1000);
+});
