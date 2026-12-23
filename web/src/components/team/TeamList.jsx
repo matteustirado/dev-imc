@@ -13,6 +13,7 @@ const TABS = [
 ];
 
 export function TeamList({
+  accessMode = false,
   activeTab,
   setActiveTab,
   members,
@@ -56,13 +57,14 @@ export function TeamList({
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
+      {accessMode&&<p className="text-xs text-work-muted mb-2">Contas, credenciais e permissões locais do Vórtice. Os registros oficiais de colaboradores são consultados na Sólides em Equipes → Colaboradores.</p>}
 
       <div className="bg-solid-panel rounded-3xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 shrink-0 shadow-sm border border-solid-border-strong">
         <div
           {...tabsDrag.dragProps}
           className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 cursor-grab active:cursor-grabbing select-none"
         >
-          {TABS.map((tab) => {
+          {TABS.filter(tab=>!accessMode||tab.id!=='FREELA').map((tab) => {
             const isActive = activeTab === tab.id;
             return (
               <button
@@ -75,7 +77,7 @@ export function TeamList({
                     : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
                 }`}
               >
-                {tab.label}
+                {accessMode?(tab.id==="FIXED"?"Contas operacionais":"Sistemas e terminais"):tab.label}
               </button>
             );
           })}

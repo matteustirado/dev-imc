@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, ImagePlus, MessageCircle, Plus, Search, Settings, ShieldPlus, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { BriefcaseBusiness, ArrowLeft, ImagePlus, MessageCircle, Plus, Search, Settings, ShieldPlus, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
+import { staffDirectoryDisplay } from '../../utils/staffDirectoryDisplay';
 import { compressImageFile } from '../configuracoes/useProfile';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { ChatComposer } from './ChatComposer';
@@ -14,15 +15,23 @@ const tabs = [
   ['settings', 'Configurações', Settings]
 ];
 
-export function ChatQuickNav({ tab, onSelect }) {
+export function ChatQuickNav({ tab, onSelect, onOpenMyRh }) {
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 47.999rem)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 47.999rem)');
+    const update = () => setIsMobile(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const visibleTabs = isMobile && onOpenMyRh ? [...tabs, ['my-rh', 'Meu RH', BriefcaseBusiness]] : tabs;
   const id = useId();
   const reduced = useReducedMotion();
   return (
     <nav className="workspace-quicknav workspace-chat-nav surface-glass-card" aria-label="Navegação do chat">
       <LayoutGroup id={id}>
-        {tabs.map(([value, label, Icon]) => (
+        {visibleTabs.map(([value, label, Icon]) => (
           <button type="button" key={value} aria-label={label} title={label} aria-current={tab === value ? 'page' : undefined}
-            data-section={tab === value || undefined} onClick={() => onSelect(value)}>
+            data-section={tab === value || undefined} onClick={(event) => value === 'my-rh' ? onOpenMyRh(event) : onSelect(value)}>
             {tab === value && <motion.span className="workspace-nav-lens" aria-hidden="true"
               layoutId={reduced ? undefined : 'lens'} transition={{ layout: { type: 'spring', stiffness: 430, damping: 34 } }}><span /></motion.span>}
             <Icon size={19} aria-hidden="true" />
@@ -82,7 +91,7 @@ function ChatPreferences({ user, account }) {
   const [xHandle, setXHandle] = useState(null);
   const [color, setColor] = useState(null);
   const [status, setStatus] = useState(null);
-  const name = account.data?.user?.name || user?.name || '';
+  const name = staffDirectoryDisplay(account.data?.user)?.name || user?.name || '';
   const currentBio = bio ?? initialBio;
   const currentInstagram = instagram ?? initialInstagram;
   const currentX = xHandle ?? initialX;
@@ -279,8 +288,8 @@ function GroupWorkspace({ contacts, user, initial, inviteId }) {
   const member = Boolean(group?.members.some((entry) => entry.id === me));
   const owner = group?.ownerId === me;
   const admin = owner || group?.members.some((m) => m.id === me && m.role === 'admin');
-  const people = new Map([...contacts.map(({ id, name }) => [id, name]),
-    ...(group?.members || []).filter(({ name }) => name).map(({ id, name }) => [id, name]), [me, user.name]]);
+  const people = new Map([...(group?.members || []).filter(({ name }) => name).map(({ id, name }) => [id, name]),
+    ...contacts.map(({ id, name }) => [id, name]), [me, staffDirectoryDisplay(account?.data?.user)?.name || user.name]]);
   const nameOf = (id) => people.get(id) || 'Participante';
   const update = (change) => setGroups((list) => list.map((item) => item.id === selection ? change(item) : item));
   const resetView = () => {
@@ -523,7 +532,7 @@ function GroupWorkspace({ contacts, user, initial, inviteId }) {
                     onClick={fetchPrevious}><span>Mensagens anteriores</span></button>}
                   {messageRows.length ? messageRows.map(({ id, author, authorId, body }) => (
                     <div key={id} className={`workspace-chat-message flex flex-col ${authorId === me ? 'self-end items-end' : 'self-start items-start'}`}>
-                      <small>{author}</small><p className="workspace-chat-bubble whitespace-pre-wrap" data-own={authorId === me || undefined}>{body}</p>
+                      <small>{people.get(authorId) || author}</small><p className="workspace-chat-bubble whitespace-pre-wrap" data-own={authorId === me || undefined}>{body}</p>
                     </div>
                   )) : <p className="m-auto text-sm">{!initial && messages.isError ? 'Não foi possível carregar as mensagens.' : !initial && messages.isPending ? 'Carregando mensagens.' : 'Nenhuma mensagem ainda.'}</p>}
                   <div ref={endOfMessages} />

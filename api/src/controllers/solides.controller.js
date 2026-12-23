@@ -1,0 +1,49 @@
+import prisma from '../config/db.js';
+import { createSolidesReader, SolidesError } from '../services/solides.service.js';
+
+import { createSolidesLinkService, getSolidesGestaoBinding } from '../services/solidesLink.service.js';
+import { createSolidesProfileService } from '../services/solidesProfile.service.js';
+
+const reader = createSolidesReader();
+const links = createSolidesLinkService({ prisma, reader });
+const profiles = createSolidesProfileService({ prisma, reader });
+
+const run = handler => async (req, res) => {
+  try {
+    return res.json(await handler(req));
+  } catch (error) {
+    if (error instanceof SolidesError) {
+      return res.status(error.status).json({ code: error.code, error: error.message });
+    }
+    return res.status(500).json({ code: 'SOLIDES_INTERNAL_ERROR', error: 'Não foi possível consultar a integração.' });
+  }
+};
+
+export const solidesStatus = run(req => reader.status(req.user));
+export const mySolidesStatus = run(async req => ({ ...reader.myStatus(req.user), gestaoLinked: await links.myLinked(req.user) }));
+export const solidesGestaoConnection = run(req => reader.connection(req.user, 'gestao'));
+export const solidesDPConnection = run(req => reader.connection(req.user, 'dp'));
+export const solidesCollaborators = run(async req => {
+  const result = await reader.collaborators(req.user, req.query);
+  const binding = getSolidesGestaoBinding(req.user, process.env);
+  const records = binding && result.items.length ? await prisma.solidesGestaoLink.findMany({
+    where: { unitId: req.user.unitId, gestaoExternalId: { in: result.items.map(item => item.externalId) } },
+    select: { id: true, userId: true, gestaoExternalId: true, providerBinding: true, verifiedAt: true,
+      user: { select: { unitId: true, isActive: true, role: true } } }
+  }) : [];
+  const byId = new Map(records.map(({providerBinding, user, gestaoExternalId, ...record}) => [gestaoExternalId, {
+    ...record, status: providerBinding === binding && user?.unitId === req.user.unitId && user?.isActive && user.role !== 'DEVELOPER'
+      ? 'linked' : 'revalidation_required'
+  }]));
+  return { ...result, linksAvailable: Boolean(binding), checkedAt: new Date().toISOString(),
+    items: result.items.map(item => ({ ...item, link: byId.get(item.externalId) || null })) };
+});
+export const solidesDPCatalog = run(req => reader.dpCatalog(req.user, req.params.catalog, req.query));
+
+export const solidesListLinks = run(req => links.list(req.user, req.query));
+export const solidesApproveLink = run(req => links.approve(req.user, req.body));
+export const solidesRevokeLink = run(req => links.revoke(req.user, req.params.id, req.body));
+
+export const solidesGestaoCatalog = run(req => reader.gestaoCatalog(req.user, req.params.catalog));
+export const solidesGestaoProfile = run(req => profiles.get(req.user, req.params.id));
+export const solidesGestaoProfileApprove = run(req => profiles.approve(req.user, req.params.id, req.body));

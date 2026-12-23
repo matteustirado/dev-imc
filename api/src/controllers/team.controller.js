@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
+import { limitedStaffCredential, planStaffCredentials, provisionLimitedStaffHash } from '../services/staffPortalPolicy.js';
 import {
   syncImageField,
   extractMediaKey,
@@ -203,6 +204,7 @@ function formatFixedMember(user) {
     emergencyPhone: profile?.emergencyPhone || '',
     username: isInternalUsername ? '' : user.username,
     role: normalizedRole,
+    portalAccessEnabled: Boolean(limitedStaffCredential(user)),
     sector,
     position,
     shift: normalizeShift(profile?.schedule, sector, position),
@@ -306,39 +308,27 @@ export const saveFixedMember = async (req, res) => {
         });
       }
 
-      let finalUsername = existing.username;
-      if (requestedRole === 'NONE') {
-        if (!finalUsername.startsWith('noaccess_')) {
-          finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
+      const plan = planStaffCredentials({ requestedRole, data, existing, actorRole: actor.effectiveRole || resolveEffectiveRole(actor.role, actor.position) });
+      const finalUsername = plan.username || (plan.replaceWithRandom
+        ? `noaccess_${crypto.randomBytes(6).toString('hex')}` : existing.username);
+      if (plan.username && finalUsername !== existing.username) {
+        const clientConflict = await prisma.clientAccount.findUnique({
+          where: { username: finalUsername },
+          select: { id: true, mirrorStaffUserId: true }
+        });
+        if (clientConflict && clientConflict.mirrorStaffUserId !== existing.id) {
+          return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
         }
-      } else {
-        const cleanUsername = String(data.username || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s/g, '');
-        if (!cleanUsername) {
-          return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
-        }
-        if (cleanUsername !== existing.username) {
-          const clientConflict = await prisma.clientAccount.findUnique({
-            where: { username: cleanUsername },
-            select: { id: true, mirrorStaffUserId: true }
-          });
-          if (clientConflict && clientConflict.mirrorStaffUserId !== existing.id) {
-            return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
-          }
-        }
-        finalUsername = cleanUsername;
       }
-
       const cleanEmail = String(data.email || '').trim().toLowerCase() || null;
       const cleanBadgeKey = String(data.nfcHash || '').trim().toUpperCase() || null;
-
-      let hashedPassword = undefined;
-      if (requestedRole !== 'NONE' && data.password && String(data.password).trim().length > 0) {
-        if (String(data.password).trim().length < 6) {
-          return res.status(400).json({ error: 'A senha deve possuir no mínimo 6 caracteres.' });
-        }
-        hashedPassword = await hashPassword(String(data.password).trim());
+      let hashedPassword;
+      if (plan.replaceWithRandom) {
+        hashedPassword = await hashPassword(crypto.randomBytes(24).toString('hex'));
+      } else if (plan.rawPassword) {
+        const digest = await hashPassword(plan.rawPassword);
+        hashedPassword = plan.portalEnabled ? provisionLimitedStaffHash(digest) : digest;
       }
-
       avatarSync = await syncImageField({
         incoming: data.avatarBase64,
         existing: existing.staffProfile?.avatarBase64 || null,
@@ -405,7 +395,7 @@ export const saveFixedMember = async (req, res) => {
             action: 'TEAM_MEMBER_UPDATED',
             entityType: 'User',
             entityId: userRecord.id,
-            details: { role: requestedRole, sector, position, schedule }
+            details: { role: requestedRole, sector, position, schedule, portalAccessEnabled: plan.portalEnabled }
           }
         });
 
@@ -437,18 +427,9 @@ export const saveFixedMember = async (req, res) => {
       return res.json({ success: true, member: formatFixedMember(updated) });
     }
 
-    let finalUsername;
-    let hashedPassword;
-
-    if (requestedRole === 'NONE') {
-      finalUsername = `noaccess_${crypto.randomBytes(6).toString('hex')}`;
-      hashedPassword = await hashPassword(crypto.randomBytes(24).toString('hex'));
-    } else {
-      finalUsername = String(data.username || '').trim().replace(/^@+/, '').toLowerCase().replace(/\s/g, '');
-      const rawPass = String(data.password || '').trim();
-      if (!finalUsername) {
-        return res.status(400).json({ error: 'Informe o usuário de acesso ao sistema.' });
-      }
+    const plan = planStaffCredentials({ requestedRole, data, existing: null, actorRole: actor.effectiveRole || resolveEffectiveRole(actor.role, actor.position) });
+    const finalUsername = plan.username || `noaccess_${crypto.randomBytes(6).toString('hex')}`;
+    if (plan.username) {
       const clientConflict = await prisma.clientAccount.findUnique({
         where: { username: finalUsername },
         select: { id: true }
@@ -456,12 +437,9 @@ export const saveFixedMember = async (req, res) => {
       if (clientConflict) {
         return res.status(409).json({ error: 'Este nome de usuário já está em uso no portal de clientes.' });
       }
-      if (rawPass.length < 6) {
-        return res.status(400).json({ error: 'A senha de acesso deve possuir no mínimo 6 caracteres.' });
-      }
-      hashedPassword = await hashPassword(rawPass);
     }
-
+    const digest = await hashPassword(plan.replaceWithRandom ? crypto.randomBytes(24).toString('hex') : plan.rawPassword);
+    const hashedPassword = plan.portalEnabled ? provisionLimitedStaffHash(digest) : digest;
     const cleanEmail = String(data.email || '').trim().toLowerCase() || null;
     const cleanBadgeKey = String(data.nfcHash || '').trim().toUpperCase() || null;
 
@@ -508,7 +486,7 @@ export const saveFixedMember = async (req, res) => {
           action: 'TEAM_MEMBER_CREATED',
           entityType: 'User',
           entityId: userRecord.id,
-          details: { role: requestedRole, sector, position, schedule }
+          details: { role: requestedRole, sector, position, schedule, portalAccessEnabled: plan.portalEnabled }
         }
       });
 

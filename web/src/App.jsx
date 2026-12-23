@@ -10,6 +10,8 @@ import { Procurement } from './pages/Procurement';
 import { Marketing } from './pages/Marketing';
 import { DjMode } from './pages/DjMode';
 import { People } from './pages/People';
+import { EmployeePortalModal } from './components/people/EmployeePortal';
+import { canAccessEmployeePortal } from './components/people/EmployeePortalModel';
 import { Jukebox } from './pages/Jukebox';
 import { DjTerminalPlaceholder } from './pages/DjTerminalPlaceholder';
 import { CustomerDisplay } from './pages/CustomerDisplay';
@@ -26,6 +28,7 @@ import {
   ChevronDown,
   Settings,
   MessageCircle,
+  BriefcaseBusiness,
   X,
   Loader2,
   WifiOff,
@@ -60,7 +63,8 @@ import {
   getDefaultViewForUser,
   getAllowedViewsForUser,
   getModeMenuItems,
-  isLockedDirectTerminal
+  isLockedDirectTerminal,
+  resolveStaffWorkspace
 } from './utils/rbac';
 
 const LOGIN_DAY_WALLPAPER = '/assets/wallpapers/login-day.webp';
@@ -196,7 +200,7 @@ function AppContent({ chatPreview }) {
   const isSystemTerminal = effectiveRole === 'SYSTEM';
   const isLockedTerminal = isLockedDirectTerminal(user);
   const canSwitchMode = ['SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
-  const canOpenSupport = !isSystemTerminal;
+  const canOpenSupport = !isSystemTerminal && effectiveRole !== 'NONE';
   const canReadOperational = ['RECEPTION', 'SUPERVISOR', 'ADMIN', 'DEVELOPER'].includes(effectiveRole);
 
   const handleSelectView = useCallback(async (nextView) => {
@@ -212,7 +216,16 @@ function AppContent({ chatPreview }) {
     writePersistedTabView(nextView);
   }, [effectiveRole]);
 
-  const activeView = currentView && allowedViews.includes(currentView) ? currentView : fallbackView;
+  const [compactStaff, setCompactStaff] = useState(() => window.matchMedia('(max-width: 47.999rem)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 47.999rem)');
+    const update = () => setCompactStaff(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const baseView = currentView && allowedViews.includes(currentView) ? currentView : fallbackView;
+  const activeView = resolveStaffWorkspace(user, baseView, compactStaff);
+  const canOpenMyRh = canAccessEmployeePortal(user) && !CUSTOMER_FACING_VIEWS.includes(activeView);
   const isCustomerDisplay = activeView === 'pdv';
   const isSilentCustomerScreen = CUSTOMER_FACING_VIEWS.includes(activeView);
 
@@ -727,10 +740,22 @@ function AppContent({ chatPreview }) {
     setGlobalModal({ id: 'bug', rect });
   };
 
+  const handleOpenMyRh = (event) => {
+    if (!canOpenMyRh) return;
+    const rect = event?.currentTarget?.getBoundingClientRect?.() || null;
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'my-rh', rect });
+  };
+
   const handleOpenChat = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect = e?.currentTarget?.getBoundingClientRect?.() || null;
     setIsNotifOpen(false);
     setGlobalModal({ id: 'chat', rect });
+  };
+
+  const handleOpenChatTab = (initialTab) => {
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'chat', rect: null, initialTab });
   };
 
   const handleOpenSettings = (e) => {
@@ -943,6 +968,7 @@ function AppContent({ chatPreview }) {
               onToggleTheme={handleToggleTheme}
               onExitDisplay={isLockedTerminal ? undefined : () => handleSelectView(fallbackView)}
               onOpenChat={handleOpenChat}
+              onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined}
               onOpenSettings={handleOpenSettings}
               onOpenBugReport={canOpenSupport ? handleOpenBugReport : undefined}
               unreadChatCount={totalUnreadChat}
@@ -953,10 +979,14 @@ function AppContent({ chatPreview }) {
             <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
           )}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} />
+          )}
+          {globalModal?.id === 'my-rh' && canOpenMyRh && (
+            <EmployeePortalModal key={user.id} originRect={globalModal.rect} onClose={() => setGlobalModal(null)} onChat={handleOpenChat} onChatTab={handleOpenChatTab} />
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
               onClose={() => {
                 setPreviewWallpapers(null);
@@ -1015,7 +1045,7 @@ function AppContent({ chatPreview }) {
               </div>
 
               <div className="relative z-30 pointer-events-auto flex items-center justify-center flex-1 min-w-0 px-2">
-                <UserShiftMenu />
+                <UserShiftMenu terminal={activeView === 'staff_home'} />
               </div>
 
               <nav className="workspace-header-right flex items-center gap-2 shrink-0">
@@ -1112,7 +1142,18 @@ function AppContent({ chatPreview }) {
                 chatLabel: chatAriaLabel, unread: totalUnreadChat, liveClientsCount,
                 onOpenHistory: showClientPresence && !globalModal ? handleOpenHistory : undefined
               }}>
-              {activeView === 'dj' ? (
+              {activeView === 'staff_home' ? (
+                <div className="workspace-staff-home w-full max-w-xl px-2 grid grid-cols-2 gap-3 md:gap-5 pointer-events-auto">
+                  <button type="button" className="surface-glass-card rounded-3xl min-h-36 cursor-pointer flex flex-col items-center justify-center gap-3 p-4" onClick={handleOpenChat}>
+                    <MessageCircle size={31} aria-hidden="true" />
+                    <strong>Conversas</strong><span className="text-xs opacity-75 text-center">Chat e grupos</span>
+                  </button>
+                  <button type="button" className="surface-glass-card rounded-3xl min-h-36 cursor-pointer flex flex-col items-center justify-center gap-3 p-4" onClick={handleOpenMyRh}>
+                    <BriefcaseBusiness size={31} aria-hidden="true"/>
+                    <strong>Meu RH</strong><span className="text-xs opacity-75 text-center">Ponto, escala e solicitações</span>
+                  </button>
+                </div>
+              ) : activeView === 'dj' ? (
                 <DjMode unitId={user.unitId} />
               ) : activeView === 'marketing' ? (
                 <Marketing unitId={user.unitId} />
@@ -1147,6 +1188,11 @@ function AppContent({ chatPreview }) {
                     </span>
                   )}
                 </button>
+                {canOpenMyRh && (
+                  <button type="button" onClick={handleOpenMyRh} className="hidden md:flex w-11 h-11 rounded-full items-center justify-center surface-glass cursor-pointer active:scale-95" title="Meu RH" aria-label="Meu RH">
+                    <BriefcaseBusiness size={18} aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               {showClientPresence && (
@@ -1165,13 +1211,13 @@ function AppContent({ chatPreview }) {
                 </div>
               )}
 
-              <div className="workspace-desktop-footer relative z-30 pointer-events-auto shrink-0">
+              {activeView !== 'staff_home' && <div className="workspace-desktop-footer relative z-30 pointer-events-auto shrink-0">
                 <FooterSystemStatus
                   health={health}
                   canOpenSupport={canOpenSupport}
                   onOpenBugReport={handleOpenBugReport}
                 />
-              </div>
+              </div>}
               {canOpenSupport && (
                 <button type="button" className="workspace-bug-trigger surface-glass" onClick={handleOpenBugReport}
                   aria-label="Reportar problema" title="Reportar problema"><Bug size={19} aria-hidden="true" /></button>
@@ -1237,7 +1283,10 @@ function AppContent({ chatPreview }) {
             <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
           )}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} />
+          )}
+          {globalModal?.id === 'my-rh' && canOpenMyRh && (
+            <EmployeePortalModal key={user.id} originRect={globalModal.rect} onClose={() => setGlobalModal(null)} onChat={handleOpenChat} onChatTab={handleOpenChatTab} />
           )}
           {globalModal?.id === 'history' && canReadOperational && (
             <HistoryModal
@@ -1247,6 +1296,7 @@ function AppContent({ chatPreview }) {
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
               onClose={() => {
                 setPreviewWallpapers(null);

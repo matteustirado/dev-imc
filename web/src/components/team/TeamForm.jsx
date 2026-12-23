@@ -136,6 +136,8 @@ export function TeamForm({
   const isSystemTerminal = isDevSector && formData.position === 'Sistema';
   const forcedNoAccess = isNoSystemAccessPosition(formData.sector, formData.position);
   const hasSystemAccess = !forcedNoAccess && formData.role !== 'NONE';
+  const limitedProfile = !isSystemTerminal && !hasSystemAccess;
+  const canProvisionPortal = ['ADMIN', 'DEVELOPER'].includes(actorRole);
   const consumptionProfile =
     formData.role === 'CONSUMPTION'
       ? resolveConsumptionProfile('CONSUMPTION', formData.position)
@@ -415,7 +417,7 @@ export function TeamForm({
             <div className="p-4 rounded-2xl bg-solid-panel border border-solid-border-strong flex items-center gap-3 text-xs font-semibold text-ink-muted">
               <Lock size={16} className="text-warning shrink-0" />
               <span>
-                No setor de <strong>{formData.sector}</strong>, apenas o cargo <strong>Supervisor</strong> possui acesso ao sistema. Este colaborador será cadastrado no Nível 1 (Sem Sistema) apenas com crachá.
+                No setor de <strong>{formData.sector}</strong>, apenas o cargo <strong>Supervisor</strong> possui acesso ao sistema. Este colaborador será cadastrado no Nível 1, sem acesso operacional.
               </span>
             </div>
           ) : (
@@ -496,6 +498,36 @@ export function TeamForm({
             </>
           )}
 
+          {limitedProfile && (
+            <div className="flex flex-col gap-4">
+              <label className="p-3.5 rounded-2xl bg-solid-panel ap-input flex items-center gap-3 cursor-pointer">
+                <input type="checkbox" className="accent-current shrink-0 w-5 h-5"
+                  checked={Boolean(formData.portalAccessEnabled)} disabled={!canProvisionPortal}
+                  onChange={(e) => setFormData(prev => ({ ...prev, portalAccessEnabled: e.target.checked, password: '' }))} />
+                <span className="min-w-0 text-xs font-semibold">
+                  Habilitar Meu RH e chat
+                  <span className="block text-ink-muted font-normal mt-1">Acesso individual; sem recursos operacionais, administrativos ou login por crachá.</span>
+                  {!canProvisionPortal && <span className="block text-ink-muted font-normal mt-1">Apenas Gerência e DEV podem alterar essa permissão.</span>}
+                </span>
+              </label>
+              {formData.portalAccessEnabled && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-ink-muted">Usuário de Meu RH</span>
+                    <input type="text" value={formData.username || ''} disabled={!canProvisionPortal}
+                      onChange={(e) => setFormData(prev => ({ ...prev, username: e.target.value.toLowerCase().replace(/\s/g, '') }))}
+                      maxLength={100} autoComplete="off" placeholder="Ex.: joaosilva" className="pos-input font-semibold" />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-semibold text-ink-muted">{formData.id ? 'Senha (obrigatória na primeira habilitação)' : 'Senha de acesso'}</span>
+                    <input type="password" value={formData.password || ''} disabled={!canProvisionPortal}
+                      onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
+                      minLength={8} maxLength={72} autoComplete="new-password" placeholder="Mínimo de 8 caracteres" className="pos-input font-semibold" />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-ink-muted flex items-center gap-1.5 pointer-events-none">
               Hash / UUID do Crachá (NFC) <Fingerprint size={12} className="text-success" />

@@ -1,18 +1,29 @@
 import { useState, useEffect, useMemo } from 'react';
-import { X, Search, Loader2, UserCheck, Globe } from 'lucide-react';
+import { X, Search, Loader2, UserCheck, Globe, ArrowLeft } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useDragScroll } from '../checkin/useCheckIn';
 import { useClients, CLIENT_FILTER_OPTIONS } from './useClients';
 import { ClientDetailPanel } from './ClientDetailPanel';
 import { ClientActionDialogs } from './ClientActionDialogs';
 import { GuestBlockList } from './GuestBlockList';
 
-export function ClientsModal({ originRect, onClose, unitId }) {
-  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
+export function ClientsModal({ originRect, onClose, unitId, peopleWorkspace = false, initialGuestBlocks = false }) {
+  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, peopleWorkspace ? { verticalInset: 0 } : undefined);
   const filterScrollDrag = useDragScroll('x');
   const listScrollDrag = useDragScroll('y');
 
-  const [showGuestBlocks, setShowGuestBlocks] = useState(false);
+  const [showGuestBlocks, setShowGuestBlocks] = useState(initialGuestBlocks);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [compact, setCompact] = useState(() => peopleWorkspace && window.matchMedia('(max-width: 63.999rem)').matches);
+
+  useEffect(() => {
+    if (!peopleWorkspace) return;
+    const media=window.matchMedia('(max-width: 63.999rem)');
+    const update=()=>setCompact(media.matches);
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  }, [peopleWorkspace]);
   const [filter, setFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -92,16 +103,17 @@ export function ClientsModal({ originRect, onClose, unitId }) {
           setDeleteDialog(false);
         } else {
           e.stopPropagation();
-          triggerClose();
+          if (peopleWorkspace && compact && detailOpen) setDetailOpen(false); else triggerClose();
         }
       }
     };
     document.addEventListener('keydown', handleKeyDown, true);
     return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [passwordDialog, blockDialog, deleteDialog, triggerClose]);
+  }, [passwordDialog, blockDialog, deleteDialog, triggerClose, peopleWorkspace, compact, detailOpen]);
 
   const handleSelectClient = (client) => {
     setSelectedId(client.id);
+    if (peopleWorkspace) setDetailOpen(true);
     setDetailTab('DATA');
     setIsEditing(false);
     setEditForm(null);
@@ -228,39 +240,40 @@ export function ClientsModal({ originRect, onClose, unitId }) {
   return (
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
+      className={peopleWorkspace ? "operation-viewport fixed inset-0 z-50" : "fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"}
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
         ref={modalRef}
         onClick={(e) => e.stopPropagation()}
-        className="surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl"
+        className={peopleWorkspace ? "operation-window people-legacy-window relative w-full min-w-0" : "surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl"} role={peopleWorkspace?"dialog":undefined} aria-label={peopleWorkspace?(showGuestBlocks?"Bloqueados avulsos":"Clientes"):undefined}
       >
         <div
           ref={contentRef}
           className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.04)_0%,transparent_60%)] relative"
           style={{ opacity: 0 }}
         >
-          <div className="flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 gap-4">
-            <div className="flex items-center gap-5 min-w-0">
+          <div className={peopleWorkspace?"people-legacy-header operation-header flex justify-between items-center shrink-0":"flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 gap-4"}>
+            <div className={peopleWorkspace?"flex items-center gap-2 flex-1 min-w-0":"flex items-center gap-5 min-w-0"}>
               <button
                 type="button"
-                onClick={triggerClose}
-                className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+                onClick={peopleWorkspace && compact && detailOpen ? ()=>setDetailOpen(false) : triggerClose}
+                aria-label={peopleWorkspace && compact && detailOpen?"Voltar":"Fechar"}
+                className={peopleWorkspace?"operation-close cursor-pointer":"btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer shrink-0"}
               >
-                <X size={18} strokeWidth={2.5} />
+                {peopleWorkspace && compact && detailOpen?<ArrowLeft size={18} />:<X size={18} strokeWidth={2.5} />}
               </button>
               <div className="flex flex-col min-w-0">
                 <h1 className="text-xl font-bold tracking-tight leading-tight truncate">
-                  Gestão de Clientes · Portal Ipanema
+                  {peopleWorkspace?(showGuestBlocks?"Bloqueados avulsos":"Clientes"):"Gestão de Clientes · Portal Ipanema"}
                 </h1>
-                <p className="text-xs opacity-60 mt-0.5 truncate">
+                <p className={peopleWorkspace?"hidden":"text-xs opacity-60 mt-0.5 truncate"}>
                   Contas Nível 0 · Alteração de dados críticos, reset de senha, bloqueio e exclusão
                 </p>
               </div>
             </div>
 
-            <div className="hidden md:flex items-center gap-6 border-l border-current/10 pl-6 shrink-0">
+            {peopleWorkspace&&<ModuleChatButton/>}<div className={peopleWorkspace?"hidden xl:flex items-center gap-4 border-l border-current/10 pl-4 shrink-0":"hidden md:flex items-center gap-6 border-l border-current/10 pl-6 shrink-0"}>
               <div className="flex flex-col items-end">
                 <span className="text-[10px] font-semibold uppercase tracking-wider opacity-60">Ativos</span>
                 <span className="text-sm font-bold text-success tabular-nums">{counts.ACTIVE}</span>
@@ -276,48 +289,49 @@ export function ClientsModal({ originRect, onClose, unitId }) {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-6 md:p-8 gap-4">
-            <div className="flex flex-wrap gap-2">
+          <div className={peopleWorkspace?"people-legacy-body flex-1 min-h-0 flex flex-col gap-3":"flex-1 min-h-0 flex flex-col p-3 sm:p-6 md:p-8 gap-4"}>
+            {!peopleWorkspace&&<div className="flex flex-wrap gap-2">
               <button type="button" className="btn-secondary" aria-pressed={!showGuestBlocks} onClick={() => setShowGuestBlocks(false)}>Contas do portal</button>
               <button type="button" className="btn-secondary" aria-pressed={showGuestBlocks} onClick={() => setShowGuestBlocks(true)}>Bloqueados avulsos</button>
-            </div>
+            </div>}
             {showGuestBlocks ? <GuestBlockList management unitId={unitId} /> : <>
-            <div className="bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm border border-solid-border-strong">
+            <div className={peopleWorkspace?"people-client-filter voucher-list-tools":"bg-solid-panel rounded-3xl p-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-sm border border-solid-border-strong"} data-detail={detailOpen}>
+              {peopleWorkspace&&<select className="workspace-filter-select pos-input glass-select" aria-label="Filtro de clientes" value={filter} onChange={event=>setFilter(event.target.value)}>{CLIENT_FILTER_OPTIONS.map(opt=><option key={opt.value} value={opt.value}>{opt.label}</option>)}</select>}
               <div
                 {...filterScrollDrag.scrollProps}
-                className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 select-none cursor-grab active:cursor-grabbing"
+                className={peopleWorkspace?"voucher-list-filters":"flex items-center gap-2 overflow-x-auto no-scrollbar flex-1 py-0.5 select-none cursor-grab active:cursor-grabbing"}
               >
                 {CLIENT_FILTER_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => setFilter(opt.value)}
-                    className={`h-9 px-4 rounded-xl text-xs font-bold transition-all shrink-0 border cursor-pointer flex items-center gap-1.5 ${
+                    aria-pressed={filter===opt.value} className={peopleWorkspace?"voucher-secondary":`h-9 px-4 rounded-xl text-xs font-bold transition-all shrink-0 border cursor-pointer flex items-center gap-1.5 ${
                       filter === opt.value
                         ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-sm'
                         : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
                     }`}
                   >
                     <span>{opt.label}</span>
-                    <span className="opacity-70 tabular-nums">({counts[opt.value] || 0})</span>
+                    {!peopleWorkspace&&<span className="opacity-70 tabular-nums">({counts[opt.value] || 0})</span>}
                   </button>
                 ))}
               </div>
 
-              <div className="relative w-full sm:w-80 shrink-0">
-                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink" />
+              <div className={peopleWorkspace?"voucher-list-search":"relative w-full sm:w-80 shrink-0"}>
+                <Search size={15} className={peopleWorkspace?"shrink-0":"absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 text-ink"} />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar nome, @username, e-mail ou CPF..."
-                  className="pos-input w-full h-9! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)! border-(--color-solid-border-strong)!"
+                  aria-label="Buscar clientes" placeholder={peopleWorkspace?"Nome, @ ou CPF":"Buscar nome, @username, e-mail ou CPF..."}
+                  className={peopleWorkspace?"pos-input w-full min-w-0":"pos-input w-full h-9! rounded-xl! pl-9! pr-8! text-xs font-semibold bg-(--color-solid-card)! border-(--color-solid-border-strong)!"}
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"
+                    aria-label="Limpar busca" className={peopleWorkspace?"shrink-0 opacity-50 hover:opacity-100 cursor-pointer":"absolute right-2.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-100 cursor-pointer"}
                   >
                     <X size={13} />
                   </button>
@@ -355,17 +369,17 @@ export function ClientsModal({ originRect, onClose, unitId }) {
                 </div>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_460px] gap-5 overflow-hidden">
+              <div className={peopleWorkspace?"people-client-grid flex-1 min-h-0 grid gap-4 overflow-hidden":"flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_460px] gap-5 overflow-hidden"} data-detail={detailOpen}>
                 <div
                   {...listScrollDrag.scrollProps}
-                  className="flex flex-col gap-2 overflow-y-auto no-scrollbar pr-1 pb-6 min-h-0 select-none cursor-grab active:cursor-grabbing"
+                  className={`${peopleWorkspace?"people-client-list ":""}flex flex-col gap-2 overflow-y-auto no-scrollbar pr-1 pb-6 min-h-0 select-none cursor-grab active:cursor-grabbing`}
                 >
                   {filteredClients.map((client) => {
                     const isSelected = activeClient?.id === client.id;
                     return (
                       <div
                         key={client.id}
-                        onClick={() => handleSelectClient(client)}
+                        onClick={() => handleSelectClient(client)} role={peopleWorkspace?"button":undefined} tabIndex={peopleWorkspace?0:undefined} data-selected={isSelected && (!compact || detailOpen)} onKeyDown={peopleWorkspace?(event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();handleSelectClient(client)}}):undefined}
                         className={`list-card p-3.5 px-4 flex items-center justify-between gap-3 cursor-pointer transition-all border ${
                           isSelected
                             ? 'border-accent bg-accent/10 shadow-md'
@@ -393,8 +407,8 @@ export function ClientsModal({ originRect, onClose, unitId }) {
                             </div>
                             <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-0.5 text-[11px] font-semibold text-ink-muted">
                               <span className="text-accent font-bold">@{client.username}</span>
-                              <span>·</span>
-                              <span className="truncate">{client.email}</span>
+                              <span className={peopleWorkspace?"people-client-email":undefined}>·</span>
+                              <span className={peopleWorkspace?"truncate people-client-email":"truncate"}>{client.email}</span>
                             </div>
                           </div>
                         </div>
@@ -419,7 +433,7 @@ export function ClientsModal({ originRect, onClose, unitId }) {
                   })}
                 </div>
 
-                <ClientDetailPanel
+                <div className={peopleWorkspace?"people-client-detail min-h-0 flex flex-col":"contents"}><ClientDetailPanel
                   activeClient={activeClient}
                   clientDetail={clientDetail}
                   isLoadingDetail={isLoadingDetail}
@@ -435,7 +449,7 @@ export function ClientsModal({ originRect, onClose, unitId }) {
                   onOpenPasswordReset={handleOpenPasswordReset}
                   onOpenBlockDialog={handleOpenBlockDialog}
                   onOpenDeleteDialog={handleOpenDeleteDialog}
-                />
+                /></div>
               </div>
             )}
             </>}

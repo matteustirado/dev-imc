@@ -116,6 +116,7 @@ export const INITIAL_FIXED_FORM = {
   emergencyPhone: '',
   username: '',
   password: '',
+  portalAccessEnabled: false,
   role: 'RECEPTION',
   sector: 'Recepção',
   position: 'Recepcionista',

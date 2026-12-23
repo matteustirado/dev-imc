@@ -39,6 +39,8 @@ import chatRoutes from './routes/chat.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import clientBlockRoutes from './routes/clientBlock.routes.js';
 import profileRoutes from './routes/profile.routes.js';
+import solidesRoutes from './routes/solides.routes.js';
+import solidesSyncRoutes, { startSolidesSyncPolling } from './routes/solidesSync.routes.js';
 import printerRoutes from './routes/printer.routes.js';
 import directPrintRoutes from './routes/directPrint.routes.js';
 import djRoutes from './routes/dj/index.js';
@@ -128,6 +130,8 @@ app.use('/api/team', mediaJson, teamRoutes);
 app.use('/api/lost-found', mediaJson, lostFoundRoutes);
 app.use('/api/support', mediaJson, supportRoutes);
 app.use('/api/profile', mediaJson, profileRoutes);
+app.use('/api/solides', defaultJson, solidesRoutes);
+app.use('/api/solides-sync', express.json({ limit: '128kb' }), solidesSyncRoutes);
 
 app.use('/api/health', defaultJson, healthRoutes);
 
@@ -189,6 +193,7 @@ app.use((err, _req, res, next) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
+  startSolidesSyncPolling();
   restoreGuestDjTimers().catch(err => console.error('[DJ Guest Recovery]', err));
   console.log(`🚀 API rodando na porta ${PORT}`);
 });

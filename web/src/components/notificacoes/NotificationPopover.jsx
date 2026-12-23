@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   LifeBuoy,
   Sparkles,
+  Megaphone,
   Loader2
 } from 'lucide-react';
 import { useNotifications } from './useNotifications';
@@ -32,7 +33,8 @@ function formatNotifTime(isoString) {
   });
 }
 
-function getCategoryMeta(category) {
+function getCategoryMeta(category, metadata) {
+  if (metadata?.type === 'HR_ANNOUNCEMENT') return { icon: Megaphone, color: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30', label: 'Comunicado' };
   switch (category) {
     case 'CASH_MOVEMENT':
       return { icon: Banknote, color: 'text-warning bg-warning-soft border-warning/30', label: 'Caixa' };
@@ -54,12 +56,14 @@ function getCategoryMeta(category) {
 const NOTIFICATION_TYPES = {
   pending: 'Requer resposta',
   dev: 'DEV',
-  system: 'Sistema'
+  system: 'Sistema',
+  hr: 'Comunicado'
 };
 
 const pendingGroupInvite = (item) => item.metadata?.type === 'CHAT_GROUP_INVITE' && !item.metadata?.status;
 
 function getNotificationType(item) {
+  if (item.metadata?.type === 'HR_ANNOUNCEMENT') return 'hr';
   if (pendingGroupInvite(item) || (item.requiresConfirmation && !item.confirmedAt)) return 'pending';
   if (item.category === 'SUPPORT' && item.metadata?.ticketId) return 'dev';
   return 'system';
@@ -110,6 +114,7 @@ export function NotificationPopover({ isOpen, onClose, onOpenGroupInvite }) {
   }, [isOpen, decideError, clearDecideError]);
 
   const filtered = useMemo(() => {
+    if (activeTab === 'HR') return notifications.filter(n => n.metadata?.type === 'HR_ANNOUNCEMENT');
     if (activeTab === 'UNREAD') return notifications.filter((n) => !n.isRead);
     if (activeTab === 'PENDING') return notifications.filter((n) => getNotificationType(n) === 'pending');
     if (activeTab === 'SYSTEM') return notifications.filter((n) => getNotificationType(n) === 'system');
@@ -175,7 +180,8 @@ export function NotificationPopover({ isOpen, onClose, onOpenGroupInvite }) {
             { id: 'ALL', label: 'Todas' },
             { id: 'UNREAD', label: 'Não lidas' },
             { id: 'PENDING', label: 'Pendências' },
-            { id: 'SYSTEM', label: 'Sistema' }
+            { id: 'SYSTEM', label: 'Sistema' },
+            { id: 'HR', label: 'Comunicados' }
           ].map((tab) => (
             <button key={tab.id} type="button" onClick={() => {
               setActiveTab(tab.id);
@@ -221,7 +227,7 @@ export function NotificationPopover({ isOpen, onClose, onOpenGroupInvite }) {
             </div>
           ) : (
             filtered.map((item) => {
-              const meta = getCategoryMeta(item.category);
+              const meta = getCategoryMeta(item.category,item.metadata);
               const Icon = meta.icon;
               const type = getNotificationType(item);
               const isApproval = Boolean(item.isApprovalRequest || item.metadata?.isApprovalRequest);

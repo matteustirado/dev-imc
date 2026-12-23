@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useId } from 'react';
-import { X, Search, Loader2, MessageCircle, ArrowLeft, Users } from 'lucide-react';
+import { X, Search, Loader2, MessageCircle, ArrowLeft, Users, BriefcaseBusiness } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { ChatComposer } from './ChatComposer';
@@ -8,7 +8,7 @@ import { useProfile } from '../configuracoes/useProfile';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat, CHAT_ROLE_LABELS, formatChatTime, getInitials } from './useChat';
 
-export function ChatModal({ originRect, onClose, previewGroups, inviteId }) {
+export function ChatModal({ originRect, onClose, previewGroups, inviteId, onOpenMyRh, initialTab }) {
   const { user } = useAuth();
   const account = useProfile(Boolean(user));
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, {
@@ -19,8 +19,9 @@ export function ChatModal({ originRect, onClose, previewGroups, inviteId }) {
   const setActiveConversationIdRef = useRef(actions.setActiveConversationId);
   setActiveConversationIdRef.current = actions.setActiveConversationId;
 
-  const [tab, setTab] = useState(inviteId ? 'groups' : 'conversations');
+  const [tab, setTab] = useState(inviteId ? 'groups' : ['groups','settings'].includes(initialTab) ? initialTab : 'conversations');
   const [profile, setProfile] = useState(null);
+  const [showHrContacts, setShowHrContacts] = useState(false);
   useEffect(() => {
     if (inviteId) {
       setProfile(null);
@@ -234,6 +235,22 @@ export function ChatModal({ originRect, onClose, previewGroups, inviteId }) {
                   </div>
                 )}
 
+                {onOpenMyRh && (
+                  <div className="flex flex-col gap-2 mb-2">
+                    <button type="button" className="voucher-secondary flex items-center gap-2 w-full justify-start" aria-expanded={showHrContacts} onClick={() => setShowHrContacts(v => !v)}>
+                      <BriefcaseBusiness size={17} aria-hidden="true"/> Falar com RH
+                    </button>
+                    {showHrContacts && (
+                      <div className="flex flex-col gap-1 rounded-xl border border-solid-border p-2">
+                        {contacts.filter(person => person.isHrContact === true && person.unitId === user?.unitId).length === 0 ? (
+                          <p className="text-xs text-work-muted">Canal do RH ainda não configurado nesta unidade.</p>
+                        ) : contacts.filter(person => person.isHrContact === true && person.unitId === user?.unitId).map(person => (
+                          <button type="button" className="voucher-secondary justify-start text-left" key={person.id} onClick={() => {setShowHrContacts(false);handleSelectContact(person.id)}}>{person.name}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="workspace-chat-search">
                   <Search size={16} aria-hidden="true" />
                   <input
@@ -486,7 +503,7 @@ export function ChatModal({ originRect, onClose, previewGroups, inviteId }) {
           </div>
         </section>
       </div>
-      <ChatQuickNav tab={tab} onSelect={(next) => {
+      <ChatQuickNav tab={tab} onOpenMyRh={onOpenMyRh} onSelect={(next) => {
         setProfile(null);
         setTab(next);
       }} />

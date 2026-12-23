@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
+import { staffDirectoryDisplay } from '../../utils/staffDirectoryDisplay';
 import { useChatStore } from '../../store/chatStore';
 
 export const CHAT_ROLE_LABELS = {
@@ -99,7 +100,7 @@ export function useChat(enabled = true) {
   const contacts = useMemo(() => {
     const raw = contactsQuery.data?.contacts || [];
     return raw
-      .map((c) => ({ ...c, isOnline: onlineSet.has(c.id) }))
+      .map((c) => ({ ...staffDirectoryDisplay(c), isOnline: onlineSet.has(c.id) }))
       .sort((a, b) => {
         if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
         return a.name.localeCompare(b.name, 'pt-BR');
@@ -112,7 +113,7 @@ export function useChat(enabled = true) {
     const raw = conversationsQuery.data?.conversations || [];
     return raw.map((conv) => ({
       ...conv,
-      peer: conv.peer ? { ...conv.peer, isOnline: onlineSet.has(conv.peer.id) } : null
+      peer: conv.peer ? { ...staffDirectoryDisplay(conv.peer), isOnline: onlineSet.has(conv.peer.id) } : null
     }));
   }, [conversationsQuery.data, onlineSet]);
 

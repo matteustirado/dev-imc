@@ -3,6 +3,7 @@ import { getClientIp } from '../middlewares/rateLimitMiddleware.js';
 import { createFixedWindowLimiter } from '../utils/fixedWindowLimiter.js';
 import prisma from '../config/db.js';
 import { getPasswordVersion, getTokenIssuedAtMs } from '../middlewares/authMiddleware.js';
+import { canAuthenticateStaff } from '../services/staffPortalPolicy.js';
 import {
   resolveEffectiveRole,
   resolveSystemTerminalProfile
@@ -58,6 +59,8 @@ function broadcastPresence(rawIo, unitId, excludeSocketId = null) {
     unitId,
     onlineUserIds: unitOnlineIds
   });
+
+  rawIo.to(`presence:${unitId}`).emit('presence_updated', { unitId, onlineUserIds: unitOnlineIds });
 
   const globalOnlineIds = getOnlineUserIds(rawIo, null, excludeSocketId);
   rawIo.to('global:developers').emit('presence_updated', {
@@ -146,6 +149,7 @@ export function initializeSocketServer(rawIo) {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (decoded.scope && decoded.scope !== 'STAFF') return next(new Error('UNAUTHORIZED'));
 
       const user = await prisma.user.findUnique({
         where: { id: decoded.id },
@@ -167,7 +171,7 @@ export function initializeSocketServer(rawIo) {
         }
       });
 
-      if (!user || !user.isActive || user.role === 'NONE' || !user.unitId) {
+      if (!canAuthenticateStaff(user) || !user.unitId) {
         return next(new Error('UNAUTHORIZED'));
       }
 
@@ -243,8 +247,12 @@ export function initializeSocketServer(rawIo) {
       next(new Error('TOO_MANY_EVENTS'));
     });
 
-    socket.join(`unit:${unitId}`);
-    socket.join(`unit:${unitId}:role:${role}`);
+    if (role === 'NONE') {
+      socket.join(`presence:${unitId}`);
+    } else {
+      socket.join(`unit:${unitId}`);
+      socket.join(`unit:${unitId}:role:${role}`);
+    }
     socket.join(`user:${id}`);
 
     if (effectiveRole === 'DEVELOPER') {
@@ -321,6 +329,7 @@ export function initializeSocketServer(rawIo) {
           select: {
             id: true,
             role: true,
+            username: true,
             unitId: true,
             isActive: true,
             password: true,
@@ -360,9 +369,7 @@ export function initializeSocketServer(rawIo) {
           : null;
 
         if (
-          !dbUser ||
-          !dbUser.isActive ||
-          dbUser.role === 'NONE' ||
+          !canAuthenticateStaff(dbUser) ||
           dbUser.role !== sock.user.role ||
           dbEffective !== sock.user.effectiveRole ||
           (dbTerminal?.key || null) !== (sock.user.systemRelease || null) ||

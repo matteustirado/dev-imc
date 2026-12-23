@@ -19,3 +19,15 @@ test('dedicated terminals keep their original assigned access and reception keep
   assert.deepEqual(ids('ATTENDANT'), []);
   assert.deepEqual(ids('BARMAN'), []);
 });
+
+test('limited workspace never exposes admin or changes the bar role permission', async()=>{
+ const {getDefaultViewForUser,resolveStaffWorkspace}=await import('./rbac.js');
+ assert.equal(getDefaultViewForUser({role:'NONE'}),'staff_home');
+ assert.deepEqual(getAllowedViewsForUser({role:'NONE'}),['staff_home']);
+ assert.equal(resolveStaffWorkspace({role:'NONE'},'admin',true),'staff_home');
+ assert.equal(resolveStaffWorkspace({role:'BARMAN'},'bar_prep',true),'staff_home');
+ assert.equal(resolveStaffWorkspace({role:'BARMAN'},'bar_prep',false),'bar_prep');
+ assert.equal(resolveStaffWorkspace({role:'ATTENDANT'},'bar_soft',true),'staff_home');
+ assert.equal(resolveStaffWorkspace({role:'DEVELOPER'},'bar_prep',true),'bar_prep');
+ assert.equal(resolveStaffWorkspace({role:'DEVELOPER',position:'Sistema'},'jukebox',true),'jukebox');
+});

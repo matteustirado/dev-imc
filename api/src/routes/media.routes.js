@@ -5,7 +5,8 @@ import { clientAvatarAccess, readClientAvatar } from '../services/clientAvatar.s
 import {
   ALLOWED_MEDIA_FOLDERS,
   PUBLIC_MEDIA_FOLDERS,
-  getMediaObject
+  getMediaObject,
+  extractMediaKey
 } from '../services/storage.service.js';
 
 const router = Router();
@@ -54,12 +55,23 @@ const requireMediaAccess = (req, res, next) => {
     return next();
   }
 
-  return requireAuth(req, res, () => {
+  return requireAuth(req, res, async () => {
     if (folder === 'clients') {
       return res.status(404).json({ error: 'Imagem não encontrada.' });
     }
     if (req.user.role !== 'DEVELOPER' && req.user.unitId !== unitId) {
       return res.status(403).json({ error: 'Acesso negado a esta mídia.' });
+    }
+    if (req.user.role === 'NONE' && folder === 'wallpapers') {
+      try {
+        const pref = await prisma.userPreference.findUnique({ where: { userId: req.user.id }, select: { dayWallpaper: true, nightWallpaper: true } });
+        const target = `wallpapers/${unitId}/${req.params.filename}`;
+        if (![pref?.dayWallpaper, pref?.nightWallpaper].some(value => extractMediaKey(value, unitId) === target)) {
+          return res.status(404).json({ error: 'Imagem não encontrada.' });
+        }
+      } catch {
+        return res.status(500).json({ error: 'Não foi possível acessar a imagem.' });
+      }
     }
     return next();
   });

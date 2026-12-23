@@ -55,7 +55,7 @@ function clearCustomerDisplayMirror() {
 
 function shouldPrefetchCurrentShift(user) {
   if (!user?.role) return false;
-  if (['ATTENDANT', 'BARMAN', 'MARKETING'].includes(user.role)) return false;
+  if (['NONE', 'ATTENDANT', 'BARMAN', 'MARKETING'].includes(user.role)) return false;
   if (['CONSUMPTION', 'MARKETING', 'DJ', 'SYSTEM'].includes(user.effectiveRole)) return false;
   return true;
 }

@@ -1,9 +1,9 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
+import { canAuthenticateStaff, limitedStaffRouteAllowed } from '../services/staffPortalPolicy.js';
 import {
   hasRoleAccess,
-  isStaffPortalRole,
   resolveAccessLevel,
   resolveConsumptionProfile,
   resolveEffectiveRole,
@@ -80,7 +80,7 @@ export const requireAuth = async (req, res, next) => {
       }
     });
 
-    if (!user || !user.isActive || !isStaffPortalRole(user.role)) {
+    if (!canAuthenticateStaff(user)) {
       res.clearCookie('token', getAuthCookieOptions());
       return res.status(401).json({ error: 'Usuário inativo ou sem permissão de acesso ao sistema.' });
     }
@@ -136,9 +136,13 @@ export const requireAuth = async (req, res, next) => {
       systemReleaseView: systemTerminal?.view || null,
       systemReleaseLabel: systemTerminal?.label || null,
       unitId: user.unitId,
-      isActive: user.isActive
+      isActive: user.isActive,
+      ...(user.role === 'NONE' ? { limitedPortalAccess: true } : {})
     };
 
+    if (user.role === 'NONE' && !limitedStaffRouteAllowed(req.method, req.baseUrl + req.path)) {
+      return res.status(403).json({ error: 'Permissão negada para esta ação.' });
+    }
     next();
   } catch {
     res.clearCookie('token', getAuthCookieOptions());

@@ -13,6 +13,8 @@ model Unit {
   isActive                   Boolean                 @default(true)
   createdAt                  DateTime                @default(now())
 
+  solidesGestaoDirectory     SolidesGestaoDirectory[]
+  solidesGestaoSyncState     SolidesGestaoSyncState?
   directPrintConfig          DirectPrintConfig?
   directPrintStations        DirectPrintStation[]
   wristbandRecords           Wristband[]
@@ -57,6 +59,7 @@ model Unit {
   djQueueItems               DjQueueItem[]
   djPlaybackState            DjPlaybackState?
   djSuggestions              DjSuggestion[]
+  solidesGestaoLinks          SolidesGestaoLink[]
 }
 
 model User {
@@ -114,6 +117,7 @@ model User {
   chatGroupMemberships      ChatGroupMember[]
   chatGroupInvites          ChatGroupInvite[]
   chatGroupMessages         ChatGroupMessage[]
+  solidesGestaoLinks         SolidesGestaoLink[]
 }
 
 model UserPreference {
@@ -2254,4 +2258,50 @@ enum DirectPrintStatus {
   EXPIRED
   REJECTED
   UNKNOWN
+}
+
+
+model SolidesGestaoLink {
+  id               String   @id @default(uuid())
+  unitId           String
+  userId           String
+  gestaoExternalId String   @db.VarChar(20)
+  providerBinding  String   @db.VarChar(64)
+  approvedById     String
+  approvedAt       DateTime @default(now())
+  verifiedAt       DateTime
+
+  unit             Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, userId])
+  @@unique([unitId, gestaoExternalId])
+  @@index([userId])
+}
+
+model SolidesGestaoDirectory {
+  unitId          String
+  externalId      String   @db.VarChar(20)
+  providerBinding String   @db.VarChar(64)
+  name            String   @db.VarChar(160)
+  position        String?  @db.VarChar(160)
+  department      String?  @db.VarChar(160)
+  manager         String?  @db.VarChar(160)
+  active          Boolean
+  present         Boolean
+  updatedAt       DateTime
+  unit            Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+
+  @@id([unitId, externalId])
+  @@index([unitId, providerBinding, present])
+}
+
+model SolidesGestaoSyncState {
+  unitId          String   @id
+  providerBinding String   @db.VarChar(64)
+  lastSyncedAt    DateTime?
+  lastAttemptAt   DateTime
+  count           Int      @default(0)
+  lastError       String?  @db.VarChar(64)
+  unit            Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
 }

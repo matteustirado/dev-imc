@@ -17,6 +17,8 @@ import { requireAuth } from '../middlewares/authMiddleware.js';
 const router = Router();
 
 router.use(requireAuth);
+router.use((req, res, next) => req.user.effectiveRole === 'SYSTEM'
+  ? res.status(403).json({ error: 'Chat indisponível para terminal de clientes.' }) : next());
 
 router.get('/contacts', getChatContacts);
 router.get('/conversations', getChatConversations);

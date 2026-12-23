@@ -176,6 +176,7 @@ export function getDefaultViewForUser(user) {
       'autoatendimento'
     );
   }
+  if (effectiveRole === 'NONE') return 'staff_home';
   if (user.role === 'ATTENDANT') return 'bar_soft';
   if (user.role === 'BARMAN') return 'bar_prep';
   if (effectiveRole === 'CONSUMPTION') {
@@ -197,6 +198,7 @@ export function getAllowedViewsForUser(user) {
   if (effectiveRole === 'SYSTEM') {
     return [getDefaultViewForUser(user)];
   }
+  if (effectiveRole === 'NONE') return ['staff_home'];
   if (user.role === 'ATTENDANT') return ['bar_soft'];
   if (user.role === 'BARMAN') return ['bar_prep'];
   if (effectiveRole === 'CONSUMPTION') {
@@ -296,4 +298,12 @@ export function getRoleShortBadge(role, position = null, schedule = null) {
   }
   const found = STAFF_ROLE_OPTIONS.find((r) => r.value === role);
   return found?.short || ROLE_LABELS[role] || role;
+}
+
+export function resolveStaffWorkspace(user, view, compact = false) {
+  if (!user || resolveEffectiveRole(user) === 'SYSTEM') return view;
+  if (resolveEffectiveRole(user) === 'NONE') return 'staff_home';
+  const ownBarRole = ['ATTENDANT', 'BARMAN'].includes(user.role) || resolveEffectiveRole(user) === 'CONSUMPTION';
+  if (compact && ownBarRole && ['bar_soft', 'bar_prep'].includes(view)) return 'staff_home';
+  return view;
 }

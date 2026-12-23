@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   LogOut,
   MessageCircle,
+  BriefcaseBusiness,
   Settings,
   Sun,
   Moon,
@@ -28,6 +29,7 @@ export function BarQueue({
   onToggleTheme,
   onExitDisplay,
   onOpenChat,
+  onOpenMyRh,
   onOpenSettings,
   onOpenBugReport,
   unreadChatCount = 0
@@ -146,7 +148,7 @@ export function BarQueue({
         </main>
 
         <footer className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 shrink-0">
-          <div className="justify-self-start">
+          <div className="justify-self-start flex items-center gap-2">
             {onOpenChat && (
               <button
                 type="button"
@@ -163,6 +165,7 @@ export function BarQueue({
                 )}
               </button>
             )}
+            {onOpenMyRh && <button type="button" className={SHELL_CONTROL} onClick={onOpenMyRh} title="Meu RH" aria-label="Meu RH"><BriefcaseBusiness size={18} aria-hidden="true"/></button>}
           </div>
 
           <div

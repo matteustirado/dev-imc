@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { blockFields, hasActiveBlock } from '../services/clientBlockValidity.service.js';
 import { guestBlockWhere, guestBlockView } from '../services/guestBlockList.service.js';
 import prisma from '../config/db.js';
+import { listClientBlockHistory } from '../services/clientBlockHistory.service.js';
 import { formatNotificationRecord } from '../services/notification.service.js';
 import {
   CLIENT_BLOCK_APPROVAL, CLIENT_BLOCK_RESULT, CLIENT_BLOCK_FEEDBACK, CLIENT_BLOCK_ROLES,
@@ -115,6 +116,13 @@ export async function getGuestBlock(req, res) {
   }
 }
 
+export async function listClientBlockIncidents(req, res) {
+  try {
+    return res.json(await listClientBlockHistory(prisma, req.user, req.body));
+  } catch (error) {
+    return replyError(res, error);
+  }
+}
 export async function lookupBlockSubject(req, res) {
   const { unitId } = req.user;
   const lookup = typeof req.body?.query === 'string' ? req.body.query.trim() : '';

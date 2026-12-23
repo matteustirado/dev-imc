@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
 import { sensitiveLookupLimiter, staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 import { CLIENT_BLOCK_ROLES, CLIENT_BLOCK_MANAGER, canSubmitClientBlock } from '../services/clientBlockReview.service.js';
-import { lookupBlockSubject, createClientBlock, matchGuestBlocks, listGuestBlocks, getGuestBlock, getClientBlockDetail, getClientBlockPhoto, decideClientBlock, requestClientBlockFeedback } from '../controllers/clientBlock.controller.js';
+import { lookupBlockSubject, createClientBlock, matchGuestBlocks, listGuestBlocks, getGuestBlock, listClientBlockIncidents, getClientBlockDetail, getClientBlockPhoto, decideClientBlock, requestClientBlockFeedback } from '../controllers/clientBlock.controller.js';
 
 const router = Router();
 router.use(noStoreCache, requireAuth, requireRole(['RECEPTION', ...CLIENT_BLOCK_ROLES, 'DEVELOPER']));
@@ -14,6 +14,7 @@ function requireBlockRequester(req, res, next) {
 
 router.post('/lookup', requireBlockRequester, sensitiveLookupLimiter, lookupBlockSubject);
 router.post('/guests/match', sensitiveLookupLimiter, matchGuestBlocks);
+router.post('/incidents/list', requireRole(CLIENT_BLOCK_MANAGER), sensitiveLookupLimiter, listClientBlockIncidents);
 router.post('/guests/list', requireRole([...CLIENT_BLOCK_ROLES, 'DEVELOPER']), sensitiveLookupLimiter, listGuestBlocks);
 router.get('/guests/:id', sensitiveLookupLimiter, getGuestBlock);
 router.post('/', requireBlockRequester, staffUploadLimiter, createClientBlock);

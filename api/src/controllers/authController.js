@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import prisma from '../config/db.js';
 import { getAuthCookieOptions, getPasswordVersion } from '../middlewares/authMiddleware.js';
+import { canAuthenticateStaff, staffCredential } from '../services/staffPortalPolicy.js';
 import {
   isStaffPortalRole,
   resolveAccessLevel,
@@ -143,10 +144,10 @@ export const login = async (req, res) => {
       }
     });
 
-    const hashToCompare = user?.password || DUMMY_PASSWORD_HASH;
+    const hashToCompare = staffCredential(user) || DUMMY_PASSWORD_HASH;
     const isPasswordValid = await bcrypt.compare(rawPassword, hashToCompare);
 
-    if (!user || !user.isActive || !isStaffPortalRole(user.role) || !isPasswordValid) {
+    if (!canAuthenticateStaff(user) || !isPasswordValid) {
       if (user) {
         prisma.auditEvent
           .create({
@@ -159,7 +160,7 @@ export const login = async (req, res) => {
               details: {
                 reason: !user.isActive
                   ? 'INACTIVE'
-                  : !isStaffPortalRole(user.role)
+                  : !canAuthenticateStaff(user)
                     ? 'NO_SYSTEM_ACCESS'
                     : 'INVALID_PASSWORD',
                 ...getClientMeta(req)

@@ -1,0 +1,124 @@
+.employee-portal-host {
+  --workspace-dock-height:3rem;
+  --workspace-dock-space:calc(var(--workspace-dock-height) + env(safe-area-inset-bottom));
+  --workspace-module-surface:rgb(244 242 236 / 81%);
+}
+[data-theme="night"] .employee-portal-host { --workspace-module-surface:rgb(16 16 16 / 74%); }
+.employee-portal-host .employee-portal-viewport { z-index:120; }
+.employee-portal-host .workspace-quicknav { z-index:125; }
+.employee-portal-host .employee-portal-chat { display:none; }
+.employee-portal-content {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  gap:.8rem;
+  padding:.95rem clamp(.85rem,3vw,1.5rem) 1rem;
+  scrollbar-width:none;
+}
+.employee-portal-content > * { min-width:0; }
+.employee-portal-card {
+  display:flex;
+  flex-direction:column;
+  gap:.7rem;
+  padding:1rem;
+  border-radius:1.1rem;
+}
+.employee-portal-card h2 { font-weight:720; font-size:1.05rem; }
+.employee-portal-card p,
+.employee-portal-notice p {
+  font-size:.875rem;
+  line-height:1.4;
+  color:var(--close-muted);
+  overflow-wrap:anywhere;
+}
+.employee-portal-notice {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:.65rem;
+  border-radius:1rem;
+  padding:.85rem;
+}
+.employee-portal-notice strong { display:block; font-size:.88rem; line-height:1.2; margin-block-end:.25rem; }
+.employee-portal-host .operation-window .employee-portal-reload {
+  width:2.5rem;
+  height:2.5rem;
+  min-width:2.5rem;
+  min-height:2.5rem;
+  cursor:pointer;
+}
+.employee-portal-reload:disabled { opacity:.6; cursor:default; }
+.employee-portal-clock,
+.employee-portal-unavailable { text-align:center; align-items:center; }
+.employee-portal-unavailable { padding:1.6rem 1rem; }
+.employee-portal-clock p,
+.employee-portal-unavailable p { max-width:48rem; }
+.employee-portal-time {
+  font-size:clamp(2.2rem,6vw,3.5rem);
+  line-height:1.1;
+  font-variant-numeric:tabular-nums;
+}
+.employee-portal-link {
+  width:100%;
+  max-width:24rem;
+  display:flex;
+  gap:.5rem;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  min-height:2.75rem;
+  white-space:normal;
+  line-height:1.2;
+}
+.employee-portal-link svg { flex:none; }
+.employee-portal-grid {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:.7rem;
+}
+.employee-portal-grid .workspace-tool {
+  position:relative;
+  color:var(--close-ink);
+  min-width:0;
+}
+.employee-portal-tile-arrow { position:absolute; inset-inline-end:.65rem; top:.65rem; opacity:.65; }
+.employee-portal-grid .workspace-tool:focus-visible,
+.employee-portal-link:focus-visible { outline:2px solid var(--close-focus); outline-offset:-2px; }
+.employee-portal-scale-buttons { display:flex; gap:.4rem; }
+.employee-portal-scale-buttons button[aria-pressed="true"] { background:var(--close-action); color:#fff; }
+.employee-portal-scale-select { display:none; }
+@media(min-width:85rem) {
+  .employee-portal-host[data-dual-nav="true"] > .workspace-quicknav + .workspace-quicknav {
+    left:calc(max(var(--workspace-desktop-rail-inset),env(safe-area-inset-left)) + 3.6rem);
+  }
+  .employee-portal-host[data-dual-nav="true"] > .employee-portal-viewport { padding-inline-start:max(var(--close-pad),10.25rem); }
+}
+@media (min-width:48rem) and (max-width:84.999rem) {
+  .employee-portal-host .employee-portal-chat { display:grid; place-items:center; }
+}
+@media(max-width:63.999rem) {
+  :has(> .employee-portal-host[data-open]) > .workspace-frame :is(.workspace-dashboard,.workspace-dashboard-desktop,.workspace-operational,.workspace-staff-home) { visibility:hidden; }
+  :has(> .employee-portal-host[data-open]) > .workspace-frame :is(.workspace-header,.workspace-footer,.workspace-copyright) { visibility:hidden; }
+}
+@media(max-width:47.999rem) {
+  .employee-portal-content { padding:.7rem .85rem .9rem; gap:.65rem; }
+  .employee-portal-card { padding:.85rem; }
+  .employee-portal-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+  .employee-portal-grid > :last-child:nth-child(odd) { grid-column:1/-1; }
+  .employee-portal-grid .workspace-tool { min-height:5.2rem; }
+  .employee-portal-notice { padding:.7rem; gap:.45rem; }
+  .employee-portal-notice p, .employee-portal-card p { font-size:.8125rem; }
+  .employee-portal-scale-buttons { display:none; }
+  .employee-portal-scale-select { display:block; }
+  .employee-portal-scale-select select {
+    width:100%;
+    border:1px solid var(--close-line);
+    background:var(--close-control);
+    text-align:center;
+    text-align-last:center;
+    padding-inline:1.5rem;
+    min-height:2.75rem;
+    border-radius:.75rem;
+  }
+}

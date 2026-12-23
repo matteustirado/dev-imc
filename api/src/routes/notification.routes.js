@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { listHrAnnouncements, publishHrAnnouncement } from '../controllers/hrAnnouncement.controller.js';
+import { chatWriteLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   getNotifications,
   markNotificationRead,
@@ -17,6 +19,8 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', getNotifications);
+router.get('/hr/announcements', requireRole(['ADMIN']), listHrAnnouncements);
+router.post('/hr/announcements', requireRole(['ADMIN']), chatWriteLimiter, publishHrAnnouncement);
 router.patch('/read-all', markAllNotificationsRead);
 router.patch('/:id/read', markNotificationRead);
 router.patch('/:id/confirm', requireRole(['SUPERVISOR', 'ADMIN', 'DEVELOPER']), confirmNotification);

@@ -1,0 +1,38 @@
+import { Router } from 'express';
+import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
+import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
+import {
+  solidesStatus, mySolidesStatus, solidesGestaoConnection, solidesDPConnection,
+  solidesCollaborators, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
+  solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove
+} from '../controllers/solides.controller.js';
+
+const router = Router();
+
+router.use(noStoreCache, requireAuth);
+router.get('/me', (req, res, next) => {
+  if (!req.user?.unitId || ['SYSTEM', 'CLIENT'].includes(req.user.effectiveRole)) {
+    return res.status(403).json({ error: 'Permissão negada.' });
+  }
+  next();
+}, mySolidesStatus);
+
+router.use(requireRole(['ADMIN', 'DEVELOPER']));
+router.get('/status', solidesStatus);
+router.use(createOperationLimiter({ limit: 30 }));
+router.use(createOperationLimiter({
+  limit: 100,
+  keyGenerator: req => 'solides-unit:' + (req.user?.unitId || 'none')
+}));
+router.get('/links', solidesListLinks);
+router.post('/links', requireRole('ADMIN'), solidesApproveLink);
+router.delete('/links/:id', requireRole('ADMIN'), solidesRevokeLink);
+router.get('/gestao/connection', solidesGestaoConnection);
+router.get('/gestao/collaborators', solidesCollaborators);
+router.get('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfile);
+router.patch('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfileApprove);
+router.get('/gestao/:catalog(cargos|departamentos)', solidesGestaoCatalog);
+router.get('/dp/connection', solidesDPConnection);
+router.get('/dp/:catalog', solidesDPCatalog);
+
+export default router;

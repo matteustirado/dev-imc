@@ -1,4 +1,12 @@
 import prisma from '../config/db.js';
+import { loadGestaoDirectoryDisplays } from '../services/solidesSync.service.js';
+import { staffCredential, provisionLimitedStaffHash } from '../services/staffPortalPolicy.js';
+
+function rejectForeignMediaReference(incoming, existing) {
+  if (typeof incoming !== 'string') return;
+  const key = extractMediaKey(incoming);
+  if (key && key !== extractMediaKey(existing)) throw { status: 400, message: 'Envie uma nova imagem ou mantenha a imagem atual.' };
+}
 import {
   syncImageField,
   extractMediaKey,
@@ -15,7 +23,8 @@ async function loadBcrypt() {
   }
 }
 
-function formatProfileResponse(userRecord) {
+async function formatProfileResponse(userRecord, actor) {
+  const directory = (await loadGestaoDirectoryDisplays({ prisma, actor, userIds: [userRecord.id] })).get(userRecord.id) || null;
   const staff = userRecord.staffProfile || {};
   const pref = userRecord.preference || {};
 
@@ -23,6 +32,7 @@ function formatProfileResponse(userRecord) {
     user: {
       id: userRecord.id,
       name: userRecord.name,
+      directory,
       username: userRecord.username,
       email: userRecord.email || '',
       role: userRecord.role,
@@ -70,7 +80,7 @@ export const getMyProfile = async (req, res) => {
       return res.status(404).json({ error: 'Usuário não encontrado.' });
     }
 
-    return res.json(formatProfileResponse(userRecord));
+    return res.json(await formatProfileResponse(userRecord, req.user));
   } catch (error) {
     console.error('Erro ao buscar perfil do usuário:', error);
     return res.status(500).json({ error: 'Erro interno ao carregar perfil pessoal.' });
@@ -121,6 +131,7 @@ export const updateMyProfile = async (req, res) => {
         select: { avatarBase64: true }
       });
 
+      if (req.user.role === 'NONE') rejectForeignMediaReference(avatarBase64, existingProfile?.avatarBase64);
       avatarSync = await syncImageField({
         incoming: avatarBase64,
         existing: existingProfile?.avatarBase64 || null,
@@ -183,7 +194,7 @@ export const updateMyProfile = async (req, res) => {
 
     return res.json({
       success: true,
-      ...formatProfileResponse(updated)
+      ...await formatProfileResponse(updated, req.user)
     });
   } catch (error) {
     if (avatarSync?.uploadedKey) {
@@ -216,6 +227,7 @@ export const updateMyPreferences = async (req, res) => {
       updateData.preferredTheme = preferredTheme === 'day' ? 'day' : 'night';
     }
     if (dayWallpaper !== undefined) {
+      if (req.user.role === 'NONE') rejectForeignMediaReference(dayWallpaper, existingPref?.dayWallpaper);
       daySync = await syncImageField({
         incoming: dayWallpaper,
         existing: existingPref?.dayWallpaper || null,
@@ -225,6 +237,7 @@ export const updateMyPreferences = async (req, res) => {
       updateData.dayWallpaper = daySync.value;
     }
     if (nightWallpaper !== undefined) {
+      if (req.user.role === 'NONE') rejectForeignMediaReference(nightWallpaper, existingPref?.nightWallpaper);
       nightSync = await syncImageField({
         incoming: nightWallpaper,
         existing: existingPref?.nightWallpaper || null,
@@ -274,7 +287,7 @@ export const updateMyPreferences = async (req, res) => {
 
     return res.json({
       success: true,
-      ...formatProfileResponse(updated)
+      ...await formatProfileResponse(updated, req.user)
     });
   } catch (error) {
     if (daySync?.uploadedKey) await deleteMediaKey(daySync.uploadedKey);
@@ -319,21 +332,26 @@ export const changeMyPassword = async (req, res) => {
 
     const userRecord = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, username: true, password: true }
+      select: { id: true, username: true, password: true, role: true }
     });
 
     if (!userRecord) {
       return res.status(404).json({ error: 'Usuário não encontrado.' });
     }
 
+    if (userRecord.role === 'NONE' && Buffer.byteLength(rawNew, 'utf8') > 72) {
+      return res.status(400).json({ error: 'A senha excede 72 bytes.' });
+    }
     const bcrypt = await loadBcrypt();
-    const validCurrent = await bcrypt.compare(rawCurrent, userRecord.password);
+    const hash = staffCredential(userRecord);
+    const validCurrent = Boolean(hash && await bcrypt.compare(rawCurrent, hash));
 
     if (!validCurrent) {
       return res.status(401).json({ error: 'A senha atual informada está incorreta.' });
     }
 
-    const newHash = await bcrypt.hash(rawNew, 10);
+    const digest = await bcrypt.hash(rawNew, 10);
+    const newHash = userRecord.role === 'NONE' ? provisionLimitedStaffHash(digest) : digest;
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({

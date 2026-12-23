@@ -1,4 +1,6 @@
 import prisma from '../config/db.js';
+import { loadGestaoDirectoryDisplays } from '../services/solidesSync.service.js';
+import { chatStaffCredentialFilter, isChatStaff, isConfiguredHrContact } from '../services/staffPortalPolicy.js';
 
 const CHAT_MESSAGE_LIMIT = 220;
 
@@ -6,13 +8,14 @@ function buildDirectKey(userIdA, userIdB) {
   return [userIdA, userIdB].sort().join(':');
 }
 
-function formatPeer(user, onlineSet) {
+function formatPeer(user, onlineSet, directory = null) {
   if (!user) return null;
   const profile = user.staffProfile;
   return {
     id: user.id,
     name: user.name,
-    nickname: profile?.nickname || user.name.split(' ')[0] || user.name,
+    directory,
+    nickname: profile?.nickname || (directory?.name || user.name).split(' ')[0] || user.name,
     role: user.role,
     sector: profile?.sector || (user.role === 'DEVELOPER' ? 'DEV' : 'Geral'),
     position: profile?.position || '',
@@ -49,12 +52,12 @@ export const getChatContacts = async (req, res) => {
       ? {
           id: { not: myId },
           isActive: true,
-          role: { not: 'NONE' }
+          AND: [chatStaffCredentialFilter]
         }
       : {
           id: { not: myId },
           isActive: true,
-          role: { not: 'NONE' },
+          AND: [chatStaffCredentialFilter],
           OR: [{ unitId }, { role: 'DEVELOPER' }]
         };
 
@@ -67,8 +70,10 @@ export const getChatContacts = async (req, res) => {
       orderBy: { name: 'asc' }
     });
 
-    const contacts = users
-      .map((u) => formatPeer(u, onlineSet))
+    const eligibleUsers = users.filter(isChatStaff);
+    const directory = await loadGestaoDirectoryDisplays({ prisma, actor: req.user, userIds: eligibleUsers.map(u => u.id) });
+    const contacts = eligibleUsers
+      .map((u) => ({ ...formatPeer(u, onlineSet, directory.get(u.id)), isHrContact: isConfiguredHrContact(u, unitId) }))
       .sort((a, b) => {
         if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
         return a.name.localeCompare(b.name, 'pt-BR');
@@ -134,6 +139,8 @@ export const getChatConversations = async (req, res) => {
       })
     );
 
+    const peerIds = rawConversations.flatMap(conv => conv.participants.filter(p => p.userId !== myId && isChatStaff(p.user)).map(p => p.userId));
+    const directory = await loadGestaoDirectoryDisplays({ prisma, actor: req.user, userIds: peerIds });
     let totalUnread = 0;
 
     const conversations = rawConversations
@@ -147,7 +154,7 @@ export const getChatConversations = async (req, res) => {
 
         return {
           id: conv.id,
-          peer: formatPeer(peerParticipant.user, onlineSet),
+          peer: formatPeer(peerParticipant.user, onlineSet, directory.get(peerParticipant.userId)),
           lastMessage: lastMsg ? formatMessage(lastMsg) : null,
           lastMessageAt: conv.lastMessageAt.toISOString(),
           unreadCount
@@ -183,7 +190,7 @@ export const openDirectConversation = async (req, res) => {
       }
     });
 
-    if (!recipient || !recipient.isActive || recipient.role === 'NONE') {
+    if (!isChatStaff(recipient)) {
       return res.status(404).json({ error: 'Colaborador não disponível para chat.' });
     }
 
@@ -231,12 +238,13 @@ export const openDirectConversation = async (req, res) => {
     const onlineSet = new Set(onlineIds);
 
     const lastMsg = conversation.messages[0] || null;
+    const directory = await loadGestaoDirectoryDisplays({ prisma, actor: req.user, userIds: [recipientId] });
 
     return res.status(200).json({
       success: true,
       conversation: {
         id: conversation.id,
-        peer: formatPeer(recipient, onlineSet),
+        peer: formatPeer(recipient, onlineSet, directory.get(recipientId)),
         lastMessage: lastMsg ? formatMessage(lastMsg) : null,
         lastMessageAt: conversation.lastMessageAt.toISOString(),
         unreadCount: 0

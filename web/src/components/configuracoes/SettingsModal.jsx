@@ -1,3 +1,4 @@
+import { staffDirectoryDisplay } from '../../utils/staffDirectoryDisplay';
 import { useState, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { LayoutGroup, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -114,7 +115,8 @@ export function SettingsModal({
   onPreviewWallpapers,
   workspaceModes,
   activeWorkspaceMode,
-  onSelectWorkspaceMode
+  onSelectWorkspaceMode,
+  allowPrinter = true
 }) {
   const [modeOpen, setModeOpen] = useState(false);
   const modeMenuRef = useRef(null);
@@ -369,7 +371,7 @@ export function SettingsModal({
         ? "workspace-settings-navigation workspace-settings-desktop-nav workspace-quicknav surface-glass-card"
         : "workspace-settings-tabs workspace-settings-navigation workspace-settings-inline-nav"} aria-label="Configurações da conta">
       <LayoutGroup id={formId + (desktop ? "-desktop" : "-inline")}>
-        {tabs.filter((tab) => !desktop || !tab.mobileOnly).map(({ id, label, icon: Icon, mobileOnly }) => (
+        {tabs.filter((tab) => (allowPrinter || tab.id !== 'printer') && (!desktop || !tab.mobileOnly)).map(({ id, label, icon: Icon, mobileOnly }) => (
           <button key={id} type="button" className={mobileOnly ? "workspace-settings-print" : undefined} title={label} aria-label={label} aria-pressed={activeTab === id} onClick={() => selectTab(id)}>
             {activeTab === id && (
               <motion.span className="workspace-nav-lens" aria-hidden="true"
@@ -395,7 +397,7 @@ export function SettingsModal({
     Boolean(wallpaperMode === 'day' ? prefForm.dayWallpaper : prefForm.nightWallpaper) &&
     !activePresets.some((p) => p.url === activeWallpaperUrl);
 
-  const userInfo = data?.user;
+  const userInfo = staffDirectoryDisplay(data?.user);
 
   return (
     <div
@@ -476,7 +478,7 @@ export function SettingsModal({
               </div>
             )}
 
-            {activeTab === 'printer' ? <PrinterContent /> : isLoading && !data ? (
+            {activeTab === 'printer' && allowPrinter ? <PrinterContent /> : isLoading && !data ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-accent">
                 <Loader2 size={28} className="animate-spin" />
                 <span className="text-xs font-bold opacity-60">Carregando suas preferências...</span>
@@ -622,6 +624,12 @@ export function SettingsModal({
 
                     <div className="flex flex-col min-w-0">
                       <strong className="text-base font-bold text-ink truncate">{userInfo?.name}</strong>
+                      {userInfo?.directory && (
+                        <span className="text-xs text-ink-muted flex items-center gap-1.5">
+                          {(!userInfo.directory.name || !userInfo.directory.position || !userInfo.directory.sector) && <span className="inline-block w-2 h-2 rounded-full bg-red-500" aria-hidden="true" />}
+                          {userInfo.directory.name && userInfo.directory.position && userInfo.directory.sector ? "Cadastro Sólides Gestão" : "Cadastro Sólides Gestão parcial"}
+                        </span>
+                      )}
                       <span className="text-xs text-ink-muted mt-0.5">
                         Foto do perfil
                       </span>

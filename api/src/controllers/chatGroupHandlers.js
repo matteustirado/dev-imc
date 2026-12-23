@@ -1,9 +1,10 @@
 import sharp from 'sharp';
+import { chatStaffCredentialFilter } from '../services/staffPortalPolicy.js';
 import {
   canChangeGroupMember, ChatGroupError, groupInviteTargets, groupMemberLimit, groupMessageLimit, groupText
 } from '../services/chatGroupPolicy.js';
 
-const actorFilter = (unitId) => ({ unitId, isActive: true, role: { not: 'NONE' } });
+const actorFilter = (unitId) => ({ unitId, isActive: true, AND: [chatStaffCredentialFilter], NOT: { role: 'DEVELOPER', staffProfile: { is: { position: 'Sistema' } } } });
 const groupWhere = (groupId, unitId) => ({ id: groupId, unitId, archivedAt: null });
 const memberKey = (groupId, userId) => ({ groupId_userId: { groupId, userId } });
 const memberProjection = { userId: true, role: true, user: { select: { name: true } } };
@@ -30,7 +31,7 @@ export function createChatGroupHandlers(prisma, formatNotificationRecord) {
   function handler(fn) {
     return async (req, res) => {
       try {
-        if (!req.user?.isActive || !req.user.unitId || req.user.role === 'NONE' || req.user.effectiveRole === 'SYSTEM') {
+        if (!req.user?.isActive || !req.user.unitId || (req.user.role === 'NONE' && req.user.limitedPortalAccess !== true) || req.user.effectiveRole === 'SYSTEM') {
           throw new ChatGroupError(403, 'Grupos indisponíveis para este perfil.');
         }
         return await fn(req, res);

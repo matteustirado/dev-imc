@@ -1,0 +1,317 @@
+const GESTAO_BASE = 'https://app.solides.com/pt-BR/api/v1/';
+const DP_BASE = 'https://employer.tangerino.com.br/';
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const DEFAULT_PAGE_SIZE = 25;
+const MAX_PAGE_SIZE = 100;
+
+export class SolidesError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const tidy = (value, limit = 160) => typeof value === 'string'
+  ? value.trim().slice(0, limit) || null : null;
+const normalizeUnit = value => tidy(value)?.normalize('NFC').toLocaleLowerCase('pt-BR') || null;
+const safeId = value => {
+  if (Number.isSafeInteger(value) && value > 0) return String(value);
+  if (typeof value === 'string' && /^[1-9]\d{0,17}$/.test(value)) return value;
+  return null;
+};
+const safeToken = value => typeof value === 'string' && /^[\x21-\x7e]{8,4096}$/.test(value.trim()) ? value.trim() : null;
+
+function configFor(actor, env) {
+  const unitId = tidy(env.SOLIDES_UNIT_ID);
+  const inUnit = Boolean(unitId && actor?.unitId === unitId);
+  const gestaoUnit = normalizeUnit(env.SOLIDES_GESTAO_UNIT_NAME);
+  return {
+    gestao: inUnit && gestaoUnit ? safeToken(env.SOLIDES_GESTAO_TOKEN) : null,
+    dp: inUnit ? safeToken(env.SOLIDES_DP_TOKEN) : null,
+    gestaoUnit
+  };
+}
+
+function publicConfig(token) {
+  return { status: token ? 'configured' : 'unconfigured', configured: Boolean(token) };
+}
+
+export function getSolidesStatus(actor, env = process.env) {
+  const config = configFor(actor, env);
+  const linksEnabled = Boolean(config.gestao && env.SOLIDES_GESTAO_LINKS_ENABLED === 'true' &&
+    typeof env.JWT_SECRET === 'string' && env.JWT_SECRET.length >= 32);
+  const writeAvailable = linksEnabled && env.SOLIDES_GESTAO_PROFILE_WRITE_ENABLED === 'true' &&
+    env.SOLIDES_GESTAO_PROFILE_WRITE_CONTRACT_CONFIRMED === 'true';
+  return { gestao: { ...publicConfig(config.gestao), linksEnabled, writeAvailable },
+    dp: publicConfig(config.dp), readOnly: !writeAvailable, livePunchSupported: false };
+}
+
+export function getMySolidesStatus(actor, env = process.env) {
+  return { status: configFor(actor, env).dp ? 'link_required' : 'unconfigured', livePunchSupported: false };
+}
+
+export function parseSolidesPagination(query = {}) {
+  function integer(value, fallback, limit) {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'string' || !/^[1-9]\d{0,5}$/.test(value) || Number(value) > limit) {
+      throw new SolidesError(400, 'INVALID_PAGINATION', 'Paginação inválida.');
+    }
+    return Number(value);
+  }
+  if (Object.keys(query).some(key => !['page', 'pageSize'].includes(key))) {
+    throw new SolidesError(400, 'INVALID_QUERY', 'Filtro não suportado nesta consulta.');
+  }
+  return { page: integer(query.page, 1, 10000), pageSize: integer(query.pageSize, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE) };
+}
+
+const invalidResponse = () => new SolidesError(502, 'INVALID_PROVIDER_RESPONSE', 'Resposta inesperada da Sólides.');
+const unconfigured = () => new SolidesError(503, 'SOLIDES_UNCONFIGURED', 'Integração não configurada para esta unidade.');
+
+async function readBounded(response) {
+  const declared = response.headers.get('content-length');
+  if (declared && Number(declared) > MAX_RESPONSE_BYTES) {
+    await response.body?.cancel();
+    throw invalidResponse();
+  }
+  if (!response.body) throw invalidResponse();
+  const reader = response.body.getReader();
+  let bytes = 0;
+  const chunks = [];
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw invalidResponse();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, bytes).toString('utf8');
+}
+
+async function providerGet({ base, path, token, auth, params, asText = false, includeMeta = false, fetchImpl, timeoutMs }) {
+  if (!token) throw unconfigured();
+  const url = new URL(path, base);
+  for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
+  const timeout = AbortSignal.timeout(timeoutMs);
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      redirect: 'error',
+      signal: timeout,
+      headers: { Authorization: auth + token, Accept: asText ? 'text/plain, application/json' : 'application/json' }
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      if ([401, 403].includes(response.status)) {
+        throw new SolidesError(502, 'PROVIDER_AUTH_FAILED', 'A Sólides recusou a credencial configurada.');
+      }
+      if (response.status === 429) {
+        throw new SolidesError(503, 'PROVIDER_RATE_LIMITED', 'Limite de consultas da Sólides atingido. Tente novamente depois.');
+      }
+      throw new SolidesError(502, 'PROVIDER_UNAVAILABLE', 'Não foi possível consultar a Sólides.');
+    }
+    const raw = await readBounded(response);
+    if (asText) {
+      if (!raw.trim() || !/^(text\/plain|application\/json)(;|$)/i.test(response.headers.get('content-type') || '')) {
+        throw invalidResponse();
+      }
+      return raw;
+    }
+    if (!/^application\/(?:[a-z0-9.+-]+\+)?json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+      throw invalidResponse();
+    }
+    try {
+      const data = JSON.parse(raw);
+      return includeMeta ? { data, etag: response.headers.get('etag') || null } : data;
+    } catch {
+      throw invalidResponse();
+    }
+  } catch (error) {
+    if (error instanceof SolidesError) throw error;
+    if (timeout.aborted) throw new SolidesError(504, 'PROVIDER_TIMEOUT', 'A Sólides demorou para responder.');
+    throw new SolidesError(502, 'PROVIDER_UNAVAILABLE', 'Não foi possível consultar a Sólides.');
+  }
+}
+
+function mapCollaborator(row, unit) {
+  if (!row || typeof row !== 'object') return null;
+  if (normalizeUnit(row.unity?.name) !== unit) return null;
+  const externalId = safeId(row.id);
+  if (!externalId) return null;
+  return {
+    externalId,
+    name: tidy(row.name),
+    active: typeof row.active === 'boolean' ? row.active : null,
+    registration: tidy(row.registration, 80),
+    department: tidy(row.departament?.name),
+    departmentId: safeId(row.departament?.id),
+    position: tidy(row.position?.name),
+    positionId: safeId(row.position?.id),
+    unit: tidy(row.unity?.name),
+    manager: tidy(row.senior?.name)
+  };
+}
+
+const dpCatalogs = Object.freeze({
+  'job-roles': ['job-role/find-all', row => ({ name: tidy(row.description) })],
+  workplaces: ['workplace/find-all', row => ({ name: tidy(row.name) })],
+  'work-schedules': ['work-schedule', row => ({ name: tidy(row.name), standard: typeof row.standard === 'boolean' ? row.standard : null })],
+  'adjustment-reasons': ['adjustment-reason/find-all', row => ({
+    name: tidy(row.description),
+    allowance: typeof row.allowance === 'boolean' ? row.allowance : null,
+    fullDay: typeof row.fullDay === 'boolean' ? row.fullDay : null,
+    countAsMissing: typeof row.countAsMissing === 'boolean' ? row.countAsMissing : null
+  })]
+});
+
+export function createSolidesReader({ env = process.env, fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+  const getGestao = (actor, path, params) => providerGet({
+    base: GESTAO_BASE, path, token: configFor(actor, env).gestao, auth: 'Token token=', params, fetchImpl, timeoutMs
+  });
+  const getDP = (actor, path, params, asText) => providerGet({
+    base: DP_BASE, path, token: configFor(actor, env).dp, auth: 'Basic ', params, asText, fetchImpl, timeoutMs
+  });
+
+  const getGestaoDetail = async (actor, externalId) => {
+    if (typeof externalId !== 'string' || !/^[1-9]\d{0,17}$/.test(externalId)) {
+      throw new SolidesError(400, 'INVALID_EXTERNAL_ID', 'Identificador externo inválido.');
+    }
+    const { data, etag } = await providerGet({ base: GESTAO_BASE, path: 'colaboradores/' + externalId,
+      token: configFor(actor, env).gestao, auth: 'Token token=', includeMeta: true, fetchImpl, timeoutMs });
+    const mapped = mapCollaborator(data, configFor(actor, env).gestaoUnit);
+    if (!mapped || mapped.externalId !== externalId) {
+      throw new SolidesError(404, 'EXTERNAL_MEMBER_NOT_FOUND', 'Colaborador não encontrado na unidade configurada.');
+    }
+    const active = data.active === true ||
+      (data.active == null && Object.hasOwn(data, 'dateDismissal') && (data.dateDismissal === null || data.dateDismissal === ''));
+    if (!active || tidy(data.dateDismissal)) {
+      throw new SolidesError(422, 'EXTERNAL_MEMBER_NOT_ACTIVE', 'Não foi possível confirmar vínculo ativo na Sólides.');
+    }
+    return { data, etag, profile: { name: mapped.name, positionId: mapped.positionId, position: mapped.position,
+      departmentId: mapped.departmentId, department: mapped.department, unit: mapped.unit } };
+  };
+  return {
+    status: actor => getSolidesStatus(actor, env),
+    myStatus: actor => getMySolidesStatus(actor, env),
+    async connection(actor, provider) {
+      if (provider === 'gestao') {
+        const data = await getGestao(actor, 'colaboradores', { page: 1, page_size: 1 });
+        if (!Array.isArray(data) || data.length > 1) throw invalidResponse();
+      } else if (provider === 'dp') {
+        const raw = await getDP(actor, 'test', undefined, true);
+        let greeting = raw;
+        if (raw.trim().startsWith('"')) {
+          try {
+            greeting = JSON.parse(raw);
+          } catch {
+            throw invalidResponse();
+          }
+        }
+        if (typeof greeting !== 'string' || !/^Hello,\s*\S/i.test(greeting.trim())) throw invalidResponse();
+      } else {
+        throw new SolidesError(404, 'UNKNOWN_PROVIDER', 'Provedor desconhecido.');
+      }
+      return { status: 'connected', checkedAt: new Date().toISOString() };
+    },
+    async verifyGestaoCollaborator(actor, externalId) {
+      await getGestaoDetail(actor, externalId);
+      return { verified: true };
+    },
+
+    async gestaoCatalog(actor, catalog) {
+      if (!['cargos', 'departamentos'].includes(catalog)) throw new SolidesError(404, 'UNKNOWN_CATALOG', 'Catálogo desconhecido.');
+      const data = await getGestao(actor, catalog);
+      if (!Array.isArray(data) || data.length > 10000) throw invalidResponse();
+      return { items: data.filter(row => row && safeId(row.id) && tidy(row.name))
+        .map(row => ({ externalId: safeId(row.id), name: tidy(row.name) })) };
+    },
+    getGestaoDetail,
+    async updateGestaoProfile(actor, externalId, etag, payload) {
+      if (env.SOLIDES_GESTAO_PROFILE_WRITE_ENABLED !== 'true' ||
+          env.SOLIDES_GESTAO_PROFILE_WRITE_CONTRACT_CONFIRMED !== 'true' ||
+          actor?.role !== 'ADMIN' || actor.effectiveRole === 'SYSTEM') {
+        throw new SolidesError(503, 'PROFILE_WRITE_DISABLED', 'Edição Gestão ainda não habilitada.');
+      }
+      if (!/^[1-9]\d{0,17}$/.test(externalId) || typeof etag !== 'string' ||
+          !/^"[\x21\x23-\x7e]{1,200}"$/.test(etag)) throw invalidResponse();
+      const allowed = ['name', 'email', 'cpf', 'positionId', 'departamentId'];
+      if (!payload || Object.keys(payload).some(key => !allowed.includes(key)) ||
+          typeof payload.name !== 'string' || !payload.name.trim() ||
+          typeof payload.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email) ||
+          typeof payload.cpf !== 'string' || !/^\d{11}$/.test(payload.cpf) ||
+          ['positionId', 'departamentId'].some(key => Object.hasOwn(payload, key) && safeId(payload[key]) === null)) {
+        throw new SolidesError(400, 'INVALID_PROFILE_WRITE', 'Campos de atualização inválidos.');
+      }
+      const token = configFor(actor, env).gestao;
+      if (!token) throw unconfigured();
+      try {
+        const response = await fetchImpl(new URL('colaboradores/' + externalId, GESTAO_BASE), {
+          method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
+          headers: { Authorization: 'Token token=' + token, 'Content-Type': 'application/json',
+            Accept: 'application/json', 'If-Match': etag }, body: JSON.stringify(payload)
+        });
+        await response.body?.cancel();
+        if ([409, 412].includes(response.status)) throw new SolidesError(409, 'PROFILE_CONFLICT', 'Registro mudou. Revise novamente.');
+        if ([400, 401, 403, 404, 422, 429].includes(response.status)) {
+          throw new SolidesError(502, 'PROFILE_WRITE_REJECTED', 'A Sólides recusou a edição.');
+        }
+        return { acknowledged: response.status === 201 };
+      } catch (error) {
+        if (error instanceof SolidesError) throw error;
+        return { acknowledged: false };
+      }
+    },
+    async collaborators(actor, query) {
+      const { page, pageSize } = parseSolidesPagination(query);
+      const data = await getGestao(actor, 'colaboradores', { page, page_size: pageSize, status: 'todos' });
+      if (!Array.isArray(data) || data.length > pageSize) throw invalidResponse();
+      return {
+        items: data.map(row => mapCollaborator(row, configFor(actor, env).gestaoUnit)).filter(Boolean),
+        page,
+        pageSize,
+        hasMore: data.length === pageSize
+      };
+    },
+    async snapshotPage(actor, query) {
+      const { page, pageSize } = parseSolidesPagination(query);
+      const data = await getGestao(actor, 'colaboradores', { page, page_size: pageSize, status: 'todos' });
+      if (!Array.isArray(data) || data.length > pageSize) throw invalidResponse();
+      const unit = configFor(actor, env).gestaoUnit;
+      const rows = [];
+      const seen = new Set();
+      for (const row of data) {
+        if (!row || typeof row !== 'object' || !safeId(row.id) || !normalizeUnit(row.unity?.name) || seen.has(safeId(row.id))) {
+          throw invalidResponse();
+        }
+        seen.add(safeId(row.id));
+        if (normalizeUnit(row.unity.name) !== unit) continue;
+        const mapped = mapCollaborator(row, unit);
+        if (!mapped?.name || typeof row.active !== 'boolean' || (row.active && tidy(row.dateDismissal))) throw invalidResponse();
+        rows.push(mapped);
+      }
+      return { items: rows, page, pageSize, rawLength: data.length, hasMore: data.length === pageSize };
+    },
+
+    async dpCatalog(actor, catalog, query) {
+      if (!Object.hasOwn(dpCatalogs, catalog)) throw new SolidesError(404, 'UNKNOWN_CATALOG', 'Catálogo desconhecido.');
+      const { page, pageSize } = parseSolidesPagination(query);
+      const [path, project] = dpCatalogs[catalog];
+      const data = await getDP(actor, path, { page: page - 1, size: pageSize });
+      if (!data || !Array.isArray(data.content) || data.content.length > pageSize) throw invalidResponse();
+      return {
+        items: data.content.filter(row => row && safeId(row.id))
+          .map(row => ({ externalId: safeId(row.id), ...project(row) })),
+        page,
+        pageSize,
+        hasMore: typeof data.last === 'boolean' ? !data.last : data.content.length === pageSize
+      };
+    }
+  };
+}
