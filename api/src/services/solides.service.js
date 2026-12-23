@@ -188,6 +188,46 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
     base: DP_BASE, path, token: configFor(actor, env).dp, auth: 'Basic ', params, asText, fetchImpl, timeoutMs
   });
 
+  async function scopedDpEmployee(actor,externalId,companyExternalId,managed=false){
+      const allowed=managed?['ADMIN','DEVELOPER'].includes(actor?.role)&&actor.effectiveRole===actor.role:['NONE','CONSUMPTION','ATTENDANT','BARMAN','RECEPTION','SUPERVISOR','MARKETING','PROCUREMENT','DJ','ADMIN'].includes(actor?.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(actor.effectiveRole);
+      if(!actor?.id||!actor.unitId||!allowed)throw new SolidesError(403,'DP_PERSONAL_DENIED','Acesso negado.');
+      if(!dpReadEnabled(configFor(actor,env),env)||safeId(externalId)!==externalId||safeId(companyExternalId)!==companyExternalId)throw unconfigured();
+      const cnpj=env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g,'');
+      const companies=await getDP(actor,'companies/cnpj',{cnpj});
+      const matches=Array.isArray(companies)?companies.filter(row=>typeof row?.cnpj==='string'&&row.cnpj.replace(/\D/g,'')===cnpj):[];
+      if(matches.length!==1||safeId(matches[0].id)!==companyExternalId)throw invalidResponse();
+      const employee=await getDP(actor,'employee/find',{tangerinoId:externalId});
+      if(safeId(employee?.id)!==externalId||safeId(employee?.company?.id)!==companyExternalId||employee?.fired!==false)throw new SolidesError(404,'DP_EMPLOYEE_UNVERIFIED','Vínculo com a Sólides necessita revisão.');
+    return employee;
+  }
+
+  async function readDpAdjustments(actor,externalId,companyExternalId,period,managed=false){
+      await scopedDpEmployee(actor,externalId,companyExternalId,managed);
+      const records=await getDP(actor,'v2/adjustments/employees/'+externalId,{startDate:period.startMs,endDate:period.endMs});
+      if(!Array.isArray(records)||records.length>500)throw invalidResponse();
+      const seen=new Set();
+      const dateOnly=value=>{
+        if(typeof value!=='string')throw invalidResponse();
+        let date=value.match(/^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})?)?$/)?.[1];
+        if(!date){
+          const m=value.match(/^(\d{2})\/(\d{2})\/(\d{4})(?: \d{2}:\d{2}(?::\d{2})?)?$/);
+          if(m)date=m[3]+'-'+m[2]+'-'+m[1];
+        }
+        if(!date)throw invalidResponse();
+        const parsed=Date.parse(date+'T00:00:00Z');
+        if(!Number.isFinite(parsed)||new Date(parsed).toISOString().slice(0,10)!==date)throw invalidResponse();
+        return date;
+      };
+      const items=records.map(row=>{
+        const id=safeId(row?.id),from=dateOnly(row?.startDate),to=dateOnly(row?.endDate),reason=tidy(row?.reason,160);
+        if(!id||seen.has(id)||!reason||!['APROVADO','PENDENTE','REPROVADO'].includes(row?.status)||typeof row?.allDay!=='boolean'||from>to||from>period.to||to<period.from)throw invalidResponse();
+        for(const identity of [row.employeeId,row.employee?.id,row.employeeDTO?.id])if(identity!=null&&safeId(identity)!==externalId)throw invalidResponse();
+        seen.add(id);
+        return {id,reason,status:row.status,from,to,allDay:row.allDay};
+      });
+      return {items:items.sort((a,b)=>b.from.localeCompare(a.from)),validation:'partial'};
+  }
+
   async function dpCompany(actor) {
     if (!configFor(actor, env).dp) throw unconfigured();
     if (!actor?.id || !['ADMIN', 'DEVELOPER'].includes(actor.role) ||
@@ -319,15 +359,16 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { verified: true };
     },
 
+    async myWorktime(actor,kind,externalId,companyExternalId,period){
+      if(kind!=='adjustments')throw new SolidesError(503,'WORKTIME_PENDING','Consulta ainda em validação.');
+      return readDpAdjustments(actor,externalId,companyExternalId,period);
+    },
+    async managedDpAdjustments(actor,externalId,companyExternalId,period){
+      return readDpAdjustments(actor,externalId,companyExternalId,period,true);
+    },
+
     async myWeeklySchedule(actor,externalId,companyExternalId){
-      if(!actor?.id||!['NONE','CONSUMPTION','ATTENDANT','BARMAN','RECEPTION','SUPERVISOR','MARKETING','PROCUREMENT','DJ','ADMIN'].includes(actor.role)||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'DP_SCHEDULE_DENIED','Acesso negado.');
-      if(!dpReadEnabled(configFor(actor,env),env)||safeId(externalId)!==externalId||safeId(companyExternalId)!==companyExternalId)throw unconfigured();
-      const cnpj=env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g,'');
-      const companies=await getDP(actor,'companies/cnpj',{cnpj});
-      const matches=Array.isArray(companies)?companies.filter(row=>typeof row?.cnpj==='string'&&row.cnpj.replace(/\D/g,'')===cnpj):[];
-      if(matches.length!==1||safeId(matches[0].id)!==companyExternalId)throw invalidResponse();
-      const employee=await getDP(actor,'employee/find',{tangerinoId:externalId});
-      if(safeId(employee?.id)!==externalId||safeId(employee?.company?.id)!==companyExternalId||employee?.fired!==false)throw new SolidesError(404,'DP_EMPLOYEE_UNVERIFIED','Vínculo com a Sólides necessita revisão.');
+      const employee=await scopedDpEmployee(actor,externalId,companyExternalId);
       const assigned=safeId(employee.currentWorkSchedule?.id);
       if(!assigned)return {kind:'unassigned'};
       const current=await getDP(actor,'v2/employee-work-schedule/'+externalId);

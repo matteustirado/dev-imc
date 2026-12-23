@@ -15,6 +15,7 @@ import { canAccessEmployeePortal, employeePortalStatus, EMPLOYEE_PORTAL_STATUS_T
 import {EmployeeNativeHr} from './PeopleNativeHr';
 import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
+import {EmployeeOfficialAdjustments} from './EmployeeOfficialAdjustments';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -29,7 +30,7 @@ const portalSections = [
     { id: 'espelho', label: 'Espelho', icon: ScrollText }
   ] },
   { id: 'escala', label: 'Minha escala', icon: CalendarDays, tabs: [] },
-  { id: 'solicitacoes', label: 'Solicitações', icon: ClipboardList, tabs: [] },
+  { id: 'solicitacoes', label: 'Solicitações', icon: ClipboardList, partial:true, tabs: [] },
   { id: 'documentos', label: 'Documentos', icon: Files, tabs: [
     { id: 'holerites', label: 'Holerites', icon: ReceiptText },
     { id: 'espelho', label: 'Espelho de ponto', icon: ScrollText },
@@ -179,9 +180,9 @@ function PortalHome({ onSelect, status, onRetry, isFetching, entries }) {
     <>
       <ConnectionNotice status={status} onRetry={onRetry} isFetching={isFetching} />
       <div className="employee-portal-grid">
-        {entries.map(({ id, label, icon: Icon, pending }) => (
-          <button key={id} type="button" className="workspace-tool voucher-work" aria-description={pending?"Funcionalidade incompleta":undefined} onClick={() => onSelect(id)}>
-            {pending&&<span className="workspace-pending-dot" aria-hidden="true"/>}
+        {entries.map(({ id, label, icon: Icon, pending, status }) => (
+          <button key={id} type="button" className="workspace-tool voucher-work" aria-description={pending?(status==='yellow'?'Integração parcial':'Funcionalidade incompleta'):undefined} onClick={() => onSelect(id)}>
+            {pending&&<span className="workspace-pending-dot" data-tone={status} aria-hidden="true"/>}
             <Icon size={22} aria-hidden="true" />
             <strong>{label}</strong>
             <ArrowUpRight size={15} aria-hidden="true" className="employee-portal-tile-arrow" />
@@ -240,7 +241,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const profilerReady=useQuery({queryKey:['solides','my-profiler',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides/me/profiler',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user)&&!['SYSTEM','CLIENT','DEVELOPER'].includes(user?.role),retry:false,gcTime:0});
   const availableSections=sections.map(item=>{
     const tabs=item.tabs.map(t=>({...t,pending:t.native?nativeReady.data?.available!==true:t.official?!profilerReady.isSuccess:true}));
-    return {...item,tabs,pending:tabs.length===0||tabs.some(t=>t.pending)};
+    return {...item,tabs,status:item.partial?'yellow':undefined,pending:tabs.length===0||tabs.some(t=>t.pending)};
   });
   const titleId = useId();
   const hostRef = useRef(null);
@@ -348,6 +349,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
             <div className="employee-portal-content operation-scroll" {...scroll}>
               {isHome ? <PortalHome entries={availableSections} onSelect={selectSection} status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'hoje' ? <PointToday status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
+                section === 'solicitacoes' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialAdjustments/> :
                 selectedTab?.native ? (nativeReady.data?.available===true?<EmployeeNativeHr key={selectedTab.native} kind={selectedTab.native}/>:<ConnectionNotice status={nativeReady.isPending?PORTAL_STATUS.CHECKING:PORTAL_STATUS.UNAVAILABLE} onRetry={nativeReady.refetch} isFetching={nativeReady.isFetching}/>) :
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :
                   <>

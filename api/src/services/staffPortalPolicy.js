@@ -47,6 +47,7 @@ const ROUTES = [
   ['GET', /^\/api\/solides\/me$/],
   ['GET', /^\/api\/solides\/me\/profiler$/],
   ['GET', /^\/api\/solides\/me\/schedule$/],
+  ['GET', /^\/api\/solides\/me\/adjustments$/],
   ['GET', /^\/api\/hr\/status$/],
   ['GET', /^\/api\/hr\/me\/(?:survey|suggestion|onboarding|training|pdi)$/],
   ['POST', /^\/api\/hr\/me\/suggestion$/],

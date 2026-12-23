@@ -24,6 +24,7 @@ import { PeopleDashboardIntegration, PeopleDashboardCatalog, PeopleDashboardLink
 import { PeopleDashboardDirectory, PeopleDashboardOfficialCatalogs } from './PeopleDashboardDirectory';
 import { PeopleDashboardInsights,usePeopleInsights } from './PeopleDashboardInsights';
 import {PeopleDashboardOfficialRecords,PeopleDashboardCatalogWages} from './PeopleDashboardOfficialRecords';
+import {PeopleManagedAdjustments} from './EmployeeOfficialAdjustments';
 import {PeopleNativeHr} from './PeopleNativeHr';
 import {sectionStatus} from './PeopleDashboardStatus.js';
 import './PeopleDashboard.css';
@@ -37,7 +38,7 @@ export const PEOPLE_MODULES = [
     tab('attendance','Presença',UserCheck),tab('schedule','Escalas',CalendarDays,'dp-schedules'),tab('clock','Ponto',Fingerprint),tab('hours','Banco de horas',Clock),tab('adjustment','Ajustes',ClipboardCheck,'dp-adjustments')
   ]},
   { id:'department', title:'Departamento pessoal', label:'Departamento pessoal', desc:'Rotinas e aprovações', icon:BriefcaseBusiness, tone:'entry', tabs:[
-    tab('requests','Solicitações',ClipboardList),tab('vacation','Férias',CalendarDays),tab('leave','Afastamentos',CalendarX),tab('documents','Documentos',Files),tab('payroll','Folha',Wallet)
+    tab('requests','Solicitações',ClipboardList,'dp-adjustment-records'),tab('vacation','Férias',CalendarDays,'dp-adjustment-records'),tab('leave','Afastamentos',CalendarX,'dp-adjustment-records'),tab('documents','Documentos',Files),tab('payroll','Folha',Wallet)
   ]},
   { id:'recruitment', title:'Recrutamento', label:'Recrutamento', desc:'Seleção e contratação', icon:UserRoundPlus, tone:'return', tabs:[
     tab('jobs','Vagas',BriefcaseBusiness),tab('candidates','Candidatos',UsersRound,'team-recruitment'),tab('talent','Banco de talentos',ContactRound),tab('profiler','Profiler',Brain,'records-profiler'),tab('admission','Admissão',BadgeCheck)
@@ -182,6 +183,7 @@ export function PeopleDashboard({ unitId, role }) {
     if(section.capability?.startsWith('records-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialRecords key={section.id} kind={section.capability.slice(8)}/></PeopleSectionPanel>;
     if(section.capability?.startsWith('insights-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardInsights key={section.id} kind={section.capability.slice(9)} query={insights}/></PeopleSectionPanel>;
     if(section.capability==='gestao') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.id==='roles'?'roles':'organization'}/></PeopleSectionPanel>;
+    if(section.capability==='dp-adjustment-records') return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id}/></PeopleSectionPanel>;
     if(section.capability==='dp-schedules'||section.capability==='dp-adjustments') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.capability==='dp-schedules'?'schedules':'adjustments'}/></PeopleSectionPanel>;
     return <PeopleSectionPanel title={section.label} close={close}><PendingSection section={section}/></PeopleSectionPanel>;
   };

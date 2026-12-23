@@ -122,3 +122,5 @@
     border-radius:.75rem;
   }
 }
+
+.employee-portal-host .workspace-pending-dot[data-tone=yellow],.employee-portal-host .workspace-pending-inline[data-tone=yellow]{background:#eab308}
