@@ -22,6 +22,7 @@ function setup({detail={id:7,company:{id:10},fired:false,currentWorkSchedule:{id
  let checks=0;
  const prisma={solidesDpLink:{findFirst:async({where})=>{
   assert.equal(where.unitId,'u');assert.equal(where.userId,'own');assert.equal(where.providerBinding,providerBinding);
+  assert.ok(where.user.role.in.every(role=>!['PROCUREMENT','DJ'].includes(role)));
   checks++;
   return link&&!(revoked&&checks>1)?{id:'binding',dpExternalId:'7',companyExternalId:'10',providerBinding}:null;
  }}};

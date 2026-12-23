@@ -1,7 +1,8 @@
 import { SolidesError } from './solides.service.js';
 import { getSolidesDpBinding } from './solidesDpLinks.service.js';
 
-const roles=new Set(['NONE','CONSUMPTION','ATTENDANT','BARMAN','RECEPTION','SUPERVISOR','MARKETING','PROCUREMENT','DJ','ADMIN']);
+const storedRoles=['NONE','CONSUMPTION','ATTENDANT','BARMAN','RECEPTION','SUPERVISOR','MARKETING','ADMIN'];
+const roles=new Set([...storedRoles,'PROCUREMENT','DJ']);
 const kinds=new Set(['history','balance','adjustments']);
 const invalid=()=>new SolidesError(400,'INVALID_WORKTIME_PERIOD','Selecione um período válido, de até 31 dias, dentro do limite de consulta.');
 const denied=()=>new SolidesError(403,'DP_WORKTIME_DENIED','Acesso negado.');
@@ -31,7 +32,7 @@ export function createSolidesMyWorktime({prisma,reader,env=process.env,now=()=>n
   if(!actor?.id||!actor.unitId||!['ADMIN','DEVELOPER'].includes(actor.role)||actor.effectiveRole!==actor.role)throw denied();
   const providerBinding=getSolidesDpBinding(actor,env);
   if(!providerBinding)throw unlinked();
-  return {unitId:actor.unitId,providerBinding,user:{unitId:actor.unitId,isActive:true,role:{in:[...roles]}}};
+  return {unitId:actor.unitId,providerBinding,user:{unitId:actor.unitId,isActive:true,role:{in:storedRoles}}};
  }
  return {
   async managedTargets(actor){
@@ -53,12 +54,12 @@ export function createSolidesMyWorktime({prisma,reader,env=process.env,now=()=>n
    return {...result,from:period.from,to:period.to,checkedAt:now().toISOString()};
   },
   async read(actor,kind,query){
-   if(!actor?.id||!actor.unitId||!roles.has(actor.role)||!roles.has(actor.effectiveRole))throw denied();
+   if(!actor?.id||!actor.unitId||!storedRoles.includes(actor.role)||!roles.has(actor.effectiveRole))throw denied();
    if(!kinds.has(kind))throw invalid();
    const period=parseWorktimePeriod(query,now(),kind==='adjustments');
    const providerBinding=getSolidesDpBinding(actor,env);
    if(!providerBinding)throw unlinked();
-   const where={unitId:actor.unitId,userId:actor.id,providerBinding,user:{unitId:actor.unitId,isActive:true,role:{in:[...roles]}}};
+   const where={unitId:actor.unitId,userId:actor.id,providerBinding,user:{unitId:actor.unitId,isActive:true,role:{in:storedRoles}}};
    const select={id:true,dpExternalId:true,companyExternalId:true,providerBinding:true};
    const link=await prisma.solidesDpLink.findFirst({where,select});
    if(!link)throw unlinked();

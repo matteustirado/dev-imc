@@ -31,7 +31,7 @@ test('uses only a verified own active unit link and rechecks it after provider r
  const result=await service.read(actor,'history',query);
  assert.equal(requests.length,1);assert.equal(requests[0][2],'7');assert.equal(requests[0][3],'10');
  assert.equal(checks.length,2);
- assert.ok(checks.every(x=>x.userId===actor.id&&x.unitId===actor.unitId&&x.user.isActive===true));
+ assert.ok(checks.every(x=>x.userId===actor.id&&x.unitId===actor.unitId&&x.user.isActive===true&&x.user.role.in.every(role=>!['PROCUREMENT','DJ'].includes(role))));
  assert.equal(checks[1].id,'verified');
  assert.deepEqual(result.items,[]);
  assert.deepEqual([result.from,result.to],[query.from,query.to]);
@@ -54,7 +54,7 @@ test('management reads only approved same-unit links and never accepts an arbitr
  const row={id:'linked',dpExternalId:'7',companyExternalId:'10',providerBinding:binding,user:{id:'worker',name:'Colaborador',unitId:'u',role:'NONE',isActive:true}};
  const calls=[];
  const prisma={solidesDpLink:{
-  findMany:async({where})=>{assert.equal(where.unitId,'u');assert.equal(where.providerBinding,binding);return [row];},
+  findMany:async({where})=>{assert.equal(where.unitId,'u');assert.equal(where.providerBinding,binding);assert.ok(where.user.role.in.every(role=>!['PROCUREMENT','DJ'].includes(role)));return [row];},
   findFirst:async({where})=>{assert.equal(where.unitId,'u');assert.equal(where.providerBinding,binding);return where.id===row.id?row:null;}
  }};
  const reader={managedDpAdjustments:async(...args)=>{calls.push(args);return {items:[]};}};
