@@ -43,8 +43,8 @@ router.patch('/gestao/:catalog(cargos|departamentos)/:id',requireRole('ADMIN'),s
 router.get('/dp/connection', solidesDPConnection);
 router.get('/dp/collaborators', createOperationLimiter({ limit: 5 }), solidesDPDirectory);
 router.get('/dp/links',createOperationLimiter({limit:5}),solidesDPLinkPreview);
-router.post('/dp/links',requireRole('ADMIN'),createOperationLimiter({limit:3}),solidesDPLinkApprove);
-router.delete('/dp/links/:id',requireRole('ADMIN'),solidesDPLinkRevoke);
+router.post('/dp/links',requireRole(['ADMIN','DEVELOPER']),createOperationLimiter({limit:3}),solidesDPLinkApprove);
+router.delete('/dp/links/:id',requireRole(['ADMIN','DEVELOPER']),solidesDPLinkRevoke);
 router.get('/dp/:catalog', solidesDPCatalog);
 
 export default router;
