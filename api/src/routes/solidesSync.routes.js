@@ -21,6 +21,7 @@ router.post('/webhook',createOperationLimiter({limit:60,keyGenerator:getClientIp
   run(req=>service.webhook(req.headers,req.body),202));
 router.use(requireAuth,requireRole(['ADMIN','DEVELOPER']),createOperationLimiter({limit:60}));
 router.get('/status',run(req=>service.status(req.user)));
+router.get('/audit',run(req=>service.audit(req.user,req.query)));
 router.get('/directory',run(req=>service.directory(req.user,req.query)));
 router.post('/reconcile',run(req=>service.manual(req.user)));
 export default router;

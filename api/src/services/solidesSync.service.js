@@ -107,6 +107,7 @@ export function createSolidesSyncService({ prisma, reader, env = process.env, no
         await tx.solidesGestaoSyncState.upsert({where:{unitId:actor.unitId},
           create:{unitId:actor.unitId,providerBinding:binding,lastSyncedAt:stamp,lastAttemptAt:attemptedAt,count:rows.length,lastError:null},
           update:{providerBinding:binding,lastSyncedAt:stamp,lastAttemptAt:attemptedAt,count:rows.length,lastError:null}});
+        await tx.auditEvent.create({data:{unitId:actor.unitId,actorId:actor.id||null,action:'SOLIDES_GESTAO_SYNC_COMPLETED',entityType:'SolidesGestaoSyncState',entityId:actor.unitId,details:{count:rows.length}}});
         return {synced:true,count:rows.length,lastSyncedAt:stamp};
       },{isolationLevel:'Serializable',timeout:60000});
     } catch (error) {
@@ -118,6 +119,7 @@ export function createSolidesSyncService({ prisma, reader, env = process.env, no
           await tx.solidesGestaoSyncState.upsert({where:{unitId:actor.unitId},
             create:{unitId:actor.unitId,providerBinding:binding,lastAttemptAt:attemptedAt,lastError:code},
             update:{lastAttemptAt:attemptedAt,lastError:code}});
+          await tx.auditEvent.create({data:{unitId:actor.unitId,actorId:actor.id||null,action:'SOLIDES_GESTAO_SYNC_FAILED',entityType:'SolidesGestaoSyncState',entityId:actor.unitId,details:{}}});
         },{isolationLevel:'Serializable'});
       } catch {}
       throw error instanceof SolidesError ? error : invalid();
@@ -148,6 +150,13 @@ export function createSolidesSyncService({ prisma, reader, env = process.env, no
       return {configured,enabled:Boolean(binding),webhookEnabled:Boolean(binding && env.SOLIDES_GESTAO_WEBHOOK_ENABLED === 'true' && validWebhookSecret(env.SOLIDES_GESTAO_WEBHOOK_SECRET)),
         lastSyncedAt:state?.lastSyncedAt || null,lastAttemptAt:state?.lastAttemptAt || null,
         count:state?.count || 0,lastError:state?.lastError || null,syncing:Boolean(binding && running)};
+    },
+    async audit(actor,query) {
+      if (!admin(actor) || actor.unitId !== env.SOLIDES_UNIT_ID?.trim()) throw denied();
+      const {page,pageSize}=parseSolidesPagination(query);
+      const actions=['SOLIDES_GESTAO_SYNC_COMPLETED','SOLIDES_GESTAO_SYNC_FAILED','SOLIDES_GESTAO_LINK_APPROVED','SOLIDES_GESTAO_LINK_REVOKED','SOLIDES_CATALOG_REQUESTED','SOLIDES_CATALOG_VERIFIED','SOLIDES_CATALOG_REVIEW_REQUIRED','SOLIDES_GESTAO_PROFILE_WRITE_ATTEMPT','SOLIDES_GESTAO_PROFILE_WRITE_REJECTED','SOLIDES_GESTAO_PROFILE_WRITE_VERIFIED','SOLIDES_GESTAO_PROFILE_WRITE_REQUIRES_REVIEW'];
+      const rows=await prisma.auditEvent.findMany({where:{unitId:actor.unitId,action:{in:actions}},orderBy:[{createdAt:'desc'},{id:'desc'}],skip:(page-1)*pageSize,take:pageSize+1,select:{id:true,action:true,createdAt:true}});
+      return {items:rows.slice(0,pageSize),page,pageSize,hasMore:rows.length>pageSize};
     },
     async directory(actor,query) {
       if (!admin(actor)) throw denied();

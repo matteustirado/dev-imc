@@ -142,6 +142,31 @@ export function PeopleDashboardLinks(){
   </div>;
 }
 
+const auditLabels={
+  SOLIDES_GESTAO_SYNC_COMPLETED:'Sincronização concluída',
+  SOLIDES_GESTAO_SYNC_FAILED:'Sincronização não concluída',
+  SOLIDES_GESTAO_LINK_APPROVED:'Vínculo confirmado',
+  SOLIDES_GESTAO_LINK_REVOKED:'Vínculo removido',
+  SOLIDES_CATALOG_REQUESTED:'Alteração de catálogo solicitada',
+  SOLIDES_CATALOG_VERIFIED:'Alteração de catálogo verificada',
+  SOLIDES_CATALOG_REVIEW_REQUIRED:'Alteração de catálogo requer revisão',
+  SOLIDES_GESTAO_PROFILE_WRITE_ATTEMPT:'Edição cadastral solicitada',
+  SOLIDES_GESTAO_PROFILE_WRITE_REJECTED:'Edição cadastral recusada',
+  SOLIDES_GESTAO_PROFILE_WRITE_VERIFIED:'Edição cadastral verificada',
+  SOLIDES_GESTAO_PROFILE_WRITE_REQUIRES_REVIEW:'Edição cadastral requer revisão'
+};
+export function useIntegrationAudit(page=1,enabled=true){
+  const {user}=useAuth();
+  return useQuery({queryKey:['solides-sync','audit',user?.id,user?.unitId,page],queryFn:async({signal})=>(await api.get('/solides-sync/audit',{params:{page,pageSize:25},signal,skipGlobalErrorBanner:true})).data,enabled:enabled&&!!user?.id,retry:false,staleTime:15000,gcTime:0});
+}
+function IntegrationAuditHistory(){
+  const [page,setPage]=useState(1);
+  const query=useIntegrationAudit(page);
+  return <article className="voucher-work people-dashboard-info"><div className="flex justify-between items-center gap-2"><h2>Histórico de auditoria</h2><button type="button" className="btn-secondary" aria-label="Atualizar histórico" disabled={query.isFetching} onClick={()=>query.refetch()}><RefreshCw size={16}/></button></div>
+    <p>Eventos registrados pelo Vórtice. Sincronizações anteriores à implantação deste histórico podem não estar disponíveis.</p>
+    {query.isPending?<p role="status">Consultando histórico.</p>:query.isError?<ErrorNotice>Não foi possível consultar o histórico.</ErrorNotice>:<><ul className="people-dashboard-catalog-list">{query.data?.items?.map(event=><li key={event.id} className="people-insight-line"><strong className="text-sm">{auditLabels[event.action]||'Evento de integração'}</strong><span className="text-xs text-work-muted text-right">{new Date(event.createdAt).toLocaleString('pt-BR')}</span></li>)}</ul>{!query.data?.items?.length&&<p className="text-xs text-work-muted">Nenhum evento registrado nesta página.</p>}<div className="flex flex-wrap gap-2 justify-end items-center"><button type="button" className="btn-secondary" disabled={page===1} onClick={()=>setPage(p=>p-1)} aria-label="Página anterior"><ArrowLeft size={16}/></button><span className="text-xs">{page}</span><button type="button" className="btn-secondary" disabled={!query.data?.hasMore} onClick={()=>setPage(p=>p+1)} aria-label="Próxima página"><ArrowRight size={16}/></button></div></>}
+    </article>;
+}
 export function PeopleDashboardSync({audit=false}){
   const {user}=useAuth();
   const qc=useQueryClient();
@@ -170,7 +195,7 @@ export function PeopleDashboardSync({audit=false}){
     <article className="voucher-work people-dashboard-info">
       <h2>{audit?'Auditoria — resumo da reconciliação':'Reconciliação do diretório oficial'}</h2>
       <span className="people-dashboard-state">{!data?.enabled||!data?.configured?<><span className="people-pending-dot" aria-label="Em implantação"/> Não habilitada</>:data.syncing?'Em andamento':'Habilitada'}</span>
-      <p>{audit?'Este painel mostra o último processamento registrado. O histórico completo de auditoria ainda não está disponível.':'O processo atualiza somente uma cópia de referência do diretório oficial. Não cria contas, não modifica acessos e não sobrescreve colaboradores locais do Vórtice.'}</p>
+      <p>{audit?'Este painel reúne o estado da última sincronização e os eventos de integração registrados.':'O processo atualiza somente uma cópia de referência do diretório oficial. Não cria contas, não modifica acessos e não sobrescreve colaboradores locais do Vórtice.'}</p>
       <dl className="people-directory-details">
         <div><dt>Último processamento concluído</dt><dd>{format(data?.lastSyncedAt)}</dd></div>
         <div><dt>Última tentativa</dt><dd>{format(data?.lastAttemptAt)}</dd></div>
@@ -186,5 +211,6 @@ export function PeopleDashboardSync({audit=false}){
       </div>
       {confirm&&!audit&&<div className="voucher-work people-dashboard-info" role="group" aria-label="Confirmar reconciliação"><h2>Confirme a consulta</h2><p>Atualizar a referência de colaboradores a partir da Sólides Gestão, sem criar contas, modificar registros oficiais nem alterar o acesso local?</p><div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-secondary" disabled={reconcile.isPending} onClick={()=>setConfirm(false)}>Cancelar</button><button type="button" className="btn-primary" disabled={reconcile.isPending||data?.syncing||!data?.enabled} onClick={()=>reconcile.mutate()}>{reconcile.isPending?'Consultando…':'Confirmar reconciliação'}</button></div></div>}
     </article>
+    {audit&&<IntegrationAuditHistory/>}
   </div>;
 }

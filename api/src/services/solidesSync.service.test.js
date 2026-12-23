@@ -11,8 +11,16 @@ function fakeDb(){
   const rows=new Map([['999',{unitId:'u',externalId:'999',providerBinding:binding,present:true,active:true,name:'Antigo'}]]);
   let state={unitId:'u',providerBinding:binding,count:1,lastAttemptAt:new Date(0)};
   let touched=0;
+  const events=[];
   const prisma={
     unit:{findFirst:async()=>({id:'u'})},
+    auditEvent:{
+      create:async({data})=>{events.push({...data,id:String(events.length+1),createdAt:new Date()});},
+      findMany:async({where,select,skip,take})=>{
+        assert.deepEqual(select,{id:true,action:true,createdAt:true});
+        return events.filter(e=>e.unitId===where.unitId&&where.action.in.includes(e.action)).slice().reverse().slice(skip,skip+take).map(({id,action,createdAt})=>({id,action,createdAt}));
+      }
+    },
     solidesGestaoDirectory:{
       upsert:async({where,create,update})=>{let id=where.unitId_externalId.externalId;rows.set(id,rows.has(id)?{...rows.get(id),...update}:create);touched++;},
       updateMany:async({where,data})=>{for(const [id,r] of rows)if(r.unitId===where.unitId&&r.providerBinding===where.providerBinding&&!where.externalId.notIn.includes(id)){rows.set(id,{...r,...data});touched++;}},
@@ -23,7 +31,7 @@ function fakeDb(){
     solidesGestaoLink:{findMany:async()=>[{userId:'staff',gestaoExternalId:'123'}]},
     $transaction:async fn=>fn(prisma)
   };
-  return {prisma,rows,state:()=>state,touched:()=>touched};
+  return {prisma,rows,events,state:()=>state,touched:()=>touched};
 }
 const page=items=>({items,rawLength:items.length,page:1,pageSize:100,hasMore:false});
 test('complete stable snapshot updates only directory and marks missing',async()=>{
@@ -33,6 +41,7 @@ test('complete stable snapshot updates only directory and marks missing',async()
   assert.equal(db.rows.get('999').present,false);
   assert.equal(db.rows.get('123').name,'Pessoa');
   assert.equal(db.state().lastError,null);
+  assert.equal(db.events[0].action,'SOLIDES_GESTAO_SYNC_COMPLETED');
   const display=await loadGestaoDirectoryDisplays({prisma:db.prisma,actor,userIds:['staff'],env});
   assert.deepEqual(display.get('staff'),{name:'Pessoa',position:'Cargo',sector:'Setor',syncedAt:db.rows.get('123').updatedAt});
 });
@@ -47,6 +56,7 @@ test('partial, unstable and unexpectedly empty snapshots never write directory',
     }}});
     await assert.rejects(()=>service.manual(actor),{code:'INCOMPLETE_SNAPSHOT'});
     assert.equal(db.touched(),0);
+    assert.equal(db.events[0].action,'SOLIDES_GESTAO_SYNC_FAILED');
     assert.equal(db.rows.get('999').present,true);
   }
 });
@@ -70,4 +80,22 @@ test('periodic directory refresh runs every twelve hours and remains optional',(
   service.startPolling();
   assert.equal(initial,1);
   assert.equal(interval,12*60*60*1000);
+});
+test('audit is scoped, paginated and returns no details or identities',async()=>{
+  const db=fakeDb();
+  for(const [unitId,action] of [['u','SOLIDES_CATALOG_VERIFIED'],['other','SOLIDES_CATALOG_VERIFIED'],['u','USER_DELETED'],['u','SOLIDES_GESTAO_SYNC_FAILED']]){
+    await db.prisma.auditEvent.create({data:{unitId,action,actorId:'private',details:{reason:'private'}}});
+  }
+  const service=createSolidesSyncService({prisma:db.prisma,reader:{},env});
+  const first=await service.audit(actor,{page:'1',pageSize:'1'});
+  assert.equal(first.hasMore,true);
+  assert.deepEqual(first.items.map(e=>e.action),['SOLIDES_GESTAO_SYNC_FAILED']);
+  const second=await service.audit(actor,{page:'2',pageSize:'1'});
+  assert.equal(second.hasMore,false);
+  assert.deepEqual(second.items.map(e=>e.action),['SOLIDES_CATALOG_VERIFIED']);
+  assert.doesNotMatch(JSON.stringify(first),/private|actorId|unitId|details/);
+  await assert.rejects(()=>service.audit({...actor,unitId:'other'},{}),{status:403});
+  await assert.rejects(()=>service.audit({...actor,role:'RECEPTION'},{}),{status:403});
+  await assert.rejects(()=>service.audit({...actor,effectiveRole:'SYSTEM'},{}),{status:403});
+  await assert.rejects(()=>service.audit(actor,{unitId:'other'}),{status:400});
 });

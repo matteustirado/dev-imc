@@ -20,7 +20,7 @@ import { TeamModal } from '../team/TeamModal';
 import { ClientsModal } from '../clientes/ClientsModal';
 import { ClientIncidentsList } from '../clientes/ClientIncidentsList';
 import { PeopleAnnouncements } from './PeopleAnnouncements';
-import { PeopleDashboardIntegration, PeopleDashboardCatalog, PeopleDashboardLinks, PeopleDashboardSync, useIntegrationStatus } from './PeopleDashboardIntegration';
+import { PeopleDashboardIntegration, PeopleDashboardCatalog, PeopleDashboardLinks, PeopleDashboardSync, useIntegrationStatus, useIntegrationAudit } from './PeopleDashboardIntegration';
 import { PeopleDashboardDirectory, PeopleDashboardOfficialCatalogs } from './PeopleDashboardDirectory';
 import { PeopleDashboardInsights,usePeopleInsights } from './PeopleDashboardInsights';
 import {PeopleDashboardOfficialRecords,PeopleDashboardCatalogWages} from './PeopleDashboardOfficialRecords';
@@ -39,7 +39,7 @@ export const PEOPLE_MODULES = [
     tab('requests','Solicitações',ClipboardList),tab('vacation','Férias',CalendarDays),tab('leave','Afastamentos',CalendarX),tab('documents','Documentos',Files),tab('payroll','Folha',Wallet)
   ]},
   { id:'recruitment', title:'Recrutamento', label:'Recrutamento', desc:'Seleção e contratação', icon:UserRoundPlus, tone:'return', tabs:[
-    tab('jobs','Vagas',BriefcaseBusiness),tab('candidates','Candidatos',UsersRound,'team-recruitment'),tab('talent','Banco de talentos',ContactRound),tab('profiler','Profiler',Brain),tab('admission','Admissão',BadgeCheck)
+    tab('jobs','Vagas',BriefcaseBusiness),tab('candidates','Candidatos',UsersRound,'team-recruitment'),tab('talent','Banco de talentos',ContactRound),tab('profiler','Profiler',Brain,'records-profiler'),tab('admission','Admissão',BadgeCheck)
   ]},
   { id:'development', title:'Desenvolvimento', label:'Desenvolvimento', desc:'Desempenho e carreira · Em implantação', icon:GraduationCap, tabs:[
     tab('feedback','Feedbacks',MessageSquare,'records-feedback'),tab('incidents','Ocorrências',AlertTriangle,'records-incidents'),tab('reviews','Avaliações',ClipboardCheck,'records-reviews'),tab('pdi','PDI',Target,'native-pdi'),tab('training','Treinamentos',BookOpen,'native-training'),tab('profile','Profiler',Brain,'records-profiler')
@@ -76,7 +76,7 @@ const serverSnapshot = () => false;
 
 const labels={red:'Em implantação',yellow:'Integração parcial',green:'Disponível'};
 function PendingDot({status='red'}){if(status==='green')return null;return <span className='people-pending-dot' data-tone={status} role='img' aria-label={labels[status]} title={labels[status]}/>}
-function sectionStatus(section,integration,syncStatus,insights,native){
+function sectionStatus(section,integration,syncStatus,insights,native,auditAvailable){
   if(section.capability?.startsWith('native-'))return native?.available===true?'green':'red';
   const configured=integration?.gestao?.configured===true;
   if(section.capability==='catalog-wages')return configured?'yellow':'red';
@@ -97,7 +97,7 @@ function sectionStatus(section,integration,syncStatus,insights,native){
     case 'links':return integration?.gestao?.linksEnabled?'green':'red';
     case 'connection':return configured?(integration?.dp?.configured?'green':'yellow'):'red';
     case 'sync':return syncStatus?.enabled&&syncStatus?.configured?'green':'red';
-    case 'sync-audit':return syncStatus?.enabled&&syncStatus?.configured?'yellow':'red';
+    case 'sync-audit':return auditAvailable?'green':syncStatus?.enabled&&syncStatus?.configured?'yellow':'red';
     default:return 'red';
   }
 }
@@ -165,10 +165,11 @@ export function PeopleDashboard({ unitId, role }) {
   const {user}=useAuth();
   const integration=useIntegrationStatus();
   const syncStatus=useQuery({queryKey:['solides-sync','status',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides-sync/status',{signal,skipGlobalErrorBanner:true})).data,retry:false,staleTime:15_000,gcTime:0});
+  const audit=useIntegrationAudit(1,integration.data?.gestao?.configured===true);
   const insights=usePeopleInsights(integration.data?.gestao?.configured===true);
   const native=useQuery({queryKey:['native-hr-status',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/hr/status',{signal,skipGlobalErrorBanner:true})).data,enabled:!!user?.id,retry:false,staleTime:30000,gcTime:0});
   const modules=PEOPLE_MODULES.map(group=>{
-    const tabs=group.tabs.map(section=>{const status=sectionStatus(section,integration.data,syncStatus.data,insights.data,native.data);return {...section,status,pending:status!=="green"}});
+    const tabs=group.tabs.map(section=>{const status=sectionStatus(section,integration.data,syncStatus.data,insights.data,native.data,audit.isSuccess&&!audit.isError);return {...section,status,pending:status!=="green"}});
     const status=tabs.some(t=>t.status==="red")?"red":tabs.some(t=>t.status==="yellow")?"yellow":"green";return {...group,tabs,status,pending:status!=="green"};
   });
   const [active,setActive]=useState(null);
