@@ -12,6 +12,8 @@ import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { QuickNavBar } from '../dashboard/QuickNavBar';
 import { canAccessEmployeePortal, employeePortalStatus, EMPLOYEE_PORTAL_STATUS_TEXT, PORTAL_STATUS } from './EmployeePortalModel';
+import {EmployeeNativeHr} from './PeopleNativeHr';
+import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -36,10 +38,15 @@ const portalSections = [
   ] },
   { id: 'desenvolvimento', label: 'Desenvolvimento', icon: GraduationCap, tabs: [
     { id: 'feedbacks', label: 'Feedbacks', icon: MessageCircle },
-    { id: 'pdi', label: 'PDI', icon: Target },
-    { id: 'treinamentos', label: 'Treinamentos', icon: GraduationCap },
+    { id: 'pdi', label: 'PDI', icon: Target, native:'pdi' },
+    { id: 'treinamentos', label: 'Treinamentos', icon: GraduationCap, native:'training' },
     { id: 'avaliacoes', label: 'Avaliações', icon: FileCheck2 },
-    { id: 'profiler', label: 'Meu Profiler', icon: UsersRound }
+    { id: 'profiler', label: 'Meu Profiler', icon: UsersRound, official:true }
+  ] },
+  { id: 'participacao', label: 'Participação', icon: ClipboardList, tabs: [
+    { id:'survey',label:'Pesquisas',icon:ClipboardList,native:'survey' },
+    { id:'suggestion',label:'Sugestões',icon:MessageCircle,native:'suggestion' },
+    { id:'onboarding',label:'Onboarding',icon:UsersRound,native:'onboarding' }
   ] }
 ];
 
@@ -166,14 +173,14 @@ function PointToday({ status, onRetry, isFetching }) {
   );
 }
 
-function PortalHome({ onSelect, status, onRetry, isFetching }) {
+function PortalHome({ onSelect, status, onRetry, isFetching, entries }) {
   return (
     <>
       <ConnectionNotice status={status} onRetry={onRetry} isFetching={isFetching} />
       <div className="employee-portal-grid">
-        {sections.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" className="workspace-tool voucher-work" aria-description="Funcionalidade incompleta" onClick={() => onSelect(id)}>
-            <span className="workspace-pending-dot" aria-hidden="true"/>
+        {entries.map(({ id, label, icon: Icon, pending }) => (
+          <button key={id} type="button" className="workspace-tool voucher-work" aria-description={pending?"Funcionalidade incompleta":undefined} onClick={() => onSelect(id)}>
+            {pending&&<span className="workspace-pending-dot" aria-hidden="true"/>}
             <Icon size={22} aria-hidden="true" />
             <strong>{label}</strong>
             <ArrowUpRight size={15} aria-hidden="true" className="employee-portal-tile-arrow" />
@@ -228,12 +235,18 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const [tab, setTab] = useState(() => sections.find(item => item.id === getInitialSection(initialSection))?.tabs[0]?.id || 'hoje');
   const [scale, setScale] = useState('semana');
   const query = usePortalConnection(user);
+  const nativeReady=useQuery({queryKey:['native-hr','status',user?.unitId,user?.id],queryFn:async({signal})=>(await api.get('/hr/status',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user),retry:false,gcTime:0});
+  const profilerReady=useQuery({queryKey:['solides','my-profiler',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides/me/profiler',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user)&&!['SYSTEM','CLIENT','DEVELOPER'].includes(user?.role),retry:false,gcTime:0});
+  const availableSections=sections.map(item=>{
+    const tabs=item.tabs.map(t=>({...t,pending:t.native?nativeReady.data?.available!==true:t.official?!profilerReady.isSuccess:true}));
+    return {...item,tabs,pending:tabs.length===0||tabs.some(t=>t.pending)};
+  });
   const titleId = useId();
   const hostRef = useRef(null);
   const dismissRef = useRef(null);
   const scroll = useScrollGrab();
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { verticalInset: 0, fluid: true });
-  const current = sections.find(item => item.id === section);
+  const current = availableSections.find(item => item.id === section);
   const selectedTab = current?.tabs.find(item => item.id === tab);
   const status = employeePortalStatus({ pending: query.isPending, error: query.error, data: query.data });
   const openChat = onChat || onOpenChat;
@@ -274,7 +287,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
       { id: 'settings', label: 'Configurações', icon: Settings2 }
     ] : []),
     { id: 'inicio', label: 'Meu RH', icon: BriefcaseBusiness }
-  ] : (dual ? sections : sectionMenu);
+  ] : (dual ? availableSections : [sectionMenu[0],...availableSections]);
 
   const mainSwitch = id => {
     if (id === 'conversations' && openChat) openChat();
@@ -291,7 +304,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
     }
 
     if (event.key !== 'Tab') return;
-    const controls = [...(hostRef.current?.querySelectorAll('button:not(:disabled), a[href], select:not(:disabled)') || [])]
+    const controls = [...(hostRef.current?.querySelectorAll('button:not(:disabled), a[href], select:not(:disabled), input:not(:disabled), textarea:not(:disabled)') || [])]
       .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
     if (!controls.length || document.activeElement !== (event.shiftKey ? controls[0] : controls.at(-1))) return;
     event.preventDefault();
@@ -332,8 +345,10 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
               )}
             </header>
             <div className="employee-portal-content operation-scroll" {...scroll}>
-              {isHome ? <PortalHome onSelect={selectSection} status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
+              {isHome ? <PortalHome entries={availableSections} onSelect={selectSection} status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'hoje' ? <PointToday status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
+                selectedTab?.native ? (nativeReady.data?.available===true?<EmployeeNativeHr key={selectedTab.native} kind={selectedTab.native}/>:<ConnectionNotice status={nativeReady.isPending?PORTAL_STATUS.CHECKING:PORTAL_STATUS.UNAVAILABLE} onRetry={nativeReady.refetch} isFetching={nativeReady.isFetching}/>) :
+                selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :
                   <>
                     {section === 'escala' && <ScaleSelector value={scale} onChange={setScale} />}
                     <UnavailableRecords section={section} tab={tab} scale={scale} status={status} onRetry={query.refetch} isFetching={query.isFetching} />

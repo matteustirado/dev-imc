@@ -40,6 +40,7 @@ import notificationRoutes from './routes/notification.routes.js';
 import clientBlockRoutes from './routes/clientBlock.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import solidesRoutes from './routes/solides.routes.js';
+import hrRoutes from './routes/hr.routes.js';
 import solidesSyncRoutes, { startSolidesSyncPolling } from './routes/solidesSync.routes.js';
 import printerRoutes from './routes/printer.routes.js';
 import directPrintRoutes from './routes/directPrint.routes.js';
@@ -131,6 +132,7 @@ app.use('/api/lost-found', mediaJson, lostFoundRoutes);
 app.use('/api/support', mediaJson, supportRoutes);
 app.use('/api/profile', mediaJson, profileRoutes);
 app.use('/api/solides', defaultJson, solidesRoutes);
+app.use('/api/hr', defaultJson, hrRoutes);
 app.use('/api/solides-sync', express.json({ limit: '128kb' }), solidesSyncRoutes);
 
 app.use('/api/health', defaultJson, healthRoutes);

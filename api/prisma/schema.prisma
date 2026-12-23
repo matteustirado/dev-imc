@@ -13,6 +13,8 @@ model Unit {
   isActive                   Boolean                 @default(true)
   createdAt                  DateTime                @default(now())
 
+  hrPrograms                 HrProgram[]
+  hrSuggestions              HrSuggestion[]
   solidesGestaoDirectory     SolidesGestaoDirectory[]
   solidesGestaoSyncState     SolidesGestaoSyncState?
   directPrintConfig          DirectPrintConfig?
@@ -74,6 +76,11 @@ model User {
   isActive                  Boolean                 @default(true)
 
   unit                      Unit                    @relation(fields: [unitId], references: [id])
+  hrProgramsCreated         HrProgram[]
+  hrAssignments             HrAssignment[]
+  hrAssignmentsVerified     HrAssignment[]          @relation("HrVerifier")
+  hrSuggestions            HrSuggestion[]
+  hrSuggestionsReviewed    HrSuggestion[]          @relation("HrSuggestionReviewer")
   openedShifts              Shift[]                 @relation("OpenedShifts")
   closedShifts              Shift[]                 @relation("ClosedShifts")
   voidedItems               OrderItem[]             @relation("VoidedItems")
@@ -2304,4 +2311,55 @@ model SolidesGestaoSyncState {
   count           Int      @default(0)
   lastError       String?  @db.VarChar(64)
   unit            Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+}
+model HrProgram {
+  id          String         @id @default(uuid())
+  unitId      String
+  createdById String
+  kind        String         @db.VarChar(20)
+  title       String         @db.VarChar(120)
+  description String         @db.Text
+  items       Json
+  status      String         @default("OPEN") @db.VarChar(20)
+  createdAt   DateTime       @default(now())
+  closedAt    DateTime?
+  dueAt       DateTime?
+  unit        Unit           @relation(fields: [unitId], references: [id])
+  createdBy   User           @relation(fields: [createdById], references: [id])
+  assignments HrAssignment[]
+  @@index([unitId, kind, status])
+}
+
+model HrAssignment {
+  id          String    @id @default(uuid())
+  programId   String
+  employeeId  String
+  status      String    @default("PENDING") @db.VarChar(20)
+  answer      Json?
+  submittedAt DateTime?
+  verifiedAt  DateTime?
+  verifierId  String?
+  program     HrProgram @relation(fields: [programId], references: [id])
+  employee    User      @relation(fields: [employeeId], references: [id])
+  verifier    User?     @relation("HrVerifier", fields: [verifierId], references: [id])
+  @@unique([programId, employeeId])
+  @@index([employeeId, status])
+}
+
+model HrSuggestion {
+  id           String    @id @default(uuid())
+  unitId       String
+  authorId     String
+  title        String    @db.VarChar(120)
+  content      String    @db.Text
+  status       String    @default("PENDING") @db.VarChar(20)
+  reply        String?   @db.Text
+  reviewedAt   DateTime?
+  reviewerId   String?
+  createdAt    DateTime  @default(now())
+  unit         Unit      @relation(fields: [unitId], references: [id])
+  author       User      @relation(fields: [authorId], references: [id])
+  reviewer     User?     @relation("HrSuggestionReviewer", fields: [reviewerId], references: [id])
+  @@index([unitId, status, createdAt])
+  @@index([authorId, createdAt])
 }

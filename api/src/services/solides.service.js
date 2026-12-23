@@ -1,4 +1,5 @@
 import { projectGestaoInsights } from './solidesInsights.js';
+import { projectPeopleRecords,evaluationDates } from './solidesPeopleRecords.js';
 
 const GESTAO_BASE = 'https://app.solides.com/pt-BR/api/v1/';
 const DP_BASE = 'https://employer.tangerino.com.br/';
@@ -227,6 +228,32 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { verified: true };
     },
 
+    async myProfiler(actor,externalId){
+      if(!actor?.id||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.role)||['SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'PROFILE_ACCESS_DENIED','Acesso negado.');
+      const profile=await getGestaoDetail(actor,externalId);
+      const row=await getGestao(actor,'profiler/'+externalId);
+      if(safeId(row?.id)!==externalId)throw invalidResponse();
+      return {name:profile.profile.name,profile:tidy(row.perfil,40),date:tidy(row.testDate,30),checkedAt:new Date().toISOString()};
+    },
+
+    async peopleRecords(actor,kind,query={}){
+      if(actor?.role!=='ADMIN'||actor.effectiveRole==='SYSTEM')throw new SolidesError(403,'RECORDS_DENIED','Acesso restrito à gerência.');
+      if(!['incidents','feedback','reviews','profiler'].includes(kind))throw new SolidesError(404,'UNKNOWN_RECORDS','Consulta desconhecida.');
+      if(kind!=='reviews'&&Object.keys(query).length)throw new SolidesError(400,'INVALID_QUERY','Filtro não suportado.');
+      const members=[];const seen=new Set();let ended=false;
+      for(let page=1;page<=20;page++){
+        const raw=await getGestao(actor,'colaboradores',{page,page_size:100,status:'todos'});
+        if(!Array.isArray(raw)||raw.length>100)throw invalidResponse();
+        for(const row of raw){const externalId=safeId(row?.id);if(!externalId||seen.has(externalId))throw invalidResponse();seen.add(externalId);const member=mapCollaborator(row,configFor(actor,env).gestaoUnit);if(member?.name)members.push(member);}
+        if(raw.length<100){ended=true;break;}
+      }
+      if(!ended)throw invalidResponse();
+      const range=kind==='reviews'?evaluationDates(query):null;
+      const endpoints={incidents:'ocorrencias',feedback:'ocorrencias',reviews:'avaliacao_desempenhos',profiler:'profiler'};
+      const records=await getGestao(actor,endpoints[kind],range?.params);
+      return {items:projectPeopleRecords(kind,records,members),checkedAt:new Date().toISOString(),...(range?{from:range.from,to:range.to}:{})};
+    },
+
     async gestaoInsights(actor) {
       const all=[];
       for(let page=1;page<=20;page++){
@@ -239,6 +266,20 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
         }
       }
       throw invalidResponse();
+    },
+
+    async gestaoCatalogWages(actor){
+      if(actor?.role!=='ADMIN'||actor.effectiveRole==='SYSTEM')throw new SolidesError(403,'CATALOG_ACCESS_DENIED','Acesso restrito à gerência.');
+      const data=await getGestao(actor,'cargos');
+      if(!Array.isArray(data)||data.length>10000)throw invalidResponse();
+      const parse=value=>{
+        if(typeof value==='number')return Number.isFinite(value)&&value>0?value:null;
+        if(typeof value!=='string')return null;
+        const raw=value.trim().replace(/^R\$\s*/,'');
+        const numeric=/^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(raw)?Number(raw.replace(/\./g,'').replace(',','.')):/^\d+(?:[.,]\d{1,2})?$/.test(raw)?Number(raw.replace(',','.')):NaN;
+        return Number.isFinite(numeric)&&numeric>0?numeric:null;
+      };
+      return {items:data.filter(row=>row&&safeId(row.id)&&tidy(row.name)).map(row=>({externalId:safeId(row.id),name:tidy(row.name),minimumWage:parse(row.minimumWage)})),checkedAt:new Date().toISOString()};
     },
 
     async gestaoCatalog(actor, catalog) {

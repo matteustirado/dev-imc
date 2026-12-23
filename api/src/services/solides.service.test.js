@@ -160,3 +160,13 @@ test('snapshot still rejects malformed unit data and duplicate IDs among exclude
   const duplicate = stub(() => json([{ ...collaborator, unity: null }, collaborator]));
   await assert.rejects(() => duplicate.reader.snapshotPage(actor, {}), {code:'INVALID_PROVIDER_RESPONSE'});
 });
+test('own profiler matches active official identity and returns only profile code/date',async()=>{
+ const calls=[];
+ const reader=createSolidesReader({env,fetchImpl:async(url)=>{
+  calls.push(url.pathname);
+  return url.pathname.includes('/colaboradores/')?json(collaborator):json({id:123,perfil:'EC',testDate:'01/12/2026',salary:'private',email:'private'});
+ }});
+ const r=await reader.myProfiler(actor,'123');
+ assert.equal(r.profile,'EC');assert.equal(r.date,'01/12/2026');assert.doesNotMatch(JSON.stringify(r),/private|DO_NOT_EXPOSE/);
+ assert.equal(calls.length,2);await assert.rejects(()=>reader.myProfiler({...actor,role:'DEVELOPER'},'123'),{status:403});
+});

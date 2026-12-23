@@ -23,6 +23,18 @@ const run = handler => async (req, res) => {
 
 export const solidesStatus = run(req => {const status=reader.status(req.user);return {...status,gestao:{...status.gestao,catalogWriteAvailable:catalogWriteEnabled(req.user)}}});
 export const mySolidesStatus = run(async req => ({ ...reader.myStatus(req.user), gestaoLinked: await links.myLinked(req.user) }));
+export const solidesMyProfiler = run(async req=>{
+  const actor=req.user;
+  if(!actor?.id||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.role)||['SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'PROFILE_ACCESS_DENIED','Acesso negado.');
+  const binding=getSolidesGestaoBinding(actor,process.env);
+  if(!binding)throw new SolidesError(404,'LINK_REQUIRED','Vínculo com a Sólides necessário.');
+  const link=await prisma.solidesGestaoLink.findFirst({where:{unitId:actor.unitId,userId:actor.id,providerBinding:binding,user:{unitId:actor.unitId,isActive:true,role:{not:'DEVELOPER'}}},select:{gestaoExternalId:true}});
+  if(!link)throw new SolidesError(404,'LINK_REQUIRED','Vínculo com a Sólides necessário.');
+  const result=await reader.myProfiler(actor,link.gestaoExternalId);
+  const confirmed=await prisma.solidesGestaoLink.findFirst({where:{unitId:actor.unitId,userId:actor.id,providerBinding:binding,gestaoExternalId:link.gestaoExternalId,user:{unitId:actor.unitId,isActive:true}},select:{id:true}});
+  if(!confirmed)throw new SolidesError(404,'LINK_REQUIRED','Vínculo com a Sólides necessário.');
+  return result;
+});
 export const solidesGestaoConnection = run(req => reader.connection(req.user, 'gestao'));
 export const solidesDPConnection = run(req => reader.connection(req.user, 'dp'));
 export const solidesCollaborators = run(async req => {
@@ -47,6 +59,8 @@ export const solidesApproveLink = run(req => links.approve(req.user, req.body));
 export const solidesRevokeLink = run(req => links.revoke(req.user, req.params.id, req.body));
 
 export const solidesGestaoInsights = run(req => reader.gestaoInsights(req.user));
+export const solidesPeopleRecords = run(req => reader.peopleRecords(req.user,req.params.kind,req.query));
+export const solidesGestaoCatalogWages = run(req=>reader.gestaoCatalogWages(req.user));
 export const solidesGestaoCatalog = run(req => reader.gestaoCatalog(req.user, req.params.catalog));
 export const solidesCatalogReview = run(req => catalogEditor.review(req.user,req.params.catalog,req.params.id));
 export const solidesCatalogCreate = run(req => catalogEditor.save(req.user,req.params.catalog,null,req.body));

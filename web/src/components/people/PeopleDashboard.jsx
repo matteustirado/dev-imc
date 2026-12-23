@@ -23,6 +23,8 @@ import { PeopleAnnouncements } from './PeopleAnnouncements';
 import { PeopleDashboardIntegration, PeopleDashboardCatalog, PeopleDashboardLinks, PeopleDashboardSync, useIntegrationStatus } from './PeopleDashboardIntegration';
 import { PeopleDashboardDirectory, PeopleDashboardOfficialCatalogs } from './PeopleDashboardDirectory';
 import { PeopleDashboardInsights,usePeopleInsights } from './PeopleDashboardInsights';
+import {PeopleDashboardOfficialRecords,PeopleDashboardCatalogWages} from './PeopleDashboardOfficialRecords';
+import {PeopleNativeHr} from './PeopleNativeHr';
 import './PeopleDashboard.css';
 
 const tab = (id, label, icon, capability = null) => ({ id, label, icon, capability });
@@ -40,13 +42,13 @@ export const PEOPLE_MODULES = [
     tab('jobs','Vagas',BriefcaseBusiness),tab('candidates','Candidatos',UsersRound,'team-recruitment'),tab('talent','Banco de talentos',ContactRound),tab('profiler','Profiler',Brain),tab('admission','Admissão',BadgeCheck)
   ]},
   { id:'development', title:'Desenvolvimento', label:'Desenvolvimento', desc:'Desempenho e carreira · Em implantação', icon:GraduationCap, tabs:[
-    tab('feedback','Feedbacks',MessageSquare),tab('incidents','Ocorrências',AlertTriangle),tab('reviews','Avaliações',ClipboardCheck),tab('pdi','PDI',Target),tab('training','Treinamentos',BookOpen),tab('profile','Profiler',Brain)
+    tab('feedback','Feedbacks',MessageSquare,'records-feedback'),tab('incidents','Ocorrências',AlertTriangle,'records-incidents'),tab('reviews','Avaliações',ClipboardCheck,'records-reviews'),tab('pdi','PDI',Target,'native-pdi'),tab('training','Treinamentos',BookOpen,'native-training'),tab('profile','Profiler',Brain,'records-profiler')
   ]},
   { id:'engagement', title:'Engajamento', label:'Engajamento', desc:'Clima e cultura · Em implantação', icon:HeartHandshake,tabs:[
-    tab('communication','Comunicados',Megaphone,'announcements'),tab('surveys','Pesquisas',ClipboardList),tab('suggestions','Sugestões',Lightbulb),tab('onboarding','Onboarding',ListChecks),tab('birthdays','Aniversários',Cake,'insights-birthdays')
+    tab('communication','Comunicados',Megaphone,'announcements'),tab('surveys','Pesquisas',ClipboardList,'native-survey'),tab('suggestions','Sugestões',Lightbulb,'native-suggestion'),tab('onboarding','Onboarding',ListChecks,'native-onboarding'),tab('birthdays','Aniversários',Cake,'insights-birthdays')
   ]},
   { id:'benefits', title:'Benefícios', label:'Benefícios', desc:'Gestão e elegibilidade · Em implantação', icon:Gift,tabs:[
-    tab('benefits','Benefícios',Gift),tab('beneficiaries','Beneficiários',UsersRound),tab('salary','Cargos e salários',Wallet),tab('research','Pesquisa salarial',ChartNoAxesCombined),tab('health','Saúde ocupacional',HeartPulse)
+    tab('benefits','Benefícios',Gift),tab('beneficiaries','Beneficiários',UsersRound),tab('salary','Cargos e salários',Wallet,'catalog-wages'),tab('research','Pesquisa salarial',ChartNoAxesCombined),tab('health','Saúde ocupacional',HeartPulse)
   ]},
   { id:'reports', title:'Relatórios', label:'Relatórios', desc:'Indicadores · Em implantação', icon:ChartNoAxesCombined,tabs:[
     tab('people','Pessoas',UsersRound,'insights-people'),tab('journey','Jornada',CalendarClock),tab('costs','Custos',Wallet),tab('turnover','Rotatividade',History,'insights-turnover')
@@ -74,8 +76,11 @@ const serverSnapshot = () => false;
 
 const labels={red:'Em implantação',yellow:'Integração parcial',green:'Disponível'};
 function PendingDot({status='red'}){if(status==='green')return null;return <span className='people-pending-dot' data-tone={status} role='img' aria-label={labels[status]} title={labels[status]}/>}
-function sectionStatus(section,integration,syncStatus,insights){
+function sectionStatus(section,integration,syncStatus,insights,native){
+  if(section.capability?.startsWith('native-'))return native?.available===true?'green':'red';
   const configured=integration?.gestao?.configured===true;
+  if(section.capability==='catalog-wages')return configured?'yellow':'red';
+  if(section.capability?.startsWith('records-'))return configured?(section.capability==='records-profiler'?'green':'yellow'):'red';
   if(section.capability?.startsWith('insights-')){
     if(!configured||!insights)return 'red';
     const type=section.capability.slice(9);
@@ -161,8 +166,9 @@ export function PeopleDashboard({ unitId, role }) {
   const integration=useIntegrationStatus();
   const syncStatus=useQuery({queryKey:['solides-sync','status',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides-sync/status',{signal,skipGlobalErrorBanner:true})).data,retry:false,staleTime:15_000,gcTime:0});
   const insights=usePeopleInsights(integration.data?.gestao?.configured===true);
+  const native=useQuery({queryKey:['native-hr-status',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/hr/status',{signal,skipGlobalErrorBanner:true})).data,enabled:!!user?.id,retry:false,staleTime:30000,gcTime:0});
   const modules=PEOPLE_MODULES.map(group=>{
-    const tabs=group.tabs.map(section=>{const status=sectionStatus(section,integration.data,syncStatus.data,insights.data);return {...section,status,pending:status!=="green"}});
+    const tabs=group.tabs.map(section=>{const status=sectionStatus(section,integration.data,syncStatus.data,insights.data,native.data);return {...section,status,pending:status!=="green"}});
     const status=tabs.some(t=>t.status==="red")?"red":tabs.some(t=>t.status==="yellow")?"yellow":"green";return {...group,tabs,status,pending:status!=="green"};
   });
   const [active,setActive]=useState(null);
@@ -194,6 +200,9 @@ export function PeopleDashboard({ unitId, role }) {
     if(section.capability==='official-catalogs') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialCatalogs/></PeopleSectionPanel>;
     if(section.capability==='sync'||section.capability==='sync-audit') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardSync key={section.id} audit={section.capability==='sync-audit'}/></PeopleSectionPanel>;
     if(section.capability==='connection') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardIntegration/></PeopleSectionPanel>;
+    if(section.capability?.startsWith('native-')) return <PeopleSectionPanel title={section.label} close={close}>{native.data?.available===true?<PeopleNativeHr key={section.id} kind={section.capability.slice(7)}/>:<PendingSection section={section} message='A implantação dos registros nativos ainda não foi confirmada.'/>}</PeopleSectionPanel>;
+    if(section.capability==='catalog-wages')return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalogWages/></PeopleSectionPanel>;
+    if(section.capability?.startsWith('records-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialRecords key={section.id} kind={section.capability.slice(8)}/></PeopleSectionPanel>;
     if(section.capability?.startsWith('insights-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardInsights key={section.id} kind={section.capability.slice(9)} query={insights}/></PeopleSectionPanel>;
     if(section.capability==='gestao') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.id==='roles'?'roles':'organization'}/></PeopleSectionPanel>;
     if(section.capability==='dp-schedules'||section.capability==='dp-adjustments') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.capability==='dp-schedules'?'schedules':'adjustments'}/></PeopleSectionPanel>;
