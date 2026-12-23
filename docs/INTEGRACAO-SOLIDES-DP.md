@@ -74,3 +74,29 @@ O diagnóstico `tools/security/audit-solides-sources.mjs` foi preparado para com
 - https://ajuda.solides.com.br/hc/pt-br/articles/42668055441293-O-que-%C3%A9-o-Integrador-Externo-de-Terceiros
 - https://ajuda.solides.com.br/hc/pt-br/articles/25327097890829-Como-habilitar-a-funcionalidade-de-reembolso
 - https://ajuda.solides.com.br/hc/pt-br/articles/39625150361485-Como-configurar-e-gerar-a-integra%C3%A7%C3%A3o-de-t%C3%ADtulos-financeiros-na-Folha-Digital
+## Validação real de 23/12/2026 — primeira leitura
+
+O diagnóstico oficial executado no servidor autenticou o DP e confirmou o CNPJ
+da unidade. O token não foi exibido nem gravado no primeiro teste:
+
+- O total de colaboradores ativos difere entre as duas origens.
+- Existem correspondências exatas por CPF e registros exclusivos de cada origem.
+- A lista DP informa vínculos de escala e elegibilidade de ponto.
+- Os campos esperados de cargo, local, admissão e gestor não foram preenchidos no
+  primeiro mapeamento. Isso não comprova ausência desses dados na origem: validar
+  a forma efetiva da resposta de lista e detalhe antes de alterar o cadastro.
+- Nenhuma conta, vínculo, permissão, registro, ponto ou fonte de sincronização
+  foi modificada.
+
+Decisão: manter as duas integrações em paralelo, DP inicialmente somente leitura.
+Não habilitar substituição de diretório, edição de ponto, escrita externa ou
+desligamento automático. Os registros exclusivos de cada origem exigem reconciliação explícita; não inferir vínculo por nome.
+
+O endpoint local GET /solides/dp/collaborators consulta o CNPJ antes de ler o
+diretório, valida paginação íntegra e IDs únicos, retorna apenas os campos de
+catálogo necessários, protege contra outra unidade e fica desligado por padrão.
+A consulta de catálogos exige prova de empresa por registro ou escopo único do token confirmado pela lista de empresas.
+A interface mostra o diretório DP na área Integrações sem substituir a Gestão.
+
+Validação local: 82 testes focados aprovados e build Web concluído em 23/12.
+A migração nativa de RH continua separada e requer autorização própria.

@@ -31,7 +31,7 @@ function ConnectionCard({kind,label,config}){
     <Link2 size={24} aria-hidden="true"/>
     <h2>{label}</h2>
     <span className="people-dashboard-state">{config?.configured?'Configurada':'Não configurada'}</span>
-    <p className="text-sm text-work-muted">{config?.configured?'A credencial está configurada para a unidade. A conexão precisa ser confirmada antes de usar os dados.':'A credencial desta integração deve ser cadastrada no servidor, com acesso autorizado para a empresa.'}</p>
+    <p className="text-sm text-work-muted">{config?.configured?'A credencial está configurada. O teste confirma somente a conexão; os dados exigem a validação da unidade.':'A credencial desta integração deve ser cadastrada no servidor, com acesso autorizado para a empresa.'}</p>
     <button type="button" className="btn-secondary flex items-center justify-center gap-2" onClick={check} disabled={!config?.configured||checking}><RefreshCw className={checking?'animate-spin':undefined} size={15}/>{checking?'Consultando…':'Testar conexão'}</button>
     {result&&(result.ok?<p role="status" className="text-success text-sm">Conexão confirmada{result.date?' em '+new Date(result.date).toLocaleString('pt-BR'):''}.</p>:<ErrorNotice>Não foi possível confirmar a conexão. Verifique as permissões e a disponibilidade do serviço.</ErrorNotice>)}
   </article>;
@@ -39,16 +39,23 @@ function ConnectionCard({kind,label,config}){
 
 export function PeopleDashboardIntegration(){
   const {data,isPending,isError,refetch}=useIntegrationStatus();
+  const [showDpDirectory,setShowDpDirectory]=useState(false);
   if(isPending)return <p className="text-sm text-work-muted" role="status">Verificando configuração…</p>;
   if(isError)return <ErrorNotice>Não foi possível consultar a configuração da integração. <button className="underline" type="button" onClick={()=>refetch()}>Tentar novamente</button></ErrorNotice>;
   return <div className="people-dashboard-integration">
-    <div className="people-dashboard-info voucher-work"><h2>Integrações oficiais</h2><p>A Sólides Gestão é a origem oficial de nomes, cargos e setores. Os dados são consultados com segurança; alterações são permitidas somente após confirmação da origem e liberação explícita. O DP continua separado e pendente.</p></div>
+    <div className="people-dashboard-info voucher-work"><h2>Integrações oficiais</h2><p>A Sólides Gestão é a origem oficial de nomes, cargos e setores. Os dados são consultados com segurança; alterações são permitidas somente após confirmação da origem e liberação explícita. O DP será a fonte principal após validação da unidade e comparação dos vínculos. Até lá, nenhuma origem é substituída.</p></div>
     <div className="people-dashboard-integration-grid"><ConnectionCard kind="gestao" label="Sólides Gestão" config={data?.gestao}/><ConnectionCard kind="dp" label="Sólides DP" config={data?.dp}/></div>
+    {data?.dp?.readEnabled===true&&<section className="people-dashboard-info voucher-work">
+      <div className="flex items-center justify-between gap-2"><h2>Diretório do DP</h2><button type="button" className="btn-secondary" onClick={()=>setShowDpDirectory(value=>!value)}>{showDpDirectory?'Recolher':'Consultar'}</button></div>
+      <p>Consulta oficial somente leitura. Os cadastros da Gestão e os acessos do Vórtice permanecem inalterados.</p>
+      {showDpDirectory&&<PeopleDashboardCatalog kind="dp-directory"/>}
+    </section>}
     <p className="text-sm text-work-muted">A marcação de ponto ao vivo ainda não está disponível no Vórtice. Utilize o canal oficial da Sólides para registrar a jornada.</p>
   </div>;
 }
 
 const CATALOGS={
+  "dp-directory":{api:"dp/collaborators",provider:"dp",label:"Colaboradores da unidade",description:"Lista do Departamento Pessoal. Cadastro sem vínculo não altera permissões nem cria conta.",fields:["name","position","workplace","active"]},
   roles:{api:'gestao/collaborators',provider:'gestao',label:'Cargos e setores dos colaboradores',description:'A consulta mostra o cargo e o setor dos colaboradores nesta página. A edição e a consolidação de cadastros ainda não estão disponíveis.',fields:['name','position','department']},
   organization:{api:'gestao/collaborators',provider:'gestao',label:'Organização',description:'Consulta aos colaboradores e gestores informados pela Sólides. A visualização hierárquica completa e os vínculos ainda não estão disponíveis.',fields:['name','manager','department']},
   schedules:{api:'dp/work-schedules',provider:'dp',label:'Escalas cadastradas',description:'Consulta ao cadastro de escalas do DP. A distribuição individual, alterações e marcações reais da jornada ainda não estão disponíveis.',fields:['name']},
@@ -56,6 +63,7 @@ const CATALOGS={
 };
 function safeText(value){
   if(typeof value==='string'||typeof value==='number')return String(value);
+  if(typeof value==='boolean')return value?'Ativo':'Desligado';
   if(value&&typeof value==='object'&&typeof value.name==='string')return value.name;
   return '';
 }
@@ -65,7 +73,7 @@ export function PeopleDashboardCatalog({kind}){
   const [page,setPage]=useState(1);
   const [search,setSearch]=useState('');
   const status=useIntegrationStatus();
-  const configured=status.data?.[spec.provider]?.configured===true;
+  const configured=spec.provider==='dp'?status.data?.dp?.readEnabled===true:status.data?.gestao?.configured===true;
   const query=useQuery({
     queryKey:['solides','catalog',user?.id,user?.unitId,spec.api,page],
     queryFn:async({signal})=> (await api.get('/solides/'+spec.api,{params:{page,pageSize:25},signal})).data,
@@ -82,7 +90,7 @@ export function PeopleDashboardCatalog({kind}){
   return <div className="flex flex-col gap-3 min-w-0">
     <div className="people-dashboard-info voucher-work"><h2>{spec.label}</h2><p>{spec.description}</p></div>
     <label className="voucher-list-search people-dashboard-search"><Search size={16}/><input type="search" className="pos-input" aria-label="Buscar na página" value={search} placeholder="Buscar na página" onChange={event=>setSearch(event.target.value)}/>{search&&<button type="button" aria-label="Limpar busca" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
-    {query.isPending?<p role="status" className="text-sm text-work-muted">Carregando consulta…</p>:query.isError?<ErrorNotice>Não foi possível consultar os dados da Sólides. <button className="underline" onClick={()=>query.refetch()} type="button">Tentar novamente</button></ErrorNotice>:<><ul className="people-dashboard-catalog-list">{rows.map((row,i)=><li className="voucher-work" key={String(row.externalId??i)}>{spec.fields.map((field,index)=>{const label=safeText(row[field]);return label&&(index===0?<strong key={field}>{label}</strong>:<span key={field} className="text-work-muted text-xs">{field==='manager'?'Gestor: ':field==='position'?'Cargo: ':'Setor: '}{label}</span>)})}</li>)}</ul>{rows.length===0&&<p className="text-sm text-work-muted">Nenhum resultado nesta página.</p>}</>}
+    {query.isPending?<p role="status" className="text-sm text-work-muted">Carregando consulta…</p>:query.isError?<ErrorNotice>Não foi possível consultar os dados da Sólides. <button className="underline" onClick={()=>query.refetch()} type="button">Tentar novamente</button></ErrorNotice>:<><ul className="people-dashboard-catalog-list">{rows.map((row,i)=><li className="voucher-work" key={String(row.externalId??i)}>{spec.fields.map((field,index)=>{const label=safeText(row[field]);return label&&(index===0?<strong key={field}>{label}</strong>:<span key={field} className="text-work-muted text-xs">{field==='manager'?'Gestor: ':field==='position'?'Cargo: ':field==='workplace'?'Local: ':field==='active'?'Situação: ':'Setor: '}{label}</span>)})}</li>)}</ul>{rows.length===0&&<p className="text-sm text-work-muted">Nenhum resultado nesta página.</p>}</>}
     <div className="flex justify-end items-center gap-2"><button type="button" className="btn-secondary" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>p-1)} aria-label="Página anterior"><ArrowLeft size={17}/></button><span className="text-xs">Página {page}</span><button type="button" className="btn-secondary" disabled={!query.data?.hasMore||query.isFetching} onClick={()=>setPage(p=>p+1)} aria-label="Próxima página"><ArrowRight size={17}/></button></div>
   </div>;
 }

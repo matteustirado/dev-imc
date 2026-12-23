@@ -36,6 +36,11 @@ function configFor(actor, env) {
   };
 }
 
+function dpReadEnabled(config, env) {
+  const cnpj = typeof env.SOLIDES_DP_COMPANY_CNPJ === 'string'
+    ? env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g, '') : '';
+  return Boolean(config.dp && env.SOLIDES_DP_READ_ENABLED === 'true' && /^\d{14}$/.test(cnpj));
+}
 function publicConfig(token) {
   return { status: token ? 'configured' : 'unconfigured', configured: Boolean(token) };
 }
@@ -47,7 +52,7 @@ export function getSolidesStatus(actor, env = process.env) {
   const writeAvailable = linksEnabled && env.SOLIDES_GESTAO_PROFILE_WRITE_ENABLED === 'true' &&
     env.SOLIDES_GESTAO_PROFILE_WRITE_CONTRACT_CONFIRMED === 'true';
   return { gestao: { ...publicConfig(config.gestao), linksEnabled, writeAvailable },
-    dp: publicConfig(config.dp), readOnly: !writeAvailable, livePunchSupported: false };
+    dp: { ...publicConfig(config.dp), readEnabled: dpReadEnabled(config, env) }, readOnly: !writeAvailable, livePunchSupported: false };
 }
 
 export function getMySolidesStatus(actor, env = process.env) {
@@ -182,6 +187,59 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
     base: DP_BASE, path, token: configFor(actor, env).dp, auth: 'Basic ', params, asText, fetchImpl, timeoutMs
   });
 
+  async function dpCompany(actor) {
+    if (!configFor(actor, env).dp) throw unconfigured();
+    if (!actor?.id || !['ADMIN', 'DEVELOPER'].includes(actor.role) ||
+        !['ADMIN', 'DEVELOPER'].includes(actor.effectiveRole || actor.role)) {
+      throw new SolidesError(403, 'DP_ACCESS_DENIED', 'Acesso restrito à gestão.');
+    }
+    const cnpj = typeof env.SOLIDES_DP_COMPANY_CNPJ === 'string'
+      ? env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g, '') : '';
+    if (!dpReadEnabled(configFor(actor, env), env)) throw unconfigured();
+    const rows = await getDP(actor, 'companies/cnpj', { cnpj });
+    if (!Array.isArray(rows)) throw invalidResponse();
+    const matches = rows.filter(row => typeof row?.cnpj === 'string' &&
+      row.cnpj.replace(/\D/g, '') === cnpj);
+    const companyId = matches.length === 1 ? safeId(matches[0].id) : null;
+    if (!companyId) throw invalidResponse();
+    return companyId;
+  }
+  async function dpRoleNames(actor, companyId, referenceIds) {
+    const mapped = new Map(), seen = new Set();
+    for (let page = 0; page < 20; page++) {
+      const data = await getDP(actor, 'job-role/find-all', { page, size: 100 });
+      const rows = Array.isArray(data) ? data : data?.content;
+      if (!Array.isArray(rows) || rows.length > 100) throw invalidResponse();
+      for (const row of rows) {
+        const key = safeId(row?.id);
+        if (!key || seen.has(key)) throw invalidResponse();
+        seen.add(key);
+        if (referenceIds.has(key) && (row.company == null || safeId(row.company?.id) === companyId)) {
+          const label = tidy(row.description);
+          if (label) mapped.set(key, label);
+        }
+      }
+      if (Array.isArray(data)) {
+        if (rows.length === 100) throw invalidResponse();
+        return mapped;
+      }
+      if (data.last === true) return mapped;
+      if (data.last !== false || !rows.length) throw invalidResponse();
+    }
+    throw invalidResponse();
+  }
+
+  async function dpSingleCompany(actor, companyId) {
+    const data = await getDP(actor, 'companies');
+    const rows = Array.isArray(data) ? data : data?.content;
+    if (!Array.isArray(rows) || rows.length !== 1 ||
+        (!Array.isArray(data) && data.last !== true) ||
+        safeId(rows[0]?.id) !== companyId ||
+        typeof rows[0]?.cnpj !== 'string' ||
+        rows[0].cnpj.replace(/\D/g, '') !== env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g, '')) {
+      throw invalidResponse();
+    }
+  }
   const getGestaoDetail = async (actor, externalId) => {
     if (typeof externalId !== 'string' || !/^[1-9]\d{0,17}$/.test(externalId)) {
       throw new SolidesError(400, 'INVALID_EXTERNAL_ID', 'Identificador externo inválido.');
@@ -359,14 +417,68 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { items: rows, page, pageSize, rawLength: data.length, hasMore: data.length === pageSize };
     },
 
+    async dpDirectory(actor, query) {
+      const { page, pageSize } = parseSolidesPagination(query);
+      const companyId = await dpCompany(actor);
+      const items = [];
+      const seen = new Set();
+      let total = null;
+      let complete = false;
+      for (let providerPage = 0; providerPage < 20; providerPage++) {
+        const data = await getDP(actor, 'employee/find-all', { page: providerPage, size: 100 });
+        if (!data || !Array.isArray(data.content) || data.content.length > 100 ||
+            data.number !== providerPage || data.numberOfElements !== data.content.length ||
+            typeof data.last !== 'boolean' || !Number.isSafeInteger(data.totalElements) ||
+            data.totalElements < 0 || (total !== null && total !== data.totalElements)) throw invalidResponse();
+        total = data.totalElements;
+        for (const row of data.content) {
+          const externalId = safeId(row?.id);
+          if (!externalId || seen.has(externalId)) throw invalidResponse();
+          seen.add(externalId);
+          if (safeId(row.company?.id) !== companyId) continue;
+          if (typeof row.fired !== 'boolean' || !tidy(row.name)) throw invalidResponse();
+          items.push({
+            externalId, name: tidy(row.name), active: !row.fired,
+            position: tidy(row.jobRoleDTO?.description), positionId: safeId(row.jobRoleDTO?.id),
+            workplace: tidy(row.currentWorkplaceDTO?.name), workplaceId: safeId(row.currentWorkplaceDTO?.id),
+            managerId: safeId(row.lastManager?.employee?.id),
+            scheduleId: safeId(row.currentWorkSchedule?.id),
+            recordsPunch: typeof row.recordsPunch === 'boolean' ? row.recordsPunch : null
+          });
+        }
+        if (data.last) {
+          if (seen.size !== total) throw invalidResponse();
+          complete = true;
+          break;
+        }
+        if (!data.content.length || seen.size >= total) throw invalidResponse();
+      }
+      if (!complete) throw invalidResponse();
+      const activeIds = new Set(items.filter(row => row.active).map(row => row.externalId));
+      const offset = (page - 1) * pageSize;
+      const pageItems = items.slice(offset, offset + pageSize);
+      const roleIds = new Set(pageItems.filter(row => !row.position && row.positionId).map(row => row.positionId));
+      const roleNames = roleIds.size ? await dpRoleNames(actor, companyId, roleIds) : new Map();
+      return {
+        source: 'dp', page, pageSize, hasMore: offset + pageSize < items.length,
+        items: pageItems.map(row => ({
+          ...row, position: row.position || roleNames.get(row.positionId) || null,
+          managerId: row.managerId !== row.externalId && activeIds.has(row.managerId) ? row.managerId : null
+        }))
+      };
+    },
     async dpCatalog(actor, catalog, query) {
       if (!Object.hasOwn(dpCatalogs, catalog)) throw new SolidesError(404, 'UNKNOWN_CATALOG', 'Catálogo desconhecido.');
       const { page, pageSize } = parseSolidesPagination(query);
+      const companyId = await dpCompany(actor);
       const [path, project] = dpCatalogs[catalog];
       const data = await getDP(actor, path, { page: page - 1, size: pageSize });
-      if (!data || !Array.isArray(data.content) || data.content.length > pageSize) throw invalidResponse();
+      if (!data || !Array.isArray(data.content) || data.content.length > pageSize ||
+          data.content.some(row => !safeId(row?.id) || (row?.company != null && !safeId(row.company?.id)))) throw invalidResponse();
+      const unscoped = data.content.some(row => row.company == null);
+      if (unscoped) await dpSingleCompany(actor, companyId);
       return {
-        items: data.content.filter(row => row && safeId(row.id))
+        items: data.content.filter(row => row.company == null || safeId(row.company.id) === companyId)
           .map(row => ({ externalId: safeId(row.id), ...project(row) })),
         page,
         pageSize,

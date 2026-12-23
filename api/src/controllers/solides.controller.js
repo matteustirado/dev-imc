@@ -52,6 +52,7 @@ export const solidesCollaborators = run(async req => {
   return { ...result, linksAvailable: Boolean(binding), checkedAt: new Date().toISOString(),
     items: result.items.map(item => ({ ...item, link: byId.get(item.externalId) || null })) };
 });
+export const solidesDPDirectory = run(req => reader.dpDirectory(req.user, req.query));
 export const solidesDPCatalog = run(req => reader.dpCatalog(req.user, req.params.catalog, req.query));
 
 export const solidesListLinks = run(req => links.list(req.user, req.query));

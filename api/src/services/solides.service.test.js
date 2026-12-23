@@ -7,7 +7,7 @@ const env = {
   SOLIDES_UNIT_ID: 'unit-1',
   SOLIDES_GESTAO_UNIT_NAME: 'Unidade São Paulo',
   SOLIDES_GESTAO_TOKEN: 'test-gestao-token',
-  SOLIDES_DP_TOKEN: 'test-dp-token'
+  SOLIDES_DP_TOKEN: 'test-dp-token', SOLIDES_DP_COMPANY_CNPJ: '12345678000195', SOLIDES_DP_READ_ENABLED: 'true'
 };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const collaborator = {
@@ -28,7 +28,7 @@ test('configuration is unit-bound, never exposes tokens and cannot mark live poi
   const status = getSolidesStatus(actor, env);
   assert.deepEqual(status, {
     gestao: { status: 'configured', configured: true, linksEnabled: false, writeAvailable: false },
-    dp: { status: 'configured', configured: true }, readOnly: true, livePunchSupported: false
+    dp: { status: 'configured', configured: true, readEnabled: true }, readOnly: true, livePunchSupported: false
   });
   assert.deepEqual(getMySolidesStatus(actor, env), { status: 'link_required', livePunchSupported: false });
   assert.equal(getMySolidesStatus({ ...actor, unitId: 'other' }, env).status, 'unconfigured');
@@ -36,6 +36,7 @@ test('configuration is unit-bound, never exposes tokens and cannot mark live poi
   assert.equal(getSolidesStatus(actor, { ...env, SOLIDES_GESTAO_UNIT_NAME: '' }).gestao.configured, false);
   assert.equal(getSolidesStatus(actor, { ...env, SOLIDES_DP_TOKEN: 'bad\nheader' }).dp.configured, false);
   assert.equal(JSON.stringify(status).includes('test-gestao-token'), false);
+  assert.equal(getSolidesStatus(actor, { ...env, SOLIDES_DP_COMPANY_CNPJ: '' }).dp.readEnabled, false);
 });
 
 test('Gestão collaborator read uses documented pagination and exact mapped unit; allowlist redacts private fields', async () => {
@@ -76,23 +77,24 @@ test('strict pagination and path allowlist reject arbitrary filters, URLs and un
 });
 
 test('DP read catalogs use documented endpoints, Basic auth and zero-based provider page', async () => {
-  const { reader, calls } = stub(() => json({
-    content: [{ id: 7, name: 'Escala Demo', standard: true, pin: 'DO_NOT_EXPOSE', private: true }],
-    last: false
-  }));
-  const result = await reader.dpCatalog(actor, 'work-schedules', { page: '2', pageSize: '25' });
-  assert.deepEqual(result, {
-    items: [{ externalId: '7', name: 'Escala Demo', standard: true }], page: 2, pageSize: 25, hasMore: true
-  });
-  assert.equal(calls[0].url, 'https://employer.tangerino.com.br/work-schedule?page=1&size=25');
-  assert.equal(calls[0].options.headers.Authorization, 'Basic test-dp-token');
-  assert.equal(calls[0].options.redirect, 'error');
-  const {reader: other} = stub(() => json({ content: [{ id: 7, description: 'Férias', allowance: true, fullDay: true, countAsMissing: false }], last: true }));
-  assert.deepEqual((await other.dpCatalog(actor, 'adjustment-reasons', {})).items[0], {
-    externalId: '7', name: 'Férias', allowance: true, fullDay: true, countAsMissing: false
+  const calls = [];
+  const reader = createSolidesReader({env, fetchImpl: async (url, options) => {
+    calls.push({url:String(url), options});
+    if(url.pathname === '/companies/cnpj') return json([{id:10,cnpj:'12345678000195'}]);
+    if(url.pathname === '/work-schedule') return json({
+      content: [{ id: 7, name: 'Escala Demo', standard: true, pin: 'DO_NOT_EXPOSE', company:{id:10} }], last: false
+    });
+    return json({content:[{id:7,description:'Férias',allowance:true,fullDay:true,countAsMissing:false,company:{id:10}}],last:true});
+  }});
+  const result = await reader.dpCatalog(actor, 'work-schedules', {page:'2',pageSize:'25'});
+  assert.deepEqual(result,{items:[{externalId:'7',name:'Escala Demo',standard:true}],page:2,pageSize:25,hasMore:true});
+  assert.equal(calls[1].url,'https://employer.tangerino.com.br/work-schedule?page=1&size=25');
+  assert.equal(calls[1].options.headers.Authorization,'Basic test-dp-token');
+  assert.equal(calls[1].options.redirect,'error');
+  assert.deepEqual((await reader.dpCatalog(actor,'adjustment-reasons',{})).items[0],{
+    externalId:'7',name:'Férias',allowance:true,fullDay:true,countAsMissing:false
   });
 });
-
 test('connections report success only after actual upstream validated read', async () => {
   const {reader: gestao} = stub(() => json([]));
   assert.equal((await gestao.connection(actor, 'gestao')).status, 'connected');

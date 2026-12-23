@@ -3,7 +3,7 @@ import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddl
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   solidesStatus, mySolidesStatus, solidesMyProfiler, solidesGestaoConnection, solidesDPConnection,
-  solidesCollaborators, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
+  solidesCollaborators, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
 
@@ -40,6 +40,7 @@ router.get('/gestao/:catalog(cargos|departamentos)/:id/review',requireRole('ADMI
 router.post('/gestao/:catalog(cargos|departamentos)',requireRole('ADMIN'),solidesCatalogCreate);
 router.patch('/gestao/:catalog(cargos|departamentos)/:id',requireRole('ADMIN'),solidesCatalogEdit);
 router.get('/dp/connection', solidesDPConnection);
+router.get('/dp/collaborators', createOperationLimiter({ limit: 5 }), solidesDPDirectory);
 router.get('/dp/:catalog', solidesDPCatalog);
 
 export default router;

@@ -34,3 +34,11 @@ test('audit requires confirmed history query; synchronization requires successfu
   assert.equal(state('sync',gestao,{...sync,lastError:'INCOMPLETE_SNAPSHOT'}),'yellow');
   assert.equal(state('sync',gestao,{enabled:false}),'red');
 });
+test('DP token alone never indicates a validated operation',()=>{
+ const tokenOnly={...gestao,dp:{configured:true,readEnabled:false}};
+ const staged={...gestao,dp:{configured:true,readEnabled:true}};
+ assert.equal(state('connection',tokenOnly),'yellow');
+ assert.equal(state('dp-schedules',tokenOnly),'red');
+ assert.equal(state('dp-schedules',staged),'yellow');
+ assert.equal(state('dp-adjustments',staged),'yellow');
+});
