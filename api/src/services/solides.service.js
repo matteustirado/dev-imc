@@ -319,6 +319,48 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { verified: true };
     },
 
+    async myWeeklySchedule(actor,externalId,companyExternalId){
+      if(!actor?.id||!['NONE','CONSUMPTION','ATTENDANT','BARMAN','RECEPTION','SUPERVISOR','MARKETING','PROCUREMENT','DJ','ADMIN'].includes(actor.role)||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'DP_SCHEDULE_DENIED','Acesso negado.');
+      if(!dpReadEnabled(configFor(actor,env),env)||safeId(externalId)!==externalId||safeId(companyExternalId)!==companyExternalId)throw unconfigured();
+      const cnpj=env.SOLIDES_DP_COMPANY_CNPJ.replace(/\D/g,'');
+      const companies=await getDP(actor,'companies/cnpj',{cnpj});
+      const matches=Array.isArray(companies)?companies.filter(row=>typeof row?.cnpj==='string'&&row.cnpj.replace(/\D/g,'')===cnpj):[];
+      if(matches.length!==1||safeId(matches[0].id)!==companyExternalId)throw invalidResponse();
+      const employee=await getDP(actor,'employee/find',{tangerinoId:externalId});
+      if(safeId(employee?.id)!==externalId||safeId(employee?.company?.id)!==companyExternalId||employee?.fired!==false)throw new SolidesError(404,'DP_EMPLOYEE_UNVERIFIED','Vínculo com a Sólides necessita revisão.');
+      const assigned=safeId(employee.currentWorkSchedule?.id);
+      if(!assigned)return {kind:'unassigned'};
+      const current=await getDP(actor,'v2/employee-work-schedule/'+externalId);
+      if(current?.cyclic===true)return {kind:'complex'};
+      if(current?.cyclic!==false||!Array.isArray(current.days)||current.days.length>7)throw invalidResponse();
+      const schedule=await getDP(actor,'employee-work-schedule/'+externalId);
+      if(safeId(schedule?.id)!==assigned||!Array.isArray(schedule.workScheduleTimetableList)||schedule.workScheduleTimetableList.length>7)throw invalidResponse();
+      const hour=value=>{
+        if(!Number.isSafeInteger(value)||value<0||value>86400000||value%60000!==0)throw invalidResponse();
+        const m=value/60000;
+        return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+      };
+      const names=['DOMINGO','SEGUNDA','TERCA','QUARTA','QUINTA','SEXTA','SABADO'];
+      const actualDays=new Set(current.days.map(row=>row?.dayOfWeek));
+      if(actualDays.size!==current.days.length||[...actualDays].some(day=>!names.includes(day)))throw invalidResponse();
+      const seen=new Set();
+      const days=schedule.workScheduleTimetableList.map(row=>{
+        if(!Number.isInteger(row?.day)||row.day<1||row.day>7||seen.has(row.day)||!actualDays.has(names[row.day-1]))throw invalidResponse();
+        seen.add(row.day);
+        const shifts=[];
+        for(let i=1;i<=6;i++){
+          const start=row['startShift'+i],end=row['endShift'+i];
+          if(start==null&&end==null)continue;
+          if(start==null||end==null||start===end||start===86400000)throw invalidResponse();
+          shifts.push({start:hour(start),end:hour(end),overnight:end<start});
+        }
+        if(!shifts.length)throw invalidResponse();
+        return {day:row.day,shifts};
+      });
+      if(seen.size!==actualDays.size)throw invalidResponse();
+      return {kind:'weekly',name:tidy(schedule.name),days:days.sort((a,b)=>a.day-b.day)};
+    },
+
     async myProfiler(actor,externalId){
       if(!actor?.id||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.role)||['SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'PROFILE_ACCESS_DENIED','Acesso negado.');
       const profile=await getGestaoDetail(actor,externalId);

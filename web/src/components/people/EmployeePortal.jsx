@@ -14,6 +14,7 @@ import { QuickNavBar } from '../dashboard/QuickNavBar';
 import { canAccessEmployeePortal, employeePortalStatus, EMPLOYEE_PORTAL_STATUS_TEXT, PORTAL_STATUS } from './EmployeePortalModel';
 import {EmployeeNativeHr} from './PeopleNativeHr';
 import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
+import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -351,7 +352,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :
                   <>
                     {section === 'escala' && <ScaleSelector value={scale} onChange={setScale} />}
-                    <UnavailableRecords section={section} tab={tab} scale={scale} status={status} onRetry={query.refetch} isFetching={query.isFetching} />
+                    {section === 'escala' && scale === 'semana' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialSchedule/> : <UnavailableRecords section={section} tab={tab} scale={scale} status={status} onRetry={query.refetch} isFetching={query.isFetching} />}
                   </>}
             </div>
           </div>
