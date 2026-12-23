@@ -3,10 +3,12 @@ import { createSolidesReader, SolidesError } from '../services/solides.service.j
 
 import { createSolidesLinkService, getSolidesGestaoBinding } from '../services/solidesLink.service.js';
 import { createSolidesProfileService } from '../services/solidesProfile.service.js';
+import { createSolidesCatalogEditor,catalogWriteEnabled } from '../services/solidesCatalog.service.js';
 
 const reader = createSolidesReader();
 const links = createSolidesLinkService({ prisma, reader });
 const profiles = createSolidesProfileService({ prisma, reader });
+const catalogEditor = createSolidesCatalogEditor({ prisma, reader });
 
 const run = handler => async (req, res) => {
   try {
@@ -19,7 +21,7 @@ const run = handler => async (req, res) => {
   }
 };
 
-export const solidesStatus = run(req => reader.status(req.user));
+export const solidesStatus = run(req => {const status=reader.status(req.user);return {...status,gestao:{...status.gestao,catalogWriteAvailable:catalogWriteEnabled(req.user)}}});
 export const mySolidesStatus = run(async req => ({ ...reader.myStatus(req.user), gestaoLinked: await links.myLinked(req.user) }));
 export const solidesGestaoConnection = run(req => reader.connection(req.user, 'gestao'));
 export const solidesDPConnection = run(req => reader.connection(req.user, 'dp'));
@@ -46,5 +48,8 @@ export const solidesRevokeLink = run(req => links.revoke(req.user, req.params.id
 
 export const solidesGestaoInsights = run(req => reader.gestaoInsights(req.user));
 export const solidesGestaoCatalog = run(req => reader.gestaoCatalog(req.user, req.params.catalog));
+export const solidesCatalogReview = run(req => catalogEditor.review(req.user,req.params.catalog,req.params.id));
+export const solidesCatalogCreate = run(req => catalogEditor.save(req.user,req.params.catalog,null,req.body));
+export const solidesCatalogEdit = run(req => catalogEditor.save(req.user,req.params.catalog,req.params.id,req.body));
 export const solidesGestaoProfile = run(req => profiles.get(req.user, req.params.id));
 export const solidesGestaoProfileApprove = run(req => profiles.approve(req.user, req.params.id, req.body));

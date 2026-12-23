@@ -83,7 +83,7 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, modules = WOR
                 </motion.span>
               )}
               <Icon size={19} strokeWidth={isSection ? 2.4 : 1.9} aria-hidden="true" />
-              {(pending||status) && <span className="workspace-pending-dot" data-tone={status} aria-hidden="true" />}
+              {pending && <span className="workspace-pending-dot" data-tone={status} aria-hidden="true" />}
               {badge > 0 && <span className="workspace-nav-badge" data-tone={badgeTone} aria-hidden="true">{badge > 99 ? '99+' : badge}</span>}
             </button>
           </Fragment>

@@ -73,7 +73,7 @@ const hasRails = () => window.matchMedia(railQuery).matches;
 const serverSnapshot = () => false;
 
 const labels={red:'Em implantação',yellow:'Integração parcial',green:'Disponível'};
-function PendingDot({status='red'}){return <span className='people-pending-dot' data-tone={status} role='img' aria-label={labels[status]} title={labels[status]}/>}
+function PendingDot({status='red'}){if(status==='green')return null;return <span className='people-pending-dot' data-tone={status} role='img' aria-label={labels[status]} title={labels[status]}/>}
 function sectionStatus(section,integration,syncStatus,insights){
   const configured=integration?.gestao?.configured===true;
   if(section.capability?.startsWith('insights-')){
@@ -88,7 +88,7 @@ function sectionStatus(section,integration,syncStatus,insights){
   switch(section.capability){
     case 'team-access':case 'team-freela':case 'team-recruitment':case 'clients':case 'guests':case 'client-incidents':case 'announcements':return 'green';
     case 'directory':return configured?(integration.gestao.writeAvailable?'green':'yellow'):'red';
-    case 'official-catalogs':return configured?'yellow':'red';
+    case 'official-catalogs':return configured?(integration.gestao.catalogWriteAvailable?'green':'yellow'):'red';
     case 'links':return integration?.gestao?.linksEnabled?'green':'red';
     case 'connection':return configured?(integration?.dp?.configured?'green':'yellow'):'red';
     case 'sync':return syncStatus?.enabled&&syncStatus?.configured?'green':'red';

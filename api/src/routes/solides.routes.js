@@ -4,7 +4,7 @@ import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   solidesStatus, mySolidesStatus, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
-  solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights
+  solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit
 } from '../controllers/solides.controller.js';
 
 const router = Router();
@@ -33,6 +33,9 @@ router.get('/gestao/insights', solidesGestaoInsights);
 router.get('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfile);
 router.patch('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfileApprove);
 router.get('/gestao/:catalog(cargos|departamentos)', solidesGestaoCatalog);
+router.get('/gestao/:catalog(cargos|departamentos)/:id/review',requireRole('ADMIN'),solidesCatalogReview);
+router.post('/gestao/:catalog(cargos|departamentos)',requireRole('ADMIN'),solidesCatalogCreate);
+router.patch('/gestao/:catalog(cargos|departamentos)/:id',requireRole('ADMIN'),solidesCatalogEdit);
 router.get('/dp/connection', solidesDPConnection);
 router.get('/dp/:catalog', solidesDPCatalog);
 
