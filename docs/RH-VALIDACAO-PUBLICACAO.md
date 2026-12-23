@@ -8,7 +8,7 @@ Próxima publicação: integração de leitura de ocorrências, feedbacks, avali
 
 ## Validações já executadas localmente
 
-- Suíte focada: 65 testes de contratos HTTP, permissões, dados, isolamento, catálogos, vínculos, sincronização, auditoria, registros oficiais, escrita protegida, portal limitado, comunicados e fluxos nativos.
+- Suíte focada: 87 testes de contratos HTTP, permissões, dados, isolamento, catálogos, vínculos, sincronização, auditoria, registros oficiais, escrita protegida, portal limitado, comunicados, fluxos nativos, estados de disponibilidade, equipe e bloqueios de clientes.
 - Build Web Vite concluído. Aviso preexistente de tamanho de bundle.
 - Migração aditiva 20261223073000_native_hr_workflows: 3 novas tabelas, nenhuma remoção ou alteração das existentes.
 - Nenhum Docker local, credencial real, registro de trabalhador ou publicação usados neste lote.
@@ -17,6 +17,7 @@ Próxima publicação: integração de leitura de ocorrências, feedbacks, avali
 
 | Função | Evidência conhecida | Próximo teste |
 | --- | --- | --- |
+| Acessos, freelancers, candidatos e clientes | Módulos existentes; regressão de vínculos, permissões, busca e bloqueios executada | Conferir a abertura no novo painel sem modificar perfis, permissões ou clientes. |
 | Cadastro | 32 vinculados; leitura confirmada; dois PUT retornaram 422 sem modificar registro | Obter contrato oficial de escrita, campo obrigatório, preservação e controle de concorrência. Não repetir testes em ficha real. |
 | Catálogos | Criação/edição/exclusão de catálogos QA verificada; produção saudável | Consultar catálogos pelo painel, conferir auditoria. Nenhuma nova publicação externa necessária. |
 | Organograma | 0 vínculos de chefia confirmados na origem | Conferir preenchimento real dos gestores na Sólides; não inventar hierarquia. |
