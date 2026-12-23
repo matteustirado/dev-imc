@@ -1,3 +1,5 @@
+import { projectGestaoInsights } from './solidesInsights.js';
+
 const GESTAO_BASE = 'https://app.solides.com/pt-BR/api/v1/';
 const DP_BASE = 'https://employer.tangerino.com.br/';
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -223,6 +225,20 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
     async verifyGestaoCollaborator(actor, externalId) {
       await getGestaoDetail(actor, externalId);
       return { verified: true };
+    },
+
+    async gestaoInsights(actor) {
+      const all=[];
+      for(let page=1;page<=20;page++){
+        const rows=await getGestao(actor,'colaboradores',{page,page_size:100,status:'todos'});
+        if(!Array.isArray(rows)||rows.length>100)throw invalidResponse();
+        all.push(...rows);
+        if(rows.length<100){
+          const today=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+          try{return projectGestaoInsights(all,env.SOLIDES_GESTAO_UNIT_NAME,today)}catch{throw invalidResponse()}
+        }
+      }
+      throw invalidResponse();
     },
 
     async gestaoCatalog(actor, catalog) {

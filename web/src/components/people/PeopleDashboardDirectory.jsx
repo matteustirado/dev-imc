@@ -8,7 +8,7 @@ import { useIntegrationStatus } from './PeopleDashboardIntegration';
 function Notice({children,error=false}) {
   return <p role={error?'alert':'status'} className={error?'people-dashboard-notice text-danger':'people-dashboard-notice text-work-muted'}>{children}</p>;
 }
-function PendingDot(){return <span className="people-pending-dot" aria-label="Em implantação" title="Em implantação"/>}
+function PendingDot({partial=false}){return <span className="people-pending-dot" data-tone={partial?"yellow":"red"} aria-label={partial?"Integração parcial":"Em implantação"} title={partial?"Integração parcial":"Em implantação"}/>}
 function formatDate(value){const date=new Date(value);return value&&Number.isFinite(date.getTime())?date.toLocaleString('pt-BR'):'Não verificado'}
 const emptyOptions=[];
 const fields=[
@@ -57,7 +57,7 @@ function Profile({row,onBack}){
   const valueLabel=(id,value)=>id==='name'?value:(catalogs.data?.[id]||[]).find(o=>String(o.externalId)===String(value))?.name||'Não informado';
   const validDraft=!!draft?.name?.trim()&&draft.name.trim().length>=2&&draft.name.trim().length<=160&&(!Object.hasOwn(changes,'positionId')||!!draft.positionId)&&(!Object.hasOwn(changes,'departmentId')||!!draft.departmentId)&&Object.keys(changes).length>0&&reason.trim().length>=8;
   return <div className="flex min-w-0 flex-col gap-3">
-    <div className="flex items-center justify-between gap-2"><button type="button" className="voucher-secondary flex gap-2 items-center" onClick={onBack}><ArrowLeft size={16}/> Voltar à lista</button>{!allowed&&<span className="text-xs text-work-muted"><PendingDot/> Edição não liberada</span>}</div>
+    <div className="flex items-center justify-between gap-2"><button type="button" className="voucher-secondary flex gap-2 items-center" onClick={onBack}><ArrowLeft size={16}/> Voltar à lista</button>{!allowed&&<span className="text-xs text-work-muted"><PendingDot partial/> Edição não liberada</span>}</div>
     <article className="voucher-work people-dashboard-info">
       <h2>{details.name||'Colaborador'}</h2>
       <dl className="people-directory-details">
@@ -124,7 +124,7 @@ export function PeopleDashboardOfficialCatalogs(){
   if(status.isPending)return <Notice>Verificando integração…</Notice>;
   if(!enabled)return <Notice error={status.isError}>Integração oficial ainda não disponível nesta unidade.</Notice>;
   return <div className="flex flex-col gap-3 min-w-0">
-    <article className="voucher-work people-dashboard-info"><h2>Catálogo oficial de cargos e setores</h2><p>Origem: Sólides Gestão. As alterações e criação de registros no catálogo ainda dependem de suporte oficial; a consulta não modifica os registros.</p><span className="text-xs text-work-muted">{q.isSuccess?'Consulta recebida em '+formatDate(q.dataUpdatedAt):'Consulta ainda não confirmada'}</span><span className="people-dashboard-state"><PendingDot/> Edição do catálogo pendente</span></article>
+    <article className="voucher-work people-dashboard-info"><h2>Catálogo oficial de cargos e setores</h2><p>Origem: Sólides Gestão. Criação, edição e exclusão pela API foram validadas com registros temporários. A edição pelo Vórtice ainda está em implantação; a consulta não modifica registros.</p><span className="text-xs text-work-muted">{q.isSuccess?'Consulta recebida em '+formatDate(q.dataUpdatedAt):'Consulta ainda não confirmada'}</span><span className="people-dashboard-state"><PendingDot partial/> Edição do catálogo no Vórtice pendente</span></article>
     <div className="voucher-list-tools"><div className="voucher-list-filters">{[['cargos','Cargos'],['departamentos','Setores']].map(([id,label])=><button type="button" key={id} className="voucher-secondary" aria-pressed={tab===id} onClick={()=>{setTab(id);setSearch('')}}>{label}</button>)}</div><select className="workspace-filter-select glass-select pos-input" value={tab} aria-label="Catálogo" onChange={e=>{setTab(e.target.value);setSearch('')}}><option value="cargos">Cargos</option><option value="departamentos">Setores</option></select><label className="voucher-list-search"><Search size={16}/><input type="search" className="pos-input" value={search} placeholder="Buscar" aria-label="Buscar no catálogo" onChange={e=>setSearch(e.target.value)}/></label></div>
     {q.isPending?<Notice>Consultando catálogo…</Notice>:q.isError?<Notice error>Não foi possível consultar o catálogo oficial.</Notice>:<ul className="people-dashboard-catalog-list">{rows.map(row=><li className="voucher-work" key={row.externalId}><strong>{row.name}</strong></li>)}</ul>}
     {q.isSuccess&&rows.length===0&&<Notice>Nenhum resultado encontrado.</Notice>}

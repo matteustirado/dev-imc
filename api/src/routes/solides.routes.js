@@ -4,7 +4,7 @@ import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   solidesStatus, mySolidesStatus, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
-  solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove
+  solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights
 } from '../controllers/solides.controller.js';
 
 const router = Router();
@@ -29,6 +29,7 @@ router.post('/links', requireRole('ADMIN'), solidesApproveLink);
 router.delete('/links/:id', requireRole('ADMIN'), solidesRevokeLink);
 router.get('/gestao/connection', solidesGestaoConnection);
 router.get('/gestao/collaborators', solidesCollaborators);
+router.get('/gestao/insights', solidesGestaoInsights);
 router.get('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfile);
 router.patch('/gestao/links/:id/profile', requireRole('ADMIN'), solidesGestaoProfileApprove);
 router.get('/gestao/:catalog(cargos|departamentos)', solidesGestaoCatalog);

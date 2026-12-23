@@ -44,6 +44,7 @@ export const solidesListLinks = run(req => links.list(req.user, req.query));
 export const solidesApproveLink = run(req => links.approve(req.user, req.body));
 export const solidesRevokeLink = run(req => links.revoke(req.user, req.params.id, req.body));
 
+export const solidesGestaoInsights = run(req => reader.gestaoInsights(req.user));
 export const solidesGestaoCatalog = run(req => reader.gestaoCatalog(req.user, req.params.catalog));
 export const solidesGestaoProfile = run(req => profiles.get(req.user, req.params.id));
 export const solidesGestaoProfileApprove = run(req => profiles.approve(req.user, req.params.id, req.body));

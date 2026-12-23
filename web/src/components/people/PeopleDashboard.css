@@ -102,3 +102,12 @@
  .people-directory-row{padding:.65rem;gap:.35rem}
  .people-directory-row-status{max-width:33%}
 }
+.people-pending-dot[data-tone=yellow],.workspace-pending-dot[data-tone=yellow]{background:#eab308}
+.people-pending-dot[data-tone=green],.workspace-pending-dot[data-tone=green]{background:#22c55e}
+.people-insight-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.people-insight-metrics>div{display:flex;flex-direction:column;gap:.3rem;padding:.8rem;min-width:0}
+.people-insight-row{display:flex!important;justify-content:space-between;align-items:center;gap:.55rem;min-width:0}
+.people-insight-row>div{display:flex;flex-direction:column;gap:.25rem;min-width:0;overflow-wrap:anywhere}
+.people-insight-line{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-top:1px solid var(--close-line)}
+.people-insight-source{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
+.people-dashboard-module .people-insight-row strong{overflow-wrap:anywhere}

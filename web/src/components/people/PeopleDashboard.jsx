@@ -22,12 +22,13 @@ import { ClientIncidentsList } from '../clientes/ClientIncidentsList';
 import { PeopleAnnouncements } from './PeopleAnnouncements';
 import { PeopleDashboardIntegration, PeopleDashboardCatalog, PeopleDashboardLinks, PeopleDashboardSync, useIntegrationStatus } from './PeopleDashboardIntegration';
 import { PeopleDashboardDirectory, PeopleDashboardOfficialCatalogs } from './PeopleDashboardDirectory';
+import { PeopleDashboardInsights,usePeopleInsights } from './PeopleDashboardInsights';
 import './PeopleDashboard.css';
 
 const tab = (id, label, icon, capability = null) => ({ id, label, icon, capability });
 export const PEOPLE_MODULES = [
   { id:'team', title:'Equipes', label:'Equipes', desc:'Cadastro e permissões', icon:UsersRound, tone:'entry', tabs:[
-    tab('collaborators','Colaboradores',UsersRound,'directory'),tab('roles','Cargos e setores',Building2,'official-catalogs'),tab('organization','Organograma',Network,'gestao'),tab('access','Acessos',ShieldCheck,'team-access'),tab('freelancers','Freelancers',UserRoundPlus,'team-freela'),tab('termination','Desligamentos',UserRoundMinus)
+    tab('collaborators','Colaboradores',UsersRound,'directory'),tab('roles','Cargos e setores',Building2,'official-catalogs'),tab('organization','Organograma',Network,'insights-organization'),tab('access','Acessos',ShieldCheck,'team-access'),tab('freelancers','Freelancers',UserRoundPlus,'team-freela'),tab('termination','Desligamentos',UserRoundMinus,'insights-termination')
   ]},
   { id:'journey', title:'Jornada', label:'Jornada', desc:'Escala, ponto e cobertura', icon:CalendarClock, tone:'return', tabs:[
     tab('attendance','Presença',UserCheck),tab('schedule','Escalas',CalendarDays,'dp-schedules'),tab('clock','Ponto',Fingerprint),tab('hours','Banco de horas',Clock),tab('adjustment','Ajustes',ClipboardCheck,'dp-adjustments')
@@ -42,13 +43,13 @@ export const PEOPLE_MODULES = [
     tab('feedback','Feedbacks',MessageSquare),tab('incidents','Ocorrências',AlertTriangle),tab('reviews','Avaliações',ClipboardCheck),tab('pdi','PDI',Target),tab('training','Treinamentos',BookOpen),tab('profile','Profiler',Brain)
   ]},
   { id:'engagement', title:'Engajamento', label:'Engajamento', desc:'Clima e cultura · Em implantação', icon:HeartHandshake,tabs:[
-    tab('communication','Comunicados',Megaphone,'announcements'),tab('surveys','Pesquisas',ClipboardList),tab('suggestions','Sugestões',Lightbulb),tab('onboarding','Onboarding',ListChecks),tab('birthdays','Aniversários',Cake)
+    tab('communication','Comunicados',Megaphone,'announcements'),tab('surveys','Pesquisas',ClipboardList),tab('suggestions','Sugestões',Lightbulb),tab('onboarding','Onboarding',ListChecks),tab('birthdays','Aniversários',Cake,'insights-birthdays')
   ]},
   { id:'benefits', title:'Benefícios', label:'Benefícios', desc:'Gestão e elegibilidade · Em implantação', icon:Gift,tabs:[
     tab('benefits','Benefícios',Gift),tab('beneficiaries','Beneficiários',UsersRound),tab('salary','Cargos e salários',Wallet),tab('research','Pesquisa salarial',ChartNoAxesCombined),tab('health','Saúde ocupacional',HeartPulse)
   ]},
   { id:'reports', title:'Relatórios', label:'Relatórios', desc:'Indicadores · Em implantação', icon:ChartNoAxesCombined,tabs:[
-    tab('people','Pessoas',UsersRound),tab('journey','Jornada',CalendarClock),tab('costs','Custos',Wallet),tab('turnover','Rotatividade',History)
+    tab('people','Pessoas',UsersRound,'insights-people'),tab('journey','Jornada',CalendarClock),tab('costs','Custos',Wallet),tab('turnover','Rotatividade',History,'insights-turnover')
   ]},
   { id:'clients', title:'Clientes', label:'Clientes', desc:'Cadastro e acesso', icon:ContactRound,tabs:[
     tab('registered','Cadastrados',UserRound,'clients'),tab('guests','Bloqueados avulsos',Ban,'guests'),tab('incidents','Ocorrências',AlertTriangle,'client-incidents')
@@ -71,16 +72,28 @@ const isDesktop = () => window.matchMedia(desktopQuery).matches;
 const hasRails = () => window.matchMedia(railQuery).matches;
 const serverSnapshot = () => false;
 
-function PendingDot(){return <span className='people-pending-dot' role='img' aria-label='Em implantação' title='Em implantação'/>}
-
-function isPending(section,integration,syncStatus){
+const labels={red:'Em implantação',yellow:'Integração parcial',green:'Disponível'};
+function PendingDot({status='red'}){return <span className='people-pending-dot' data-tone={status} role='img' aria-label={labels[status]} title={labels[status]}/>}
+function sectionStatus(section,integration,syncStatus,insights){
+  const configured=integration?.gestao?.configured===true;
+  if(section.capability?.startsWith('insights-')){
+    if(!configured||!insights)return 'red';
+    const type=section.capability.slice(9);
+    if(type==='organization'&&insights.people.active>1&&!insights.coverage.managerLinks)return 'yellow';
+    if(type==='turnover'&&(insights.coverage.missingAdmission||insights.coverage.missingDismissal||insights.turnover.some(month=>month.rate===null)))return 'yellow';
+    if(type==='birthdays'&&insights.coverage.missingBirthdays)return 'yellow';
+    if(type==='termination'&&insights.coverage.missingDismissal)return 'yellow';
+    return 'green';
+  }
   switch(section.capability){
-    case 'team-access':case 'team-freela':case 'team-recruitment':case 'clients':case 'guests':case 'client-incidents':case 'announcements':return false;
-    case 'directory':return integration?.gestao?.writeAvailable!==true;
-    case 'links':return integration?.gestao?.linksEnabled!==true;
-    case 'connection':return integration?.gestao?.configured!==true||integration?.dp?.configured!==true;
-    case 'sync':return syncStatus?.enabled!==true||syncStatus?.configured!==true;
-    default:return true;
+    case 'team-access':case 'team-freela':case 'team-recruitment':case 'clients':case 'guests':case 'client-incidents':case 'announcements':return 'green';
+    case 'directory':return configured?(integration.gestao.writeAvailable?'green':'yellow'):'red';
+    case 'official-catalogs':return configured?'yellow':'red';
+    case 'links':return integration?.gestao?.linksEnabled?'green':'red';
+    case 'connection':return configured?(integration?.dp?.configured?'green':'yellow'):'red';
+    case 'sync':return syncStatus?.enabled&&syncStatus?.configured?'green':'red';
+    case 'sync-audit':return syncStatus?.enabled&&syncStatus?.configured?'yellow':'red';
+    default:return 'red';
   }
 }
 function OverviewCards({ open, expanded, modules }) {
@@ -92,30 +105,30 @@ function OverviewCards({ open, expanded, modules }) {
       : 'people-dashboard workspace-dashboard no-scrollbar pointer-events-auto'}>
       {expanded ? (
         <div className="workspace-desktop-operations grid grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-6 shrink-0">
-          {upper.map(({id,title,desc,icon:Icon,tabs,pending},i) => (
+          {upper.map(({id,title,desc,icon:Icon,tabs,status},i) => (
             <article key={id} className="workspace-operation-card people-dashboard-card surface-glass-card rounded-3xl md:rounded-4xl transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group relative">
               <button className="people-dashboard-heading" type="button" onClick={event=>open(id,event)}>
                 <div className="flex items-start justify-between gap-2 w-full">
-                  <div className="min-w-0"><h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">{title}{pending&&<PendingDot/>}</h2><p className="text-xs opacity-75 mt-1 leading-snug">{desc}</p></div>
+                  <div className="min-w-0"><h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">{title}<PendingDot status={status}/></h2><p className="text-xs opacity-75 mt-1 leading-snug">{desc}</p></div>
                   <span className={'w-8 h-8 rounded-full flex items-center justify-center shrink-0 '+['icon-sky','icon-sky','icon-emerald','icon-amber'][i]}><Icon size={16}/></span>
                 </div>
               </button>
               <ul className="people-dashboard-links" aria-label={title}>
-                {tabs.map(t => <li key={t.id}><button type="button" onClick={event=>open(id,event,t.id)}><span>{t.label}{t.pending&&<PendingDot/>}</span><ArrowUpRight size={13} aria-hidden="true"/></button></li>)}
+                {tabs.map(t => <li key={t.id}><button type="button" onClick={event=>open(id,event,t.id)}><span>{t.label}<PendingDot status={t.status}/></span><ArrowUpRight size={13} aria-hidden="true"/></button></li>)}
               </ul>
             </article>
           ))}
         </div>
       ) : (
         <section className="workspace-operations" aria-label="Atalhos de gestão de pessoas">
-          {upper.map(({id,title,desc,icon:Icon,tone,pending})=><article key={id} className="workspace-operation-card surface-glass-card"><button type="button" className="workspace-operation-main" onClick={event=>open(id,event)}>
+          {upper.map(({id,title,desc,icon:Icon,tone,status})=><article key={id} className="workspace-operation-card surface-glass-card"><button type="button" className="workspace-operation-main" onClick={event=>open(id,event)}>
             <span className="workspace-card-line"><span className="workspace-icon" data-tone={tone}><Icon size={21}/></span><ArrowUpRight className="workspace-card-arrow" size={15}/></span>
-            <strong>{title}{pending&&<PendingDot/>}</strong><span className="workspace-card-stat"><span>{desc}</span></span>
+            <strong>{title}<PendingDot status={status}/></strong><span className="workspace-card-stat"><span>{desc}</span></span>
           </button></article>)}
         </section>
       )}
-      {expanded?<div className="workspace-desktop-carousel"><SpatialCarousel modules={lower.map(m=>({...m,title:<span>{m.title}{m.pending&&<PendingDot/>}</span>,active:true}))} onOpenModal={open}/></div>:
-        <section className="workspace-tools" aria-label="Módulos do sistema">{lower.map(({id,title,icon:Icon,pending})=><button type="button" className="workspace-tool surface-glass" key={id} onClick={event=>open(id,event)}><Icon size={21}/><strong>{title}{pending&&<PendingDot/>}</strong></button>)}</section>}
+      {expanded?<div className="workspace-desktop-carousel"><SpatialCarousel modules={lower.map(m=>({...m,title:<span>{m.title}<PendingDot status={m.status}/></span>,active:true}))} onOpenModal={open}/></div>:
+        <section className="workspace-tools" aria-label="Módulos do sistema">{lower.map(({id,title,icon:Icon,status})=><button type="button" className="workspace-tool surface-glass" key={id} onClick={event=>open(id,event)}><Icon size={21}/><strong>{title}<PendingDot status={status}/></strong></button>)}</section>}
     </StageReveal>
   );
 }
@@ -147,9 +160,10 @@ export function PeopleDashboard({ unitId, role }) {
   const {user}=useAuth();
   const integration=useIntegrationStatus();
   const syncStatus=useQuery({queryKey:['solides-sync','status',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides-sync/status',{signal,skipGlobalErrorBanner:true})).data,retry:false,staleTime:15_000,gcTime:0});
+  const insights=usePeopleInsights(integration.data?.gestao?.configured===true);
   const modules=PEOPLE_MODULES.map(group=>{
-    const tabs=group.tabs.map(section=>({...section,pending:isPending(section,integration.data,syncStatus.data)}));
-    return {...group,tabs,pending:tabs.some(t=>t.pending)};
+    const tabs=group.tabs.map(section=>{const status=sectionStatus(section,integration.data,syncStatus.data,insights.data);return {...section,status,pending:status!=="green"}});
+    const status=tabs.some(t=>t.status==="red")?"red":tabs.some(t=>t.status==="yellow")?"yellow":"green";return {...group,tabs,status,pending:status!=="green"};
   });
   const [active,setActive]=useState(null);
   const [level,setLevel]=useState('sections');
@@ -180,6 +194,7 @@ export function PeopleDashboard({ unitId, role }) {
     if(section.capability==='official-catalogs') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialCatalogs/></PeopleSectionPanel>;
     if(section.capability==='sync'||section.capability==='sync-audit') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardSync key={section.id} audit={section.capability==='sync-audit'}/></PeopleSectionPanel>;
     if(section.capability==='connection') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardIntegration/></PeopleSectionPanel>;
+    if(section.capability?.startsWith('insights-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardInsights key={section.id} kind={section.capability.slice(9)} query={insights}/></PeopleSectionPanel>;
     if(section.capability==='gestao') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.id==='roles'?'roles':'organization'}/></PeopleSectionPanel>;
     if(section.capability==='dp-schedules'||section.capability==='dp-adjustments') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.capability==='dp-schedules'?'schedules':'adjustments'}/></PeopleSectionPanel>;
     return <PeopleSectionPanel title={section.label} close={close}><PendingSection section={section}/></PeopleSectionPanel>;
