@@ -287,11 +287,14 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       const rows = [];
       const seen = new Set();
       for (const row of data) {
-        if (!row || typeof row !== 'object' || !safeId(row.id) || !normalizeUnit(row.unity?.name) || seen.has(safeId(row.id))) {
+        if (!row || typeof row !== 'object' || !safeId(row.id) || seen.has(safeId(row.id))) {
           throw invalidResponse();
         }
         seen.add(safeId(row.id));
-        if (normalizeUnit(row.unity.name) !== unit) continue;
+        if (row.unity != null && (typeof row.unity !== 'object' || Array.isArray(row.unity) ||
+          (row.unity.name != null && typeof row.unity.name !== 'string'))) throw invalidResponse();
+        const rowUnit = normalizeUnit(row.unity?.name);
+        if (!rowUnit || rowUnit !== unit) continue;
         const mapped = mapCollaborator(row, unit);
         if (!mapped?.name || typeof row.active !== 'boolean' || (row.active && tidy(row.dateDismissal))) throw invalidResponse();
         rows.push(mapped);

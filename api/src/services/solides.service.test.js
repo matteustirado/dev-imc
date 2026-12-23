@@ -143,3 +143,20 @@ test('timed out requests return safe, explicit timeout', async () => {
   } });
   await assert.rejects(() => reader.collaborators(actor, {}), { status: 504, code: 'PROVIDER_TIMEOUT' });
 });
+
+test('snapshot excludes unassigned and different-unit collaborators without granting access', async () => {
+  const { reader } = stub(() => json([collaborator, { ...collaborator, id: 124, unity: null },
+    { ...collaborator, id: 125, unity: {} }, { ...collaborator, id: 126, unity: { name: '  ' } },
+    { ...collaborator, id: 127, unity: { name: 'Outra unidade' } }]));
+  const result = await reader.snapshotPage(actor, {page:'1',pageSize:'10'});
+  assert.equal(result.rawLength, 5);
+  assert.equal(result.hasMore, false);
+  assert.deepEqual(result.items.map(r => r.externalId), ['123']);
+});
+
+test('snapshot still rejects malformed unit data and duplicate IDs among excluded rows', async () => {
+  const malformed = stub(() => json([{ ...collaborator, unity: {name: 3} }]));
+  await assert.rejects(() => malformed.reader.snapshotPage(actor, {}), {code:'INVALID_PROVIDER_RESPONSE'});
+  const duplicate = stub(() => json([{ ...collaborator, unity: null }, collaborator]));
+  await assert.rejects(() => duplicate.reader.snapshotPage(actor, {}), {code:'INVALID_PROVIDER_RESPONSE'});
+});

@@ -142,7 +142,7 @@ test('provider conflict is not retried; uncertain result or protected side effec
 });
 
 test('provider snapshot strictness rejects incomplete source and projects only directory fields', async () => {
-  for (const row of [{ ...oldRecord, unity: null }, { ...oldRecord, id: 'not-an-id' },
+  for (const row of [{ ...oldRecord, unity: { name: 7 } }, { ...oldRecord, id: 'not-an-id' },
     { ...oldRecord, active: undefined }, { ...oldRecord, dateDismissal: '12/12/2026' }]) {
     const reader = createSolidesReader({ env, fetchImpl: async () => response([row]) });
     await assert.rejects(() => reader.snapshotPage(actor, {}), { code: 'INVALID_PROVIDER_RESPONSE' });
