@@ -42,7 +42,8 @@ export function TeamListRow({
           )}
         </div>
         <div className="flex flex-col min-w-0">
-          <strong className="block text-sm font-semibold text-ink truncate">{member.name}</strong>
+          <strong className="block text-sm font-semibold text-ink truncate">{member.gestaoReference?.name||member.name}</strong>
+          {member.gestaoReference&&<span className="text-[11px] text-ink-muted truncate">Sólides: {[member.gestaoReference.position,member.gestaoReference.sector].filter(Boolean).join(' · ')||'Vinculado'}</span>}
           {isSystems ? (
             <span className="text-[11px] font-medium text-ink-muted mt-0.5 truncate">
               {member.username ? `Usuário: ${member.username}` : 'Perfil de sistema'}

@@ -78,7 +78,7 @@ export function useTeamListFilters(activeTab, members) {
     const query = normalizeSearchText(searchQuery);
 
     const list = (members || []).filter((member) => {
-      if (query && !normalizeSearchText(member.name).includes(query)) {
+      if (query && ![member.name,member.gestaoReference?.name].some(name=>normalizeSearchText(name).includes(query))) {
         return false;
       }
 

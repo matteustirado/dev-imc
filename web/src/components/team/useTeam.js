@@ -106,6 +106,8 @@ export const validateCPF = (cpf) => {
 
 export const INITIAL_FIXED_FORM = {
   id: null,
+  gestaoExternalId: '',
+  gestaoLinkConfirmed: false,
   nickname: '',
   name: '',
   cpf: '',
@@ -162,6 +164,7 @@ export function useTeam() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['team'] });
+      queryClient.invalidateQueries({ queryKey: ['solides'] });
       setError('');
       setViewMode('list');
     },

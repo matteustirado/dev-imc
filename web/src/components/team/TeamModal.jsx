@@ -340,6 +340,8 @@ export function TeamModal({ originRect, onClose, peopleWorkspace = false, initia
                     shiftOptions={SHIFT_OPTIONS}
                     releaseOptions={SYSTEM_RELEASE_OPTIONS}
                     sectorPositions={SECTOR_POSITIONS}
+                    peopleAccess={peopleAccess}
+                    formActive={isFormActive}
                   />
                   <TeamBadge formData={formData} onSave={handleSaveFixed} isPending={mutations.saveFixedMutation.isPending} />
                 </div>

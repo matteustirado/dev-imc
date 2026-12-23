@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import prisma from '../config/db.js';
+import { prepareTeamGestaoLink, attachTeamGestaoLink } from '../services/teamGestaoLink.js';
+import { loadGestaoDirectoryDisplays } from '../services/solidesSync.service.js';
 import { limitedStaffCredential, planStaffCredentials, provisionLimitedStaffHash } from '../services/staffPortalPolicy.js';
 import {
   syncImageField,
@@ -244,8 +246,9 @@ export const getTeam = async (req, res) => {
       })
     ]);
 
+    const gestao = await loadGestaoDirectoryDisplays({prisma,actor:req.user,userIds:users.map(user=>user.id)});
     return res.json({
-      fixed: users.map(formatFixedMember),
+      fixed: users.map(user=>({...formatFixedMember(user),gestaoReference:gestao.get(user.id)||null})),
       freelas: freelas.map(formatFreelaMember)
     });
   } catch (error) {
@@ -291,6 +294,8 @@ export const saveFixedMember = async (req, res) => {
         error: 'Você não tem permissão para atribuir este nível de acesso.'
       });
     }
+
+    const gestaoLink = await prepareTeamGestaoLink({ actor, data, role: requestedRole });
 
     if (data.id) {
       const existing = await prisma.user.findFirst({
@@ -399,6 +404,8 @@ export const saveFixedMember = async (req, res) => {
           }
         });
 
+        await attachTeamGestaoLink(tx, { actor, member: userRecord, link: gestaoLink });
+
         return tx.user.findUnique({
           where: { id: existing.id },
           include: { staffProfile: true }
@@ -489,6 +496,8 @@ export const saveFixedMember = async (req, res) => {
           details: { role: requestedRole, sector, position, schedule, portalAccessEnabled: plan.portalEnabled }
         }
       });
+
+      await attachTeamGestaoLink(tx, { actor, member: userRecord, link: gestaoLink });
 
       return userRecord;
     });

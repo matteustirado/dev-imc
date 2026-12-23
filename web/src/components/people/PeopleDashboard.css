@@ -13,6 +13,7 @@
 .people-dashboard-empty{align-items:center;text-align:center;padding:2rem 1rem}
 .people-dashboard-empty h2,.people-dashboard-info h2,.people-dashboard-integration-card h2{font-weight:700;font-size:1.06rem}
 .people-dashboard-empty p,.people-dashboard-info p{font-size:.84rem;color:var(--close-muted);max-width:60ch}
+.people-dashboard-info .people-directory-intro{max-width:none;width:100%}
 .people-dashboard-state{display:inline-flex;align-self:flex-start;padding:.28rem .65rem;border-radius:2rem;background:var(--close-control);border:1px solid var(--close-line);color:var(--close-ink);font-size:.72rem;font-weight:650}
 .people-dashboard-empty .people-dashboard-state{align-self:center}
 .people-dashboard-search{max-width:26rem;align-self:flex-end;width:100%}
@@ -41,6 +42,7 @@
  .people-dashboard-module .people-legacy-header .people-header-actions{gap:.35rem}
 }
 @media(max-width:63.999rem){
+ .people-dashboard-info .people-directory-intro{display:none}
  .workspace-frame:has(.people-dashboard-module[data-open]:not([data-morph-phase])) .people-dashboard{visibility:hidden}
  .people-dashboard-module .people-client-grid{display:flex;flex-direction:column}
  .people-dashboard-module .people-client-detail{flex:1}

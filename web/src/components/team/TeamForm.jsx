@@ -1,4 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { Camera, IdCard, UserCog, Shield, Fingerprint, ChevronDown, Contact, Wifi, Lock, Info, Monitor, X } from 'lucide-react';
 import { useNfcReader } from '../../hooks/useNfcReader';
 import { resolveConsumptionProfile, resolveAdministrativeProfile } from '../../utils/rbac';
@@ -114,8 +117,33 @@ export function TeamForm({
   sectorOptions,
   shiftOptions,
   releaseOptions = [],
-  sectorPositions
+  sectorPositions, peopleAccess = false, formActive = false
 }) {
+  const {user}=useAuth();
+  const canLink = peopleAccess && formActive && actorRole === 'ADMIN' && formData.role !== 'DEVELOPER';
+  const official = useQuery({queryKey:['solides','access-options',user?.id,user?.unitId],enabled:canLink,retry:false,gcTime:0,
+    queryFn:async({signal})=>{
+      const {data:status}=await api.get('/solides/status',{signal,skipGlobalErrorBanner:true});
+      if(!status?.gestao?.linksEnabled)return {enabled:false,items:[]};
+      const items=[];
+      for(let page=1;page<=100;page++){
+        const {data}=await api.get('/solides/gestao/collaborators',{params:{page,pageSize:100},signal,skipGlobalErrorBanner:true});
+        if(!data?.linksAvailable||!Array.isArray(data.items))throw new Error('Diretório indisponível');
+        items.push(...data.items);
+        if(!data.hasMore)return {enabled:true,items};
+      }
+      throw new Error('Diretório incompleto');
+    }});
+  const sameName=(a,b)=>String(a||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR')===String(b||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('pt-BR');
+  const sourceRows=official.data?.items||[];
+  const currentLink=formData.id?sourceRows.find(row=>row.link?.userId===formData.id):null;
+  const sourceOptions=sourceRows.filter(row=>row.active===true&&!row.link&&(!formData.id||sameName(row.name,formData.name)));
+  const selectedSource=sourceRows.find(row=>row.externalId===formData.gestaoExternalId);
+  const selectSource=externalId=>{
+    const selected=sourceOptions.find(row=>row.externalId===externalId);
+    setFormData(prev=>({ ...prev,gestaoExternalId:selected?.externalId||'',gestaoLinkConfirmed:Boolean(selected),
+      ...(selected&&!prev.id?{name:selected.name,nickname:selected.name.split(' ')[0],role:'NONE',portalAccessEnabled:false,username:'',password:''}:!selected&&!prev.id&&prev.gestaoExternalId?{name:'',nickname:'',username:'',password:'',role:'NONE',portalAccessEnabled:false}:{})}));
+  };
   const fileInputRef = useRef(null);
   const formScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0 });
@@ -292,6 +320,14 @@ export function TeamForm({
         className="flex flex-col gap-6 overflow-y-auto no-scrollbar pr-2 pb-10 cursor-grab active:cursor-grabbing"
       >
 
+        {peopleAccess&&formActive&&!canLink&&formData.gestaoReference&&<div className="surface-solid rounded-3xl p-4 flex flex-col gap-1 mt-2"><strong className="text-sm">Sólides Gestão · Vinculado</strong><span className="text-xs text-ink-muted">{[formData.gestaoReference.name,formData.gestaoReference.position,formData.gestaoReference.sector].filter(Boolean).join(' · ')}</span></div>}
+        {canLink&&<div className="surface-solid rounded-3xl p-4 flex flex-col gap-3 shadow-sm mt-2">
+          {official.isPending?<span className="text-xs text-ink-muted">Consultando colaboradores da Sólides…</span>:official.isError?<span className="text-xs text-danger">Diretório indisponível. Não é possível confirmar um novo vínculo.</span>:official.data?.enabled&&(
+            currentLink?<div className="text-sm"><strong>Sólides Gestão · {currentLink.link.status==='linked'?'Vinculado':'Revalidar vínculo'}</strong><p className="text-xs text-ink-muted mt-1">{currentLink.name}{currentLink.position?' · '+currentLink.position:''}{currentLink.department?' · '+currentLink.department:''}</p></div>:
+            <><CustomSelect label="Origem do acesso" value={formData.gestaoExternalId||'AVULSA'} options={[{value:'AVULSA',label:'Conta avulsa (sem Sólides)'},...sourceOptions.map(row=>({value:row.externalId,label:row.name}))]} onChange={selectSource}/>
+            {selectedSource&&<p className="text-xs text-ink-muted">Sólides: {[selectedSource.position,selectedSource.department].filter(Boolean).join(' · ')||'Cargo/setor não informados'}. Configure a permissão operacional separadamente. Salvar confirma o vínculo.</p>}</>
+          )}
+        </div>}
         <div className="surface-solid rounded-3xl p-6 flex flex-col gap-5 shadow-sm mt-2">
           <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-solid-border pb-3 pointer-events-none">
             <IdCard size={16} className="text-accent" /> Dados Pessoais
@@ -326,7 +362,7 @@ export function TeamForm({
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-ink-muted pointer-events-none">Nome Completo</label>
-                  <input type="text" required value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder={isSystemTerminal ? 'Ex: Totem Autoatendimento Salão' : 'Ex: João da Silva'} className="pos-input font-semibold" />
+                  <input type="text" required readOnly={Boolean(formData.gestaoExternalId&&!formData.id)} value={formData.name || ''} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder={isSystemTerminal ? 'Ex: Totem Autoatendimento Salão' : 'Ex: João da Silva'} className="pos-input font-semibold" />
                 </div>
               </div>
 
