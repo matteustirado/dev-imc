@@ -29,6 +29,23 @@ export function inferSponsorTiming(segments, durationSec) {
   return { status: 'suggested', startSec, endSec, source: 'SponsorBlock' };
 }
 
+export function findCinematicSegments(segments, durationSec) {
+  if (!Array.isArray(segments) || !Number.isInteger(durationSec) || durationSec < 1) return [];
+  const ranges=segments.slice(0,100).flatMap(item=>{
+    if(item?.category!=='music_offtopic'||(item.actionType&&item.actionType!=='skip')) return [];
+    if(!Number.isFinite(item.videoDuration)||Math.abs(item.videoDuration-durationSec)>2) return [];
+    const [a,b]=Array.isArray(item.segment)?item.segment:[];
+    if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>durationSec+2) return [];
+    return [[a,Math.min(b,durationSec)]];
+  }).sort((a,b)=>a[0]-b[0]);
+  const merged=[];
+  for(const range of ranges){
+    const prev=merged.at(-1);
+    if(prev&&range[0]<=prev[1])prev[1]=Math.max(prev[1],range[1]);
+    else merged.push([...range]);
+  }
+  return merged.filter(([a,b])=>a>5 && b<durationSec-5 && b-a>30);
+}
 export async function lookupSponsorTiming(youtubeId, durationSec, { fetchImpl = fetch, enabled = process.env.DJ_SPONSORBLOCK_ENABLED === 'true' } = {}) {
   if (!enabled) return { status: 'disabled' };
   if (!/^[A-Za-z0-9_-]{11}$/.test(youtubeId) || !Number.isInteger(durationSec) || durationSec < 1) return { status: 'none' };
@@ -56,7 +73,11 @@ export async function lookupSponsorTiming(youtubeId, durationSec, { fetchImpl = 
       const rows = await response.json();
       if (!Array.isArray(rows)) return { status: 'unavailable' };
       const entry = rows.find(row => row?.videoID === youtubeId);
-      if (entry) result = inferSponsorTiming(entry.segments, durationSec);
+      if (entry) {
+        result = inferSponsorTiming(entry.segments, durationSec);
+        const cinematicSegments=findCinematicSegments(entry.segments,durationSec);
+        if(cinematicSegments.length) result={...result,cinematicSegments};
+      }
     }
     if (cache.size >= 1000) cache.delete(cache.keys().next().value);
     cache.set(key, { result, expires: Date.now()+86400000 });

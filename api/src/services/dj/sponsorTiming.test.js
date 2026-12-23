@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inferSponsorTiming, lookupSponsorTiming } from './sponsorTiming.js';
+import { inferSponsorTiming, lookupSponsorTiming, findCinematicSegments } from './sponsorTiming.js';
 
 const segment = (a,b,category='music_offtopic', videoDuration=240) => ({segment:[a,b],category,videoDuration,actionType:'skip'});
 test('suggests only peripheral cuts and rounds conservatively', () => {
@@ -28,4 +28,11 @@ test('looks up exact ID rather than other videos in hash prefix; caches result',
   assert.equal((await lookupSponsorTiming('dQw4w9WgXcQ',240,options)).startSec,12);
   assert.equal((await lookupSponsorTiming('dQw4w9WgXcQ',240,options)).startSec,12);
   assert.equal(calls,1);
+});
+
+test('indicates only sustained music-offtopic segments in the middle', () => {
+  assert.deepEqual(findCinematicSegments([segment(0,45),segment(60,80),segment(80,93),segment(130,159),segment(180,230,'outro'),segment(190,240)],240),[[60,93]]);
+});
+test('ignores stale and unknown nonmusic labels', () => {
+  assert.deepEqual(findCinematicSegments([segment(40,80,'music_offtopic',260),segment(60,100,'intro'),segment(60,100,'sponsor')],240),[]);
 });

@@ -26,6 +26,7 @@ export function DjTrackModal({track=null,onClose,inspectMutation,createMutation,
   const [warnings,setWarnings] = useState([]);
   const [timingStatus,setTimingStatus] = useState(null);
   const [timingSuggestion,setTimingSuggestion] = useState(null);
+  const [cinematicSegments,setCinematicSegments] = useState([]);
   const [alreadyExists,setAlreadyExists] = useState(false);
   const [error,setError] = useState('');
 
@@ -39,6 +40,7 @@ export function DjTrackModal({track=null,onClose,inspectMutation,createMutation,
         const suggestion=meta.timingSuggestion;
         setTimingStatus(suggestion?.status||null);
         setTimingSuggestion(suggestion?.status==='suggested'?suggestion:null);
+        setCinematicSegments(suggestion?.cinematicSegments||[]);
         setStart(formatDuration(suggestion?.status==='suggested'?suggestion.startSec:0));
         setEnd(suggestion?.status==='suggested'&&suggestion.endSec!=null?formatDuration(suggestion.endSec):'');
         setWarnings(meta.warnings||[]);setAlreadyExists(Boolean(data.alreadyExists));
@@ -67,9 +69,11 @@ export function DjTrackModal({track=null,onClose,inspectMutation,createMutation,
     }
   };
   const isSaving=createMutation.isPending||updateMutation.isPending;
+  const finalStart=position(start),finalEnd=end.trim()?position(end):durationSec;
+  const cinematicWarning=cinematicSegments.some(([a,b])=>a>finalStart+5&&b<finalEnd-5&&b-a>30);
   return <form onSubmit={save} className="dj-track-editor flex-1 min-h-0 flex flex-col relative">
     <div {...drag} className="dj-track-form-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar flex flex-col gap-3">
-      {!isEditing&&<div className="flex flex-col gap-1.5"><label className="text-xs font-semibold" htmlFor="dj-youtube-url">URL ou ID do YouTube</label><div className="flex gap-2 items-center"><input id="dj-youtube-url" className="pos-input min-w-0 flex-1" value={youtubeUrl} disabled={inspectMutation.isPending} onChange={e=>{setYoutubeUrl(e.target.value);setTimingStatus(null);setTimingSuggestion(null);setDurationSec(0);setThumbnailUrl(null);setStart('0:00');setEnd('');setAlreadyExists(false);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();inspect();}}} placeholder="https://www.youtube.com/watch?v=..."/><button type="button" disabled={!youtubeUrl.trim()||inspectMutation.isPending} onClick={inspect} className="btn-primary h-11! px-4! flex items-center gap-1.5 text-xs!">{inspectMutation.isPending?<Loader2 size={14} className="animate-spin"/>:<Search size={15}/>} Buscar</button></div></div>}
+      {!isEditing&&<div className="flex flex-col gap-1.5"><label className="text-xs font-semibold" htmlFor="dj-youtube-url">URL ou ID do YouTube</label><div className="flex gap-2 items-center"><input id="dj-youtube-url" className="pos-input min-w-0 flex-1" value={youtubeUrl} disabled={inspectMutation.isPending} onChange={e=>{setYoutubeUrl(e.target.value);setTimingStatus(null);setTimingSuggestion(null);setCinematicSegments([]);setDurationSec(0);setThumbnailUrl(null);setStart('0:00');setEnd('');setAlreadyExists(false);}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();inspect();}}} placeholder="https://www.youtube.com/watch?v=..."/><button type="button" disabled={!youtubeUrl.trim()||inspectMutation.isPending} onClick={inspect} className="btn-primary h-11! px-4! flex items-center gap-1.5 text-xs!">{inspectMutation.isPending?<Loader2 size={14} className="animate-spin"/>:<Search size={15}/>} Buscar</button></div></div>}
       {thumbnailUrl&&<div className="dj-track-preview"><img src={thumbnailUrl} alt={title||'Capa da música'}/><div className="dj-track-preview-caption min-w-0"><strong className="block text-sm truncate">{title||'Sem título'}</strong><small className="block opacity-70">{artist||'Sem artista'} · {formatDuration(durationSec)}</small>{youtubeUrl&&<a href={youtubeUrl} target="_blank" rel="noreferrer" className="text-xs text-accent flex items-center gap-1 mt-1">YouTube <ExternalLink size={12}/></a>}</div></div>}
       {warnings.length>0&&<div className="bg-warning-soft text-warning rounded-xl p-3 text-xs">{warnings.map((message,i)=><div key={i}>{message}</div>)}</div>}
       {error&&<div className="bg-danger-soft text-danger rounded-xl p-3 flex items-center gap-2 text-xs"><AlertTriangle size={16}/>{error}</div>}
@@ -84,6 +88,7 @@ export function DjTrackModal({track=null,onClose,inspectMutation,createMutation,
             <label className="flex flex-col gap-1 text-xs font-semibold">Início<input value={start} disabled={inspectMutation.isPending} onChange={e=>{setStart(e.target.value);setTimingStatus('manual');}} placeholder="0:00" maxLength={12} className="pos-input text-center tabular-nums"/></label>
             <label className="flex flex-col gap-1 text-xs font-semibold">Fim<input value={end} disabled={inspectMutation.isPending} onChange={e=>{setEnd(e.target.value);setTimingStatus('manual');}} placeholder={durationSec?formatDuration(durationSec):'Final da faixa'} maxLength={12} className="pos-input text-center tabular-nums"/></label>
           </div>
+          {cinematicWarning&&<div role="status" className="flex items-center gap-2 rounded-lg bg-warning-soft text-warning p-2 text-xs"><AlertTriangle size={15} className="shrink-0"/><span><strong>Música não indicada.</strong> Trecho sem música de mais de 30 segundos no meio do clipe.</span></div>}
           {inspectMutation.isPending ? <div role="status" className="flex items-center gap-2 text-xs opacity-70"><Loader2 size={14} className="animate-spin"/> Consultando os tempos da música…</div> :
             timingStatus==='suggested' ? <div className="flex flex-wrap items-center justify-between gap-1 text-xs"><span>Sugestão: <a className="underline" href="https://sponsor.ajay.app/" target="_blank" rel="noreferrer">SponsorBlock</a></span><button type="button" className="voucher-secondary" onClick={()=>{setStart('0:00');setEnd('');setTimingStatus('manual');}}>Usar duração inteira</button></div> :
             timingStatus==='manual'&&timingSuggestion ? <button type="button" className="voucher-secondary self-start" onClick={()=>{setStart(formatDuration(timingSuggestion.startSec));setEnd(timingSuggestion.endSec==null?'':formatDuration(timingSuggestion.endSec));setTimingStatus('suggested');}}>Restaurar sugestão</button> :

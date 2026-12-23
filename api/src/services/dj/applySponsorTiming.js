@@ -12,8 +12,10 @@ async function main() {
   if (!actor?.isActive || !actor.unit.isActive || actor.role !== 'DEVELOPER') throw Error('Conta DEV ativa necessária.');
   const {unitId,id:actorId} = actor;
   const results = {eligible:0,applied:0,skipped:0};
+  const latest = new Map();
+  for(const row of rows) if(!['busy','unavailable'].includes(row.status)) latest.set(row.youtubeId,row);
   const unique = new Map();
-  for (const row of rows) {
+  for (const row of latest.values()) {
     if (row.status!=='suggested' || row.source!=='SponsorBlock') continue;
     if (!/^[A-Za-z0-9_-]{11}$/.test(row.youtubeId)) throw Error('ID inválido.');
     validateTrackTiming(row.durationSec,row.startSec,row.endSec);
