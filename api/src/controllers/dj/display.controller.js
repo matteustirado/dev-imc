@@ -26,6 +26,7 @@ const reportFailureSchema = z.object({
   trackId: z.string().uuid('ID de faixa inválido.'),
   queueItemId: z.string().uuid().nullable().optional(),
   isPreload: z.boolean().optional(),
+  startedAt: z.string().datetime().nullable().optional(),
   errorCode: z.union([z.string(), z.number()]).nullable().optional(),
   errorMessage: z.string().max(240).nullable().optional()
 });
@@ -88,6 +89,7 @@ export const postDisplayFailure = async (req, res) => {
       trackId: parsed.data.trackId,
       queueItemId: parsed.data.queueItemId || null,
       isPreload: Boolean(parsed.data.isPreload),
+      startedAt: parsed.data.startedAt ?? null,
       errorCode: parsed.data.errorCode ?? null,
       errorMessage: parsed.data.errorMessage || null
     });

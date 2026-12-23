@@ -1,5 +1,6 @@
 import prisma from '../../config/db.js';
 import { effectiveDuration } from './trackTiming.js';
+import { isPermanentClipFailure, matchesDisplayFailure, resumeOffsetSeconds } from './failurePolicy.js';
 import { matchesPlayback, recordPlaybackSample, getPlaybackTimeline, getWatchdogDeadline } from './playbackClock.js';
 import { broadcastPublicSiteUpdate } from '../publicEvents.service.js';
 import { formatRioIsoTimestamp, getRioDateString } from '../../utils/siteDefaults.js';
@@ -22,6 +23,7 @@ const unitLocks = new Map();
 const advanceTimers = new Map();
 const displaySamples = new Map();
 const graceTimers = new Map();
+const offlinePausedTracks = new Map();
 const nowPlayingCaches = new Map();
 
 function withUnitLock(unitId, task) {
@@ -396,7 +398,7 @@ async function advancePlaybackInternal(
     expectedStartedAt = null,
     actorId = null,
     excludeTrackIds = [],
-    forcePlaylistId = null
+    forcePlaylistId = null, failedTrackUnavailable = false
   } = {}
 ) {
   return withUnitLock(unitId, async () => {
@@ -420,6 +422,12 @@ async function advancePlaybackInternal(
       }
 
       const now = new Date();
+      if(reason==='FAILED'&&!matchesDisplayFailure(state,{trackId:expectedTrackId,startedAt:expectedStartedAt}))return {skippedAsStale:true};
+      let markedUnavailable=false;
+      if(reason==='FAILED'&&failedTrackUnavailable&&expectedTrackId){
+        const changed=await tx.djTrack.updateMany({where:{id:expectedTrackId,unitId,status:'ACTIVE'},data:{status:'UNAVAILABLE'}});
+        markedUnavailable=changed.count>0;
+      }
 
       if (state.currentQueueItem && forcePlaylistId && state.currentQueueItem.source === 'JUKEBOX') {
         await tx.djQueueItem.update({ where: {id:state.currentQueueItem.id}, data:{status:'PENDING',startedAt:null} });
@@ -537,7 +545,7 @@ async function advancePlaybackInternal(
             startedAt: null
           }
         });
-        return { skippedAsStale: false, hasTrack: false };
+        return { skippedAsStale: false, hasTrack: false, markedUnavailable };
       }
 
       await tx.djTrack.update({
@@ -568,9 +576,10 @@ async function advancePlaybackInternal(
         }
       });
 
-      return { skippedAsStale: false, hasTrack: true };
+      return { skippedAsStale: false, hasTrack: true, markedUnavailable };
     });
 
+    if(outcome.markedUnavailable)emitToAllDjClients(unitId,'dj_tracks_updated',{action:'marked_unavailable',trackId:expectedTrackId});
     for (const checkInId of refundedCheckIns) {
       emitConsumptionUpdated(unitId, { source: 'dj_jukebox_refund', checkInId });
     }
@@ -586,6 +595,7 @@ async function advancePlaybackInternal(
 }
 
 export async function startPlayback({ unitId, actorId }) {
+  offlinePausedTracks.delete(unitId);
   return withUnitLock(unitId, async () => {
     const settings = await getOrCreateDjSettings(unitId);
     if (!settings.djEnabled) {
@@ -650,6 +660,7 @@ export async function startPlayback({ unitId, actorId }) {
 }
 
 export async function pausePlayback({ unitId, actorId }) {
+  offlinePausedTracks.delete(unitId);
   return withUnitLock(unitId, async () => {
     clearAdvanceTimer(unitId);
 
@@ -945,6 +956,20 @@ export async function handleDisplayConnected(unitId) {
       return;
     }
 
+    const offline=offlinePausedTracks.get(unitId);
+    if(offline&&snapshot.currentTrack?.id===offline.trackId){
+      const resumed=await withUnitLock(unitId,async()=>{
+        const state=await prisma.djPlaybackState.findUnique({where:{unitId},include:STATE_INCLUDE});
+        if(!state||state.isPlaying||state.currentTrackId!==offline.trackId||!isTrackEligibleNow(state.currentTrack)||!hasConnectedDisplay(unitId))return false;
+        const elapsed=resumeOffsetSeconds(state.currentTrack,displaySamples.get(unitId),offline.startedAt);
+        await prisma.djPlaybackState.update({where:{unitId},data:{isPlaying:true,startedAt:new Date(Date.now()-elapsed*1000)}});
+        displaySamples.delete(unitId);offlinePausedTracks.delete(unitId);
+        await broadcastConductorState(unitId,'display_reconnected_resumed');
+        return true;
+      });
+      if(resumed)return;
+    }
+    offlinePausedTracks.delete(unitId);
     if (snapshot.activePlaylist || snapshot.queue.length > 0) {
       await advancePlaybackInternal(unitId, { reason: 'ENDED' });
     }
@@ -966,6 +991,8 @@ export function handleDisplayDisconnected(unitId) {
 
     withUnitLock(unitId, async () => {
       clearAdvanceTimer(unitId);
+      const state=await prisma.djPlaybackState.findUnique({where:{unitId},select:{isPlaying:true,currentTrackId:true,startedAt:true}});
+      if(state?.isPlaying&&state.currentTrackId)offlinePausedTracks.set(unitId,{trackId:state.currentTrackId,startedAt:state.startedAt});
       await prisma.djPlaybackState.updateMany({
         where: { unitId, isPlaying: true },
         data: { isPlaying: false }
@@ -1018,17 +1045,21 @@ export async function handleDisplayFailure({
   trackId,
   queueItemId = null,
   isPreload = false,
+  startedAt = null,
   errorCode = null,
   errorMessage = null
 }) {
   const cleanMsg = String(errorMessage || errorCode || 'Vídeo indisponível no player').slice(0, 200);
 
+  const permanent=isPermanentClipFailure(errorCode,errorMessage);
   if (isPreload) {
     return withUnitLock(unitId, async () => {
       let refundedCheckInId = null;
 
-      await prisma.$transaction(async (tx) => {
-        if (trackId) {
+      const handled=await prisma.$transaction(async (tx) => {
+        const state=await getOrCreatePlaybackState(tx,unitId);
+        if(!matchesDisplayFailure(state,{trackId,isPreload:true}))return false;
+        if (trackId && permanent) {
           await tx.djTrack.updateMany({
             where: { id: trackId, unitId },
             data: { status: 'UNAVAILABLE' }
@@ -1037,7 +1068,7 @@ export async function handleDisplayFailure({
 
         const pendingTarget = queueItemId
           ? await tx.djQueueItem.findFirst({
-              where: { id: queueItemId, unitId, status: 'PENDING' }
+              where: { id: queueItemId, trackId, unitId, status: 'PENDING' }
             })
           : trackId
             ? await tx.djQueueItem.findFirst({
@@ -1068,7 +1099,6 @@ export async function handleDisplayFailure({
           }
         }
 
-        const state = await getOrCreatePlaybackState(tx, unitId);
         const effectivePlaylistId = state.manualPlaylistId || state.activePlaylistId || null;
         const nextPlan = await computeNextTrackInTx(tx, {
           unitId,
@@ -1081,36 +1111,26 @@ export async function handleDisplayFailure({
           where: { unitId },
           data: { nextTrackId: nextPlan.nextTrackId }
         });
+        return true;
       });
 
+      if(!handled)return buildConductorSnapshot(unitId);
       if (refundedCheckInId) {
         emitConsumptionUpdated(unitId, { source: 'dj_preload_failure', checkInId: refundedCheckInId });
       }
 
-      emitToAllDjClients(unitId, 'dj_tracks_updated', {
-        action: 'marked_unavailable',
-        trackId
-      });
+      if(permanent)emitToAllDjClients(unitId,'dj_tracks_updated',{action:'marked_unavailable',trackId});
 
       return broadcastConductorState(unitId, 'preload_failure_recovered');
     });
   }
 
-  if (trackId) {
-    await prisma.djTrack.updateMany({
-      where: { id: trackId, unitId },
-      data: { status: 'UNAVAILABLE' }
-    });
-    emitToAllDjClients(unitId, 'dj_tracks_updated', {
-      action: 'marked_unavailable',
-      trackId
-    });
-  }
-
-  return advancePlaybackInternal(unitId, {
-    reason: 'FAILED',
-    expectedTrackId: trackId || null,
-    excludeTrackIds: trackId ? [trackId] : []
+  return advancePlaybackInternal(unitId,{
+    reason:'FAILED',
+    expectedTrackId:trackId||null,
+    expectedStartedAt:startedAt,
+    failedTrackUnavailable:permanent,
+    excludeTrackIds:trackId?[trackId]:[]
   });
 }
 

@@ -1,7 +1,7 @@
 import { hasActiveBlock, blockFields } from '../clientBlockValidity.service.js';
 import { formatClientAvatarForStaff } from '../clientAvatar.service.js';
 import { z } from 'zod';
-import { quotaRetryAt, remainingWaitMinutes, rememberCooldown } from './jukeboxAvailability.js';
+import { quotaRetryAt, remainingWaitMinutes, buildCooldownSets, resolveTrackBlock } from './jukeboxAvailability.js';
 import prisma from '../../config/db.js';
 import { getRioDateString } from '../../utils/siteDefaults.js';
 import {
@@ -35,15 +35,6 @@ function toCents(value) {
 
 function fromCents(cents) {
   return Number((cents / 100).toFixed(2));
-}
-
-function normalizeArtist(raw) {
-  return String(raw || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
 }
 
 function getRioWeekday(date = new Date()) {
@@ -85,8 +76,6 @@ async function computeCooldownSets(tx, unitId, settings, now = new Date()) {
   const artistCooldownMs = Math.max(0, Number(settings.artistCooldownMin || 0)) * 60 * 1000;
   const maxLookbackMs = Math.max(trackCooldownMs, artistCooldownMs);
 
-  const trackCutoff = trackCooldownMs > 0 ? new Date(now.getTime() - trackCooldownMs) : null;
-  const artistCutoff = artistCooldownMs > 0 ? new Date(now.getTime() - artistCooldownMs) : null;
   const maxCutoff = maxLookbackMs > 0 ? new Date(now.getTime() - maxLookbackMs) : null;
 
   const [playback, pendingQueue, recentQueue, recentlyPlayedTracks] = await Promise.all([
@@ -131,50 +120,10 @@ async function computeCooldownSets(tx, unitId, settings, now = new Date()) {
       : Promise.resolve([])
   ]);
 
-  const blockedTrackReasons = new Map();
-  const blockedArtistReasons = new Map();
-  const blockedTrackUntil = new Map();
-  const blockedArtistUntil = new Map();
-
-  if (playback?.isPlaying && playback.currentTrackId) {
-    blockedTrackReasons.set(playback.currentTrackId, 'PLAYING_NOW');
-    if (artistCooldownMs > 0 && playback.currentTrack?.artist) {
-      blockedArtistReasons.set(normalizeArtist(playback.currentTrack.artist), 'ARTIST_COOLDOWN');
-    }
-  }
-
-  for (const item of pendingQueue) {
-    if (!blockedTrackReasons.has(item.trackId)) {
-      blockedTrackReasons.set(item.trackId, 'IN_QUEUE');
-    }
-    if (artistCooldownMs > 0 && item.track?.artist) {
-      const key = normalizeArtist(item.track.artist);
-      if (!blockedArtistReasons.has(key)) {
-        blockedArtistReasons.set(key, 'ARTIST_COOLDOWN');
-      }
-    }
-  }
-
-  for (const item of recentQueue) {
-    const refTime = item.startedAt || item.createdAt;
-    if (trackCutoff && refTime >= trackCutoff) {
-      rememberCooldown(blockedTrackReasons, blockedTrackUntil, item.trackId, 'TRACK_COOLDOWN', refTime.getTime() + trackCooldownMs);
-    }
-    if (artistCutoff && refTime >= artistCutoff && item.track?.artist) {
-      rememberCooldown(blockedArtistReasons, blockedArtistUntil, normalizeArtist(item.track.artist), 'ARTIST_COOLDOWN', refTime.getTime() + artistCooldownMs);
-    }
-  }
-
-  for (const track of recentlyPlayedTracks) {
-    if (trackCutoff && track.lastPlayedAt >= trackCutoff) {
-      rememberCooldown(blockedTrackReasons, blockedTrackUntil, track.id, 'TRACK_COOLDOWN', track.lastPlayedAt.getTime() + trackCooldownMs);
-    }
-    if (artistCutoff && track.lastPlayedAt >= artistCutoff) {
-      rememberCooldown(blockedArtistReasons, blockedArtistUntil, normalizeArtist(track.artist), 'ARTIST_COOLDOWN', track.lastPlayedAt.getTime() + artistCooldownMs);
-    }
-  }
-
-  return { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil };
+  return buildCooldownSets(
+    { playback, pendingQueue, recentQueue, recentlyPlayedTracks },
+    { trackCooldownMs, artistCooldownMs, nowMs: now.getTime() }
+  );
 }
 
 export async function getJukeboxBootstrap(unitId, req = null) {
@@ -226,7 +175,7 @@ export async function getJukeboxBootstrap(unitId, req = null) {
     })
   ]);
 
-  const { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil } = await computeCooldownSets(
+  const cooldowns = await computeCooldownSets(
     prisma,
     unitId,
     settingsRecord,
@@ -238,9 +187,7 @@ export async function getJukeboxBootstrap(unitId, req = null) {
   const eligibleTracks = allTracks
     .filter((t) => isTrackEligibleForJukebox(t, now))
     .map((track) => {
-      const trackReason = blockedTrackReasons.get(track.id) || null;
-      const artistReason = blockedArtistReasons.get(normalizeArtist(track.artist)) || null;
-      const blockReason = trackReason || artistReason || null;
+      const block = resolveTrackBlock(track, cooldowns);
       return {
         id: track.id,
         youtubeId: track.youtubeId,
@@ -249,8 +196,8 @@ export async function getJukeboxBootstrap(unitId, req = null) {
         thumbnailUrl: track.thumbnailUrl || null,
         durationSec: track.durationSec || 0,
         playCount: track.playCount || 0,
-        blockReason,
-        blockUntilMs: (trackReason ? blockedTrackUntil.get(track.id) : blockedArtistUntil.get(normalizeArtist(track.artist))) || null
+        blockReason: block?.reason ?? null,
+        blockUntilMs: block?.untilMs ?? null
       };
     });
 
@@ -522,33 +469,32 @@ export async function submitJukeboxRequest({ unitId, actorId, payload }) {
       };
     }
 
-    const { blockedTrackReasons, blockedArtistReasons, blockedTrackUntil, blockedArtistUntil } = await computeCooldownSets(
+    const cooldowns = await computeCooldownSets(
       tx,
       unitId,
       settings,
       now
     );
 
-    const trackBlock = blockedTrackReasons.get(track.id);
-    if (trackBlock === 'PLAYING_NOW') {
+    const block = resolveTrackBlock(track, cooldowns);
+    if (block?.reason === 'PLAYING_NOW') {
       throw { status: 409, message: 'Esta música já está tocando agora no telão.' };
     }
-    if (trackBlock === 'IN_QUEUE') {
+    if (block?.reason === 'IN_QUEUE') {
       throw { status: 409, message: 'Esta música já está aguardando na fila.' };
     }
-    if (trackBlock === 'TRACK_COOLDOWN') {
+    if (block?.reason === 'TRACK_COOLDOWN') {
       throw {
         status: 409,
-        message: `Esta música tocou recentemente. Aguarde ${remainingWaitMinutes(blockedTrackUntil.get(track.id), now.getTime())} min para pedir novamente.`
+        message: `Esta música tocou recentemente. Aguarde ${remainingWaitMinutes(block.untilMs, now.getTime())} min para pedir novamente.`
       };
     }
 
-    const artistBlock = blockedArtistReasons.get(normalizeArtist(track.artist));
-    if (artistBlock === 'ARTIST_COOLDOWN') {
+    if (block?.reason === 'ARTIST_COOLDOWN') {
       throw {
         status: 409,
-        message: blockedArtistUntil.has(normalizeArtist(track.artist))
-          ? `Este artista tocou recentemente. Aguarde ${remainingWaitMinutes(blockedArtistUntil.get(normalizeArtist(track.artist)), now.getTime())} min.`
+        message: block.untilMs !== null
+          ? `Este artista tocou recentemente. Aguarde ${remainingWaitMinutes(block.untilMs, now.getTime())} min.`
           : 'Este artista está tocando ou na fila. Aguarde a reprodução terminar.'
       };
     }
