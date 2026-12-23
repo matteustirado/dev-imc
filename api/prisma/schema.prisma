@@ -62,6 +62,7 @@ model Unit {
   djPlaybackState            DjPlaybackState?
   djSuggestions              DjSuggestion[]
   solidesGestaoLinks          SolidesGestaoLink[]
+  solidesDpLinks             SolidesDpLink[]
 }
 
 model User {
@@ -125,6 +126,7 @@ model User {
   chatGroupInvites          ChatGroupInvite[]
   chatGroupMessages         ChatGroupMessage[]
   solidesGestaoLinks         SolidesGestaoLink[]
+  solidesDpLinks             SolidesDpLink[]
 }
 
 model UserPreference {
@@ -2267,6 +2269,23 @@ enum DirectPrintStatus {
   UNKNOWN
 }
 
+
+model SolidesDpLink {
+  id                String   @id @default(uuid())
+  unitId            String
+  userId            String
+  dpExternalId      String   @db.VarChar(20)
+  companyExternalId String   @db.VarChar(20)
+  providerBinding   String   @db.VarChar(64)
+  approvedById      String
+  approvedAt        DateTime @default(now())
+  verifiedAt        DateTime
+  unit              Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([unitId, userId])
+  @@unique([unitId, dpExternalId])
+  @@index([userId])
+}
 
 model SolidesGestaoLink {
   id               String   @id @default(uuid())

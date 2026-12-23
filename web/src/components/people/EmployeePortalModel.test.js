@@ -15,6 +15,7 @@ test('employees with genuine session may open the personal portal, but terminals
 test('integration presentation fails closed without a known server status', () => {
   assert.equal(employeePortalStatus({ pending: true }), 'checking');
   assert.equal(employeePortalStatus({ data: { status: 'link_required' } }), 'link_required');
+  assert.equal(employeePortalStatus({ data: { status: 'linked', livePunchSupported: false } }), 'linked');
   assert.equal(employeePortalStatus({ data: { status: 'unconfigured' } }), 'unconfigured');
   assert.equal(employeePortalStatus({ data: { status: 'connected', livePunchSupported: true } }), 'unavailable');
   assert.equal(employeePortalStatus({ data: null }), 'unavailable');

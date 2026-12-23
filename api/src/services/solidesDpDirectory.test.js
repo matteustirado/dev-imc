@@ -106,3 +106,19 @@ test('employer-level catalog without row company is allowed only when token list
   else await assert.rejects(()=>reader.dpCatalog(actor,'work-schedules',{}),{code:'INVALID_PROVIDER_RESPONSE'});
  }
 });
+
+test('official cross-provider reconciliation excludes other units and does not return raw identifiers',async()=>{
+ const options={...env,SOLIDES_GESTAO_TOKEN:'rh-demo-token',SOLIDES_GESTAO_UNIT_NAME:'Demo'};
+ const reader=createSolidesReader({env:options,fetchImpl:async url=>{
+  if(url.pathname==='/companies/cnpj')return json(company);
+  if(url.pathname==='/employee/find-all')return json(page([row(1,10,{cpf:'52998224725',name:'Pessoa A'}),row(2,11,{cpf:'11144477735',name:'Pessoa B'})]));
+  if(url.pathname.endsWith('/colaboradores'))return json([
+    {id:101,name:'Pessoa A',active:true,idNumber:'52998224725',unity:{name:'Demo'}},
+    {id:102,name:'Pessoa B',active:true,idNumber:'11144477735',unity:{name:'Outra unidade'}}
+  ]);
+  assert.fail('Unexpected endpoint');
+ }});
+ const result=await reader.dpIdentityPairs(actor);
+ assert.deepEqual(result.pairs,[{dpExternalId:'1',gestaoExternalId:'101',name:'Pessoa A'}]);
+ assert.doesNotMatch(JSON.stringify(result),/52998224725|11144477735/);
+});

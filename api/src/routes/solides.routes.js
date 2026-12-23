@@ -3,7 +3,7 @@ import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddl
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   solidesStatus, mySolidesStatus, solidesMyProfiler, solidesGestaoConnection, solidesDPConnection,
-  solidesCollaborators, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
+  solidesCollaborators, solidesDPLinkPreview, solidesDPLinkApprove, solidesDPLinkRevoke, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
 
@@ -41,6 +41,9 @@ router.post('/gestao/:catalog(cargos|departamentos)',requireRole('ADMIN'),solide
 router.patch('/gestao/:catalog(cargos|departamentos)/:id',requireRole('ADMIN'),solidesCatalogEdit);
 router.get('/dp/connection', solidesDPConnection);
 router.get('/dp/collaborators', createOperationLimiter({ limit: 5 }), solidesDPDirectory);
+router.get('/dp/links',createOperationLimiter({limit:5}),solidesDPLinkPreview);
+router.post('/dp/links',requireRole('ADMIN'),createOperationLimiter({limit:3}),solidesDPLinkApprove);
+router.delete('/dp/links/:id',requireRole('ADMIN'),solidesDPLinkRevoke);
 router.get('/dp/:catalog', solidesDPCatalog);
 
 export default router;

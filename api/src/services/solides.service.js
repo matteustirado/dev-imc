@@ -1,3 +1,4 @@
+import { matchOfficialIdentities } from './solidesDpIdentity.js';
 import { projectGestaoInsights } from './solidesInsights.js';
 import { projectPeopleRecords,evaluationDates } from './solidesPeopleRecords.js';
 
@@ -204,6 +205,38 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
     if (!companyId) throw invalidResponse();
     return companyId;
   }
+  async function dpEmployeeSnapshot(actor) {
+    const companyId = await dpCompany(actor);
+      const rows = [];
+      const seen = new Set();
+      let total = null;
+      let complete = false;
+      for (let providerPage = 0; providerPage < 20; providerPage++) {
+        const data = await getDP(actor, 'employee/find-all', { page: providerPage, size: 100 });
+        if (!data || !Array.isArray(data.content) || data.content.length > 100 ||
+            data.number !== providerPage || data.numberOfElements !== data.content.length ||
+            typeof data.last !== 'boolean' || !Number.isSafeInteger(data.totalElements) ||
+            data.totalElements < 0 || (total !== null && total !== data.totalElements)) throw invalidResponse();
+        total = data.totalElements;
+        for (const row of data.content) {
+          const externalId = safeId(row?.id);
+          if (!externalId || seen.has(externalId)) throw invalidResponse();
+          seen.add(externalId);
+          if (safeId(row.company?.id) !== companyId) continue;
+          if (typeof row.fired !== 'boolean' || !tidy(row.name)) throw invalidResponse();
+          rows.push(row);
+        }
+        if (data.last) {
+          if (seen.size !== total) throw invalidResponse();
+          complete = true;
+          break;
+        }
+        if (!data.content.length || seen.size >= total) throw invalidResponse();
+      }
+      if (!complete) throw invalidResponse();
+      return {companyId, rows};
+  }
+
   async function dpRoleNames(actor, companyId, referenceIds) {
     const mapped = new Map(), seen = new Set();
     for (let page = 0; page < 20; page++) {
@@ -417,43 +450,39 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { items: rows, page, pageSize, rawLength: data.length, hasMore: data.length === pageSize };
     },
 
+    async dpIdentityPairs(actor) {
+      const {companyId, rows} = await dpEmployeeSnapshot(actor);
+      const rhRows = [], seen = new Set();
+      let complete = false;
+      for(let page=1;page<=20;page++){
+        const data=await getGestao(actor,'colaboradores',{page,page_size:100,status:'todos'});
+        if(!Array.isArray(data)||data.length>100)throw invalidResponse();
+        for(const row of data){
+          const key=safeId(row?.id);
+          if(!key||seen.has(key))throw invalidResponse();
+          seen.add(key);
+          if(normalizeUnit(row.unity?.name)!==configFor(actor,env).gestaoUnit)continue;
+          if(typeof row.active!=='boolean'||!tidy(row.name)||(row.active&&tidy(row.dateDismissal)))throw invalidResponse();
+          if(row.active)rhRows.push({id:key,cpf:row.idNumber,name:row.name});
+        }
+        if(data.length<100){complete=true;break;}
+      }
+      if(!complete)throw invalidResponse();
+      try{
+        const result=matchOfficialIdentities(rows.filter(r=>r.fired===false).map(r=>({id:r.id,cpf:r.cpf,name:r.name})),rhRows);
+        return {companyId,...result};
+      }catch{throw invalidResponse();}
+    },
     async dpDirectory(actor, query) {
       const { page, pageSize } = parseSolidesPagination(query);
-      const companyId = await dpCompany(actor);
-      const items = [];
-      const seen = new Set();
-      let total = null;
-      let complete = false;
-      for (let providerPage = 0; providerPage < 20; providerPage++) {
-        const data = await getDP(actor, 'employee/find-all', { page: providerPage, size: 100 });
-        if (!data || !Array.isArray(data.content) || data.content.length > 100 ||
-            data.number !== providerPage || data.numberOfElements !== data.content.length ||
-            typeof data.last !== 'boolean' || !Number.isSafeInteger(data.totalElements) ||
-            data.totalElements < 0 || (total !== null && total !== data.totalElements)) throw invalidResponse();
-        total = data.totalElements;
-        for (const row of data.content) {
-          const externalId = safeId(row?.id);
-          if (!externalId || seen.has(externalId)) throw invalidResponse();
-          seen.add(externalId);
-          if (safeId(row.company?.id) !== companyId) continue;
-          if (typeof row.fired !== 'boolean' || !tidy(row.name)) throw invalidResponse();
-          items.push({
-            externalId, name: tidy(row.name), active: !row.fired,
-            position: tidy(row.jobRoleDTO?.description), positionId: safeId(row.jobRoleDTO?.id),
-            workplace: tidy(row.currentWorkplaceDTO?.name), workplaceId: safeId(row.currentWorkplaceDTO?.id),
-            managerId: safeId(row.lastManager?.employee?.id),
-            scheduleId: safeId(row.currentWorkSchedule?.id),
-            recordsPunch: typeof row.recordsPunch === 'boolean' ? row.recordsPunch : null
-          });
-        }
-        if (data.last) {
-          if (seen.size !== total) throw invalidResponse();
-          complete = true;
-          break;
-        }
-        if (!data.content.length || seen.size >= total) throw invalidResponse();
-      }
-      if (!complete) throw invalidResponse();
+      const {companyId, rows} = await dpEmployeeSnapshot(actor);
+      const items = rows.map(row=>({
+        externalId:safeId(row.id), name:tidy(row.name), active:!row.fired,
+        position:tidy(row.jobRoleDTO?.description), positionId:safeId(row.jobRoleDTO?.id),
+        workplace:tidy(row.currentWorkplaceDTO?.name), workplaceId:safeId(row.currentWorkplaceDTO?.id),
+        managerId:safeId(row.lastManager?.employee?.id), scheduleId:safeId(row.currentWorkSchedule?.id),
+        recordsPunch:typeof row.recordsPunch==='boolean'?row.recordsPunch:null
+      }));
       const activeIds = new Set(items.filter(row => row.active).map(row => row.externalId));
       const offset = (page - 1) * pageSize;
       const pageItems = items.slice(offset, offset + pageSize);

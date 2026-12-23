@@ -1,3 +1,4 @@
+import {createSolidesDpLinks} from '../services/solidesDpLinks.service.js';
 import prisma from '../config/db.js';
 import { createSolidesReader, SolidesError } from '../services/solides.service.js';
 
@@ -7,6 +8,7 @@ import { createSolidesCatalogEditor,catalogWriteEnabled } from '../services/soli
 
 const reader = createSolidesReader();
 const links = createSolidesLinkService({ prisma, reader });
+const dpLinks = createSolidesDpLinks({prisma,reader});
 const profiles = createSolidesProfileService({ prisma, reader });
 const catalogEditor = createSolidesCatalogEditor({ prisma, reader });
 
@@ -22,7 +24,14 @@ const run = handler => async (req, res) => {
 };
 
 export const solidesStatus = run(req => {const status=reader.status(req.user);return {...status,gestao:{...status.gestao,catalogWriteAvailable:catalogWriteEnabled(req.user)}}});
-export const mySolidesStatus = run(async req => ({ ...reader.myStatus(req.user), gestaoLinked: await links.myLinked(req.user) }));
+export const mySolidesStatus = run(async req => {
+  const status=reader.myStatus(req.user);
+  const [gestaoLinked,dpLinked]=await Promise.all([links.myLinked(req.user),dpLinks.myLinked(req.user)]);
+  return {...status,status:dpLinked?'linked':status.status,gestaoLinked,dpLinked};
+});
+export const solidesDPLinkPreview = run(req => dpLinks.preview(req.user));
+export const solidesDPLinkApprove = run(req => dpLinks.approve(req.user,req.body));
+export const solidesDPLinkRevoke = run(req => dpLinks.revoke(req.user,req.params.id,req.body));
 export const solidesMyProfiler = run(async req=>{
   const actor=req.user;
   if(!actor?.id||['DEVELOPER','SYSTEM','CLIENT'].includes(actor.role)||['SYSTEM','CLIENT'].includes(actor.effectiveRole))throw new SolidesError(403,'PROFILE_ACCESS_DENIED','Acesso negado.');

@@ -2,6 +2,7 @@ export const PORTAL_STATUS = Object.freeze({
   CHECKING: 'checking',
   UNCONFIGURED: 'unconfigured',
   LINK_REQUIRED: 'link_required',
+  LINKED: 'linked',
   UNAVAILABLE: 'unavailable',
   FORBIDDEN: 'forbidden'
 });
@@ -23,7 +24,7 @@ export function employeePortalStatus({ pending, error, data } = {}) {
       : PORTAL_STATUS.UNAVAILABLE;
   }
 
-  if (data?.status === PORTAL_STATUS.UNCONFIGURED || data?.status === PORTAL_STATUS.LINK_REQUIRED) {
+  if (data?.status === PORTAL_STATUS.UNCONFIGURED || data?.status === PORTAL_STATUS.LINK_REQUIRED || data?.status === PORTAL_STATUS.LINKED) {
     return data.status;
   }
 
@@ -42,6 +43,10 @@ export const EMPLOYEE_PORTAL_STATUS_TEXT = Object.freeze({
   link_required: {
     label: 'Vínculo necessário',
     detail: 'O RH precisa confirmar o vínculo da sua conta Vórtice ao cadastro de colaborador na Sólides.'
+  },
+  linked: {
+    label: 'Vínculo DP confirmado',
+    detail: 'Sua conta está vinculada ao cadastro do DP. As consultas de jornada serão liberadas após validação individual.'
   },
   unavailable: {
     label: 'Consulta indisponível',

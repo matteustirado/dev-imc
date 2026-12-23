@@ -37,9 +37,36 @@ function ConnectionCard({kind,label,config}){
   </article>;
 }
 
+export function PeopleDashboardDpLinks(){
+  const {user}=useAuth();
+  const qc=useQueryClient();
+  const key=['solides','dp-links',user?.id,user?.unitId];
+  const [confirm,setConfirm]=useState(false),[feedback,setFeedback]=useState(''),[revokeId,setRevokeId]=useState(null),[reason,setReason]=useState('');
+  const result=useQuery({queryKey:key,queryFn:async({signal})=>(await api.get('/solides/dp/links',{signal})).data,retry:false,gcTime:0,staleTime:0});
+  const data=result.data;
+  const approve=useMutation({mutationFn:()=>api.post('/solides/dp/links',{confirmed:true,version:data.reviewVersion}),onSuccess:({data})=>{setFeedback(data.linked+' vínculos DP confirmados. Os acessos existentes não foram alterados.');setConfirm(false);qc.invalidateQueries({queryKey:key})},onError:()=>{setFeedback('A lista mudou ou a confirmação não foi concluída. Revise novamente.');setConfirm(false);qc.invalidateQueries({queryKey:key})}});
+  const revoke=useMutation({mutationFn:()=>api.delete('/solides/dp/links/'+encodeURIComponent(revokeId),{data:{confirmed:true,reason:reason.trim()}}),onSuccess:()=>{setFeedback('Vínculo DP removido; os cadastros e acessos foram preservados.');setRevokeId(null);setReason('');qc.invalidateQueries({queryKey:key})},onError:()=>setFeedback('Não foi possível remover o vínculo.')});
+  const busy=approve.isPending||revoke.isPending;
+  if(result.isPending)return <p role="status">Comparando os cadastros oficiais.</p>;
+  if(result.isError)return <ErrorNotice>Não foi possível conferir os vínculos DP. <button type="button" className="underline" onClick={()=>result.refetch()}>Tentar novamente</button></ErrorNotice>;
+  const s=data?.summary||{};
+  return <section className="people-dashboard-info voucher-work">
+    <h2>Vínculos do Departamento Pessoal</h2>
+    <p>A conferência utiliza os identificadores da Sólides em memória. Os registros sem correspondência ficam pendentes; nenhuma permissão, conta ou cadastro é sobrescrito.</p>
+    <dl className="people-directory-details"><div><dt>DP ativo</dt><dd>{s.dpActive??'—'}</dd></div><div><dt>Correspondências</dt><dd>{s.matched??'—'}</dd></div><div><dt>Já vinculados</dt><dd>{s.alreadyLinked??0}</dd></div><div><dt>Prontos para confirmar</dt><dd>{s.ready??0}</dd></div><div><dt>Somente no DP</dt><dd>{s.dpOnly??0}</dd></div><div><dt>Somente no RH</dt><dd>{s.rhOnly??0}</dd></div><div><dt>Revisão necessária</dt><dd>{(s.ambiguous??0)+(s.nameReview??0)+(s.unlinked??0)+(s.ineligible??0)+(s.conflicts??0)+(s.dpMissingIdentifier??0)+(s.rhMissingIdentifier??0)}</dd></div></dl>
+    {feedback&&<p role="status">{feedback}</p>}
+    <ul className="people-dashboard-catalog-list">{data?.candidates?.map(row=><li key={row.userId} className="voucher-work"><strong>{row.localName}</strong><span className="text-xs text-work-muted">DP: {row.name}</span></li>)}</ul>
+    {data?.canApprove&&data?.candidates?.length>0&&<button type="button" className="btn-primary" disabled={busy||result.isFetching} onClick={()=>{setConfirm(true);setRevokeId(null)}}>Revisar {data.candidates.length} vínculos</button>}
+    {confirm&&<div role="group" aria-label="Confirmar vínculos DP" className="voucher-work people-dashboard-info"><p>Confirmar somente as correspondências oficiais listadas? Nenhum acesso será alterado.</p><div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary" disabled={busy} onClick={()=>setConfirm(false)}>Voltar</button><button type="button" className="btn-primary" disabled={busy||result.isFetching} onClick={()=>approve.mutate()}>Confirmar vínculos</button></div></div>}
+    {data?.existing?.length>0&&<><h3>Vínculos DP existentes</h3><ul className="people-dashboard-catalog-list">{data.existing.map(row=><li key={row.id} className="voucher-work"><strong>{row.name}</strong><span className="text-xs text-work-muted">{row.status==='linked'?'Vinculado':'Revalidação necessária'}</span>{data.canApprove&&<button type="button" className="btn-secondary self-end" disabled={busy} onClick={()=>{setRevokeId(row.id);setReason('');setConfirm(false)}}>Revisar remoção</button>}{revokeId===row.id&&<div className="flex flex-col gap-2"><label>Justificativa<input className="pos-input w-full" value={reason} maxLength={500} onChange={e=>setReason(e.target.value)}/></label><div className="flex gap-2"><button type="button" className="btn-secondary" onClick={()=>setRevokeId(null)}>Cancelar</button><button type="button" className="btn-primary" disabled={busy||reason.trim().length<8} onClick={()=>revoke.mutate()}>Remover vínculo</button></div></div>}</li>)}</ul></>}
+    <button type="button" className="btn-secondary" disabled={busy||result.isFetching} onClick={()=>{setConfirm(false);result.refetch()}}>Atualizar comparação</button>
+  </section>;
+}
+
 export function PeopleDashboardIntegration(){
   const {data,isPending,isError,refetch}=useIntegrationStatus();
   const [showDpDirectory,setShowDpDirectory]=useState(false);
+  const [showDpLinks,setShowDpLinks]=useState(false);
   if(isPending)return <p className="text-sm text-work-muted" role="status">Verificando configuração…</p>;
   if(isError)return <ErrorNotice>Não foi possível consultar a configuração da integração. <button className="underline" type="button" onClick={()=>refetch()}>Tentar novamente</button></ErrorNotice>;
   return <div className="people-dashboard-integration">
@@ -49,6 +76,10 @@ export function PeopleDashboardIntegration(){
       <div className="flex items-center justify-between gap-2"><h2>Diretório do DP</h2><button type="button" className="btn-secondary" onClick={()=>setShowDpDirectory(value=>!value)}>{showDpDirectory?'Recolher':'Consultar'}</button></div>
       <p>Consulta oficial somente leitura. Os cadastros da Gestão e os acessos do Vórtice permanecem inalterados.</p>
       {showDpDirectory&&<PeopleDashboardCatalog kind="dp-directory"/>}
+    </section>}
+    {data?.dp?.readEnabled===true&&<section className="people-dashboard-info voucher-work">
+      <div className="flex justify-between items-center gap-2"><h2>Conferência de vínculos DP</h2><button type="button" className="btn-secondary" onClick={()=>setShowDpLinks(x=>!x)}>{showDpLinks?'Recolher':'Revisar'}</button></div>
+      {showDpLinks&&<PeopleDashboardDpLinks/>}
     </section>}
     <p className="text-sm text-work-muted">A marcação de ponto ao vivo ainda não está disponível no Vórtice. Utilize o canal oficial da Sólides para registrar a jornada.</p>
   </div>;
