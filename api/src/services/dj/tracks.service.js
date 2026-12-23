@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import prisma from '../../config/db.js';
 import { validateTrackTiming } from './trackTiming.js';
+import { lookupSponsorTiming } from './sponsorTiming.js';
 import { extractYoutubeId, fetchYoutubeMetadata } from './youtube.service.js';
 
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -111,7 +112,7 @@ export async function inspectYoutubeTrack({ unitId, url }) {
   });
 
   return {
-    metadata,
+    metadata: { ...metadata, timingSuggestion: await lookupSponsorTiming(metadata.youtubeId, metadata.durationSec) },
     alreadyExists: Boolean(existing),
     existingTrack: existing || null
   };
