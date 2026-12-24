@@ -20,12 +20,23 @@ export function createSolidesDpRequests({prisma,reader,env=process.env,now=()=>n
   async reasons(actor){const link=await ownLink(actor);const items=await reader.myDpRequestReasons(actor,link.dpExternalId,link.companyExternalId);return {items,writeAvailable:enabled()};},
   async submit(actor,payload){
    if(!enabled())throw error(503,'DP_REQUEST_WRITE_DISABLED','Envio oficial ainda em validação.');
-   if(!payload||Object.keys(payload).sort().join(',')!=='confirmed,from,reasonId,to'||payload.confirmed!==true||typeof payload.reasonId!=='string'||!/^\d{1,15}$/.test(payload.reasonId))throw error(400,'INVALID_DP_REQUEST','Confirme o motivo e período da solicitação.');
+   if(!payload||!['confirmed,from,reasonId,to','confirmed,endTime,from,reasonId,startTime,to'].includes(Object.keys(payload).sort().join(','))||payload.confirmed!==true||typeof payload.reasonId!=='string'||!/^\d{1,15}$/.test(payload.reasonId))throw error(400,'INVALID_DP_REQUEST','Confirme o motivo e período da solicitação.');
    const period=parseWorktimePeriod({from:payload.from,to:payload.to},now(),true);
    const link=await ownLink(actor);
    const reasons=await reader.myDpRequestReasons(actor,link.dpExternalId,link.companyExternalId);
-   if(!reasons.some(r=>r.id===payload.reasonId))throw error(400,'INVALID_DP_REASON','Motivo não disponível para solicitação.');
-   const requestKey=createHmac('sha256',env.JWT_SECRET).update(JSON.stringify([link.dpExternalId,link.companyExternalId,payload.reasonId,period.from,period.to])).digest('hex');
+   const reason=reasons.find(r=>r.id===payload.reasonId);
+   if(!reason||typeof reason.fullDay!=='boolean')throw error(400,'INVALID_DP_REASON','Motivo não disponível para solicitação.');
+   period.fullDay=reason.fullDay;
+   if(reason.fullDay){
+    if(payload.startTime!==undefined||payload.endTime!==undefined)throw error(400,'INVALID_DP_TIME','Este motivo exige dias inteiros.');
+   }else{
+    const time=value=>typeof value==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if(!time(payload.startTime)||!time(payload.endTime))throw error(400,'INVALID_DP_TIME','Informe os horários inicial e final.');
+    period.startMs=Date.parse(period.from+'T'+payload.startTime+':00-03:00');
+    period.endMs=Date.parse(period.to+'T'+payload.endTime+':00-03:00');
+    if(period.endMs<=period.startMs||period.endMs-period.startMs>86400000)throw error(400,'INVALID_DP_TIME','O horário final deve ser posterior ao inicial, em até 24 horas.');
+   }
+   const requestKey=createHmac('sha256',env.JWT_SECRET).update(JSON.stringify([link.dpExternalId,link.companyExternalId,payload.reasonId,period.startMs,period.endMs,period.fullDay])).digest('hex');
    const confirmed=await ownLink(actor);
    if(confirmed.id!==link.id||confirmed.providerBinding!==link.providerBinding||confirmed.dpExternalId!==link.dpExternalId||confirmed.companyExternalId!==link.companyExternalId)throw error(409,'DP_LINK_CHANGED','Vínculo alterado; revise a solicitação.');
    // Record before external POST; duplicate/ambiguous results are NEVER retried.

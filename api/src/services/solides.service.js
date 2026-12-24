@@ -437,21 +437,21 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
         const id=safeId(row?.id),name=tidy(row?.description);
         if(!id||!name||seen.has(id))throw invalidResponse();
         seen.add(id);
-        // Only full-day reasons clearly enabled for employees, without extra fields.
-        if(row.active!==true||row.enabledForEmployees!==true||row.fullDay!==true||row.limitRecord!==false||['requireHourMeter','requireKM','requireLicensePlate','requireOthers','requireRoute'].some(k=>row[k]!==false))return [];
+        // Only reasons clearly enabled for employees, without extra fields.
+        if(row.active!==true||row.enabledForEmployees!==true||typeof row.fullDay!=='boolean'||row.limitRecord!==false||['requireHourMeter','requireKM','requireLicensePlate','requireOthers','requireRoute'].some(k=>row[k]!==false))return [];
         // Medical and attachment-based requests stay in the official portal.
         if(/atestado|m[eé]dic|afastamento|licen[cç]a|doen[cç]a/i.test(name))return [];
-        return [{id,name}];
+        return [{id,name,fullDay:row.fullDay}];
       });
     },
     async registerMyDpRequest(actor,externalId,companyExternalId,period,reasonId){
       if(env.SOLIDES_DP_REQUEST_WRITE_ENABLED!=='true'||env.SOLIDES_DP_REQUEST_CONTRACT_CONFIRMED!=='true')throw new SolidesError(503,'DP_REQUEST_WRITE_DISABLED','Envio oficial ainda em validação.');
       const reasons=await this.myDpRequestReasons(actor,externalId,companyExternalId);
-      if(!reasons.some(row=>row.id===reasonId)||![externalId,reasonId].every(id=>Number.isSafeInteger(Number(id))))throw new SolidesError(400,'INVALID_DP_REASON','Motivo não disponível para solicitação.');
-      const body={employeeId:Number(externalId),adjustmentReasonId:Number(reasonId),startDate:period.startMs,endDate:period.endMs,fullDay:true,status:'PENDENTE'};
+      if(!reasons.some(row=>row.id===reasonId&&row.fullDay===period.fullDay)||![externalId,reasonId].every(id=>Number.isSafeInteger(Number(id))))throw new SolidesError(400,'INVALID_DP_REASON','Motivo não disponível para solicitação.');
+      const body={employeeId:Number(externalId),adjustmentReasonId:Number(reasonId),startDate:period.startMs,endDate:period.endMs,fullDay:period.fullDay,status:'PENDENTE'};
       const result=await providerGet({base:DP_BASE,path:'adjustment/register/1.1',token:configFor(actor,env).dp,auth:'Basic ',fetchImpl,timeoutMs,body});
       const entity=result?.entity,id=safeId(entity?.id);
-      const matches=row=>safeId(row?.id)===id&&row?.status==='PENDENTE'&&safeId(row.employeeDTO?.id)===externalId&&safeId(row.adjustmentReasonDTO?.id)===reasonId&&row.startDate===period.startMs&&row.endDate===period.endMs&&row.fullDay===true;
+      const matches=row=>safeId(row?.id)===id&&row?.status==='PENDENTE'&&safeId(row.employeeDTO?.id)===externalId&&safeId(row.adjustmentReasonDTO?.id)===reasonId&&row.startDate===period.startMs&&row.endDate===period.endMs&&row.fullDay===period.fullDay;
       if(result?.registered!==true||!id||!matches(entity))throw invalidResponse();
       const confirmed=await getDP(actor,'adjustment/'+id);
       if(!matches(confirmed))throw invalidResponse();
