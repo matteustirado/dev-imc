@@ -12,7 +12,7 @@ export function forbiddenPdfName(value) {
   return FORBIDDEN_NAMES.has(value.toLowerCase());
 }
 
-export function inspectPdfEnvelope(buffer, { scanNames = true } = {}) {
+export function inspectPdfEnvelope(buffer, { scanNames = true, allowC2paNames = false } = {}) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) {
     return { ok: false, status: 400, code: 'INVALID_PDF', message: 'O arquivo PDF do currículo é obrigatório.' };
   }
@@ -29,7 +29,8 @@ export function inspectPdfEnvelope(buffer, { scanNames = true } = {}) {
   }
   if (!scanNames) return { ok: true };
   for (const [, rawName] of source.matchAll(/\/([^\x00\t\n\f\r ()<>\[\]{}/%]+)/g)) {
-    if (rawName.length <= 100 && forbiddenPdfName(rawName.replace(/#([a-f\d]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))))) {
+    const decoded = rawName.replace(/#([a-f\d]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16))).toLowerCase();
+    if (rawName.length <= 100 && forbiddenPdfName(decoded) && !(allowC2paNames && ['embeddedfile','embeddedfiles','filespec','ef'].includes(decoded))) {
       return unsafePdf();
     }
   }

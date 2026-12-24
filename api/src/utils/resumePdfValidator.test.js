@@ -79,3 +79,47 @@ test('leitura de currículo armazenado aceita stream limitado e recusa tamanho d
   await assert.rejects(readStoredResume({ body: Readable.from([input]), contentLength: MAX_RESUME_BYTES + 1 }), { status: 413 });
   await assert.rejects(readStoredResume({ body: Readable.from([Buffer.alloc(MAX_RESUME_BYTES), Buffer.alloc(1)]) }), { status: 413 });
 });
+
+test('retira somente o manifesto C2PA passivo antes de armazenar o currículo',async()=>{
+ const input=await pdf((doc)=>{
+  const bytes=Buffer.alloc(24);
+  bytes.writeUInt32BE(24,0);bytes.write('jumb',4);bytes.writeUInt32BE(16,8);bytes.write('jumd',12);
+  const dict=doc.context.obj({Type:'EmbeddedFile',Subtype:PDFName.of('application/c2pa'),Length:bytes.length});
+  const stream=doc.context.register(PDFRawStream.of(dict,bytes));
+  const file=doc.context.register(doc.context.obj({Type:'Filespec',AFRelationship:'C2PA_Manifest',F:PDFString.of('Content Credentials'),UF:PDFString.of('Content Credentials'),Desc:PDFString.of('Content Credentials'),Subtype:PDFString.of('application/c2pa'),EF:{F:stream}}));
+  doc.catalog.set(PDFName.of('AF'),doc.context.obj([file]));
+  doc.catalog.set(PDFName.of('Names'),doc.context.obj({EmbeddedFiles:{Names:[PDFString.of('Content Credentials'),file]}}));
+ },{useObjectStreams:false});
+ const result=await validatePdfBuffer(input);
+ assert.equal(result.ok,true);
+ assert.equal((await PDFDocument.load(result.buffer)).getPageCount(),1);
+ assert.doesNotMatch(result.buffer.toString('latin1'),/\/(?:EmbeddedFile|Filespec|AFRelationship)\b/);
+});
+test('continua recusando anexos comuns e manifesto que não tem estrutura C2PA',async()=>{
+ for(const type of ['application/pdf','application/c2pa']){
+  const input=await pdf(doc=>{
+   const bytes=Buffer.from('arquivo arbitrario');
+   const stream=doc.context.register(PDFRawStream.of(doc.context.obj({Type:'EmbeddedFile',Subtype:PDFName.of(type),Length:bytes.length}),bytes));
+   const file=doc.context.register(doc.context.obj({Type:'Filespec',AFRelationship:'C2PA_Manifest',F:PDFString.of('Content Credentials'),UF:PDFString.of('Content Credentials'),Desc:PDFString.of('Content Credentials'),Subtype:PDFString.of(type),EF:{F:stream}}));
+   doc.catalog.set(PDFName.of('AF'),doc.context.obj([file]));
+   doc.catalog.set(PDFName.of('Names'),doc.context.obj({EmbeddedFiles:{Names:[PDFString.of('Content Credentials'),file]}}));
+  },{useObjectStreams:false});
+  assert.equal((await validatePdfBuffer(input)).ok,false);
+ }
+});
+
+test('a exceção C2PA nunca permite JavaScript, segundo anexo ou referências externas ao manifesto',async()=>{
+ for(const extra of ['script','attachment','dangling']){
+  const input=await pdf((doc,page)=>{
+   const bytes=Buffer.alloc(24);bytes.writeUInt32BE(24,0);bytes.write('jumb',4);bytes.writeUInt32BE(16,8);bytes.write('jumd',12);
+   const stream=doc.context.register(PDFRawStream.of(doc.context.obj({Type:'EmbeddedFile',Subtype:PDFName.of('application/c2pa'),Length:bytes.length}),bytes));
+   const spec=doc.context.register(doc.context.obj({Type:'Filespec',AFRelationship:'C2PA_Manifest',F:PDFString.of('Content Credentials'),UF:PDFString.of('Content Credentials'),Subtype:PDFString.of('application/c2pa'),EF:{F:stream}}));
+   doc.catalog.set(PDFName.of('AF'),doc.context.obj([spec]));
+   doc.catalog.set(PDFName.of('Names'),doc.context.obj({EmbeddedFiles:{Names:[PDFString.of('Content Credentials'),spec]}}));
+   if(extra==='script')doc.context.register(doc.context.obj({Type:'Action',S:'JavaScript',JS:PDFString.of('test-marker')}));
+   if(extra==='attachment')doc.context.register(doc.context.obj({Type:'Filespec',F:PDFString.of('unrelated.txt')}));
+   if(extra==='dangling')page.node.set(PDFName.of('Unrelated'),spec);
+  },{useObjectStreams:true});
+  assert.equal((await validatePdfBuffer(input)).ok,false);
+ }
+});
