@@ -16,6 +16,7 @@ import {EmployeeNativeHr} from './PeopleNativeHr';
 import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
 import {EmployeeOfficialAdjustments} from './EmployeeOfficialAdjustments';
+import {EmployeeOfficialHistory} from './EmployeeOfficialHistory';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -23,9 +24,9 @@ const POINT_GUIDE = 'https://ajuda.solides.com.br/hc/pt-br/articles/253279714565
 const SUPERAPP_GUIDE = 'https://ajuda.solides.com.br/hc/pt-br/articles/27885725922189-SuperApp-como-baixar-e-utilizar-o-novo-App-da-S%C3%B3lides';
 
 const portalSections = [
-  { id: 'ponto', label: 'Meu ponto', icon: Fingerprint, tabs: [
+  { id: 'ponto', label: 'Meu ponto', icon: Fingerprint, partial:true, tabs: [
     { id: 'hoje', label: 'Hoje', icon: CalendarClock },
-    { id: 'historico', label: 'Histórico', icon: History },
+    { id: 'historico', label: 'Histórico', icon: History, status:'yellow' },
     { id: 'banco', label: 'Banco de horas', icon: Clock3 },
     { id: 'espelho', label: 'Espelho', icon: ScrollText }
   ] },
@@ -167,10 +168,10 @@ function PointToday({ status, onRetry, isFetching }) {
         <OfficialLink href={POINT_GUIDE}>Como registrar o ponto</OfficialLink>
       </section>
       <ConnectionNotice status={status} onRetry={onRetry} isFetching={isFetching} />
-      <section className="employee-portal-card voucher-work">
+      {status===PORTAL_STATUS.LINKED?<EmployeeOfficialHistory todayOnly/>:<section className="employee-portal-card voucher-work">
         <h2 className="flex items-center gap-2"><span className="workspace-pending-inline" aria-hidden="true"/>Marcações de hoje</h2>
         <p>As marcações não estão disponíveis no Vórtice até a conexão e o vínculo individual serem validados. A confirmação de um registro deve ser conferida no portal oficial.</p>
-      </section>
+      </section>}
     </>
   );
 }
@@ -349,6 +350,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
             <div className="employee-portal-content operation-scroll" {...scroll}>
               {isHome ? <PortalHome entries={availableSections} onSelect={selectSection} status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'hoje' ? <PointToday status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
+                section === 'ponto' && tab === 'historico' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialHistory/> :
                 section === 'solicitacoes' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialAdjustments/> :
                 selectedTab?.native ? (nativeReady.data?.available===true?<EmployeeNativeHr key={selectedTab.native} kind={selectedTab.native}/>:<ConnectionNotice status={nativeReady.isPending?PORTAL_STATUS.CHECKING:PORTAL_STATUS.UNAVAILABLE} onRetry={nativeReady.refetch} isFetching={nativeReady.isFetching}/>) :
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :

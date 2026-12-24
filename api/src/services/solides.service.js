@@ -104,17 +104,18 @@ async function readBounded(response) {
   return Buffer.concat(chunks, bytes).toString('utf8');
 }
 
-async function providerGet({ base, path, token, auth, params, asText = false, includeMeta = false, fetchImpl, timeoutMs }) {
+async function providerGet({ base, path, token, auth, params, asText = false, includeMeta = false, fetchImpl, timeoutMs, body }) {
   if (!token) throw unconfigured();
   const url = new URL(path, base);
   for (const [key, value] of Object.entries(params || {})) url.searchParams.set(key, String(value));
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const response = await fetchImpl(url, {
-      method: 'GET',
+      method: body === undefined ? 'GET' : 'POST',
+      ...(body === undefined ? {} : {body:JSON.stringify(body)}),
       redirect: 'error',
       signal: timeout,
-      headers: { Authorization: auth + token, Accept: asText ? 'text/plain, application/json' : 'application/json' }
+      headers: { Authorization: auth + token, Accept: asText ? 'text/plain, application/json' : 'application/json', ...(body === undefined ? {} : {'Content-Type':'application/json'}) }
     });
     if (!response.ok) {
       await response.body?.cancel();
@@ -226,6 +227,63 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
         return {id,reason,status:row.status,from,to,allDay:row.allDay};
       });
       return {items:items.sort((a,b)=>b.from.localeCompare(a.from)),validation:'partial'};
+  }
+
+  async function readDpHistory(actor,externalId,companyExternalId,period){
+      await scopedDpEmployee(actor,externalId,companyExternalId);
+      const items=[],seen=new Set();
+      const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
+      function timestamp(value){
+        if(value==null)return null;
+        if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/.test(value)||!Number.isFinite(Date.parse(value)))throw invalidResponse();
+        return new Date(value).toISOString();
+      }
+      let total=null;
+      for(let page=0;page<6;page++){
+        const result=await providerGet({base:'https://apis.tangerino.com.br/punch/',path:'',token:configFor(actor,env).dp,auth:'Basic ',params:{employeeId:externalId,startDateInMillis:period.startMs,endDateInMillis:period.endMs,page,size:100,showSecurityCode:false},fetchImpl,timeoutMs});
+        if(!result||!Array.isArray(result.content)||result.content.length>100||result.number!==page||result.numberOfElements!==result.content.length||typeof result.last!=='boolean'||!Number.isSafeInteger(result.totalElements)||result.totalElements<0||result.totalElements>500||(total!==null&&total!==result.totalElements))throw invalidResponse();
+        total=result.totalElements;
+        for(const row of result.content){
+          const id=safeId(row?.id),identities=[row?.employeeId,row?.employee?.id].filter(x=>x!=null);
+          if(!id||seen.has(id)||!identities.length||identities.some(x=>safeId(x)!==externalId)||!['APPROVED','PENDING','REPROVED'].includes(row.status))throw invalidResponse();
+          const rawDate=typeof row.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(row.date)?row.date:null;
+          const dateTime=rawDate?null:timestamp(row.date);
+          if(!rawDate&&!dateTime)throw invalidResponse();
+          const sourceDate=rawDate||dayFormat.format(new Date(dateTime));
+          const parsedDay=Date.parse(sourceDate+'T00:00:00Z');if(!Number.isFinite(parsedDay)||new Date(parsedDay).toISOString().slice(0,10)!==sourceDate)throw invalidResponse();
+          if(sourceDate<period.from||sourceDate>period.to)throw invalidResponse();
+          const entry=timestamp(row.dateInFull??row.dateIn),exit=timestamp(row.dateOutFull??row.dateOut);
+          if(!entry&&!exit)throw invalidResponse();
+          if(entry&&exit&&Date.parse(exit)<Date.parse(entry))throw invalidResponse();
+          if(![entry,exit].some(x=>x&&Date.parse(x)>=period.startMs&&Date.parse(x)<=period.endMs))throw invalidResponse();
+          seen.add(id);
+          if(row.excluded!=null&&typeof row.excluded!=='boolean')throw invalidResponse();
+          items.push({id,date:sourceDate,entry,exit,status:row.status,excluded:row.excluded??null});
+        }
+        if(result.last){
+          if(seen.size!==total)throw invalidResponse();
+          return {items:items.sort((a,b)=>b.date.localeCompare(a.date)||(b.entry||b.exit).localeCompare(a.entry||a.exit)),validation:'partial'};
+        }
+        if(!result.content.length||seen.size>=total)throw invalidResponse();
+      }
+      throw invalidResponse();
+  }
+
+  async function readDpBalance(actor,externalId,companyExternalId,period){
+      await scopedDpEmployee(actor,externalId,companyExternalId);
+      const employeeId=Number(externalId);
+      if(!Number.isSafeInteger(employeeId))throw invalidResponse();
+      const dateBR=value=>value.split('-').reverse().join('/');
+      const result=await providerGet({base:DP_BASE,path:'v2/balance/summary',token:configFor(actor,env).dp,auth:'Basic ',body:{employeeId,startDate:dateBR(period.from),endDate:dateBR(period.to)},fetchImpl,timeoutMs});
+      if(result?.success!==true||!Object.hasOwn(result,'item'))throw invalidResponse();
+      if(result.item===null)return {balance:null,validation:'partial'};
+      const {periodBalance,totalBalance,dailyAverage}=result.item||{};
+      const identities=[result.employeeId,result.item?.employeeId,periodBalance?.employeeId,totalBalance?.employeeId,dailyAverage?.employeeId].filter(x=>x!=null);
+      if(identities.some(x=>safeId(x)!==externalId))throw invalidResponse();
+      const dateMatches=(actual,expected)=>actual===expected||actual===dateBR(expected);
+      if(!Number.isSafeInteger(periodBalance?.balanceMinutes)||!Number.isSafeInteger(totalBalance?.balanceMinutes)||!dateMatches(periodBalance.startDate,period.from)||!dateMatches(periodBalance.endDate,period.to)||!dateMatches(totalBalance.endDate,period.to))throw invalidResponse();
+      const optionalInt=value=>{if(value==null)return null;if(!Number.isSafeInteger(value))throw invalidResponse();return value;};
+      return {balance:{periodMinutes:periodBalance.balanceMinutes,totalMinutes:totalBalance.balanceMinutes,plannedMinutes:optionalInt(periodBalance.plannedMinutes),workedMinutes:optionalInt(periodBalance.workedMinutes),averageMinutes:optionalInt(dailyAverage?.averageMinutesPerDay),workedDays:optionalInt(dailyAverage?.workedDays)},validation:'partial'};
   }
 
   async function dpCompany(actor) {
@@ -360,6 +418,8 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
     },
 
     async myWorktime(actor,kind,externalId,companyExternalId,period){
+      if(kind==='history')return readDpHistory(actor,externalId,companyExternalId,period);
+      if(kind==='balance'&&env.SOLIDES_DP_BALANCE_READ_ENABLED==='true')return readDpBalance(actor,externalId,companyExternalId,period);
       if(kind!=='adjustments')throw new SolidesError(503,'WORKTIME_PENDING','Consulta ainda em validação.');
       return readDpAdjustments(actor,externalId,companyExternalId,period);
     },
