@@ -12,12 +12,13 @@ const hours=value=>{
  return (value<0?'−':'')+String(Math.floor(abs/60)).padStart(2,'0')+'h '+String(abs%60).padStart(2,'0')+'min';
 };
 
-export function EmployeeOfficialBalance(){
+export function EmployeeOfficialBalance({managedLinkId=null}={}){
  const {user}=useAuth();
  const [draft,setDraft]=useState(()=>({from:today().slice(0,7)+'-01',to:today()}));
  const [range,setRange]=useState(draft);
- const allowed=!!user?.id&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole);
- const q=useQuery({queryKey:['solides','my-balance',user?.id,user?.unitId,range],queryFn:async({signal})=>(await api.get('/solides/me/balance',{signal,params:range,timeout:40000,skipGlobalErrorBanner:true})).data,enabled:allowed,retry:false,gcTime:0,staleTime:0});
+ const allowed=!!user?.id&&(managedLinkId?['ADMIN','DEVELOPER'].includes(user.role)&&user.effectiveRole===user.role:!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole));
+ const path=managedLinkId?'/solides/dp/balance/'+encodeURIComponent(managedLinkId):'/solides/me/balance';
+ const q=useQuery({queryKey:['solides','my-balance',user?.id,user?.unitId,managedLinkId,range],queryFn:async({signal})=>(await api.get(path,{signal,params:range,timeout:40000,skipGlobalErrorBanner:true})).data,enabled:allowed,retry:false,gcTime:0,staleTime:0});
  const valid=Boolean(draft.from&&draft.to&&draft.from<=draft.to&&draft.to<=today()&&Date.parse(draft.to)-Date.parse(draft.from)<=30*86400000);
  const balance=q.data?.balance;
  const totals=balance?[

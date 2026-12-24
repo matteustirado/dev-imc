@@ -4,6 +4,9 @@ import { ClipboardList, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
 import { GlassDatePicker } from '../common/GlassDatePicker';
+import { EmployeeOfficialHistory } from './EmployeeOfficialHistory';
+import { EmployeeOfficialBalance } from './EmployeeOfficialBalance';
+import { EmployeeOfficialSchedule } from './EmployeeOfficialSchedule';
 
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const start=()=>today().slice(0,7)+'-01';
@@ -37,7 +40,7 @@ export function EmployeeOfficialAdjustments({managedLinkId=null,mode=null}={}){
  </section>;
 }
 
-export function PeopleManagedAdjustments({mode}){
+export function PeopleManagedAdjustments({mode,kind='adjustments'}){
  const {user}=useAuth();
  const allowed=!!user?.id&&['ADMIN','DEVELOPER'].includes(user.role)&&user.effectiveRole===user.role;
  const [search,setSearch]=useState(''),[chosen,setChosen]=useState(null);
@@ -47,9 +50,9 @@ export function PeopleManagedAdjustments({mode}){
  const selected=targets.find(x=>x.id===chosen);
  if(!allowed)return <div className="voucher-work people-dashboard-info"><p>Consulta restrita à administração autorizada da unidade.</p></div>;
  return <div className="flex flex-col gap-3 min-w-0">
-  <section className="voucher-work people-dashboard-info"><h2>Ajustes oficiais por colaborador</h2><p>Somente vínculos DP confirmados. Esta consulta não solicita, aprova, cancela ou altera férias, afastamentos e outros ajustes.</p></section>
+  <section className="voucher-work people-dashboard-info"><h2>{kind==='history'?'Marcações por colaborador':kind==='balance'?'Saldo por colaborador':kind==='schedule'?'Escala por colaborador':'Ajustes oficiais por colaborador'}</h2><p>{mode==='attendance'?'Registros de hoje na Sólides. Não representa presença em tempo real.':'Somente vínculos DP confirmados. Consulta oficial de leitura, sem alterações.'}</p></section>
   <label className="voucher-list-search people-dashboard-search"><Search size={16}/><input className="pos-input" type="search" aria-label="Buscar colaborador" placeholder="Buscar colaborador" value={search} onChange={e=>{setSearch(e.target.value);setChosen(null)}}/></label>
   {q.isPending?<p role="status">Consultando vínculos confirmados.</p>:q.isError?<p role="alert">Não foi possível consultar vínculos.</p>:!targets.length?<p role="status">Nenhum vínculo DP confirmado. Confira em Integrações → Conexões.</p>:<ul className="people-dashboard-catalog-list">{rows.map(row=><li className="voucher-work" key={row.id}><button className="people-directory-row" type="button" aria-pressed={row.id===chosen} onClick={()=>setChosen(row.id)}><strong>{row.name}</strong><span>{row.id===chosen?'Selecionado':'Consultar'}</span></button></li>)}</ul>}
-  {selected&&<EmployeeOfficialAdjustments managedLinkId={selected.id} mode={mode} key={selected.id+':'+mode}/>}
+  {selected&&(kind==='history'?<EmployeeOfficialHistory key={selected.id+':'+mode} managedLinkId={selected.id} todayOnly={mode==='attendance'}/>:kind==='balance'?<EmployeeOfficialBalance key={selected.id+':'+mode} managedLinkId={selected.id}/>:kind==='schedule'?<EmployeeOfficialSchedule key={selected.id+':'+mode} managedLinkId={selected.id}/>:<EmployeeOfficialAdjustments managedLinkId={selected.id} mode={mode} key={selected.id+':'+mode}/>)}
  </div>;
 }

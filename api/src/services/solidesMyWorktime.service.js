@@ -41,14 +41,15 @@ export function createSolidesMyWorktime({prisma,reader,env=process.env,now=()=>n
    if(rows.length>500)throw new SolidesError(503,'DP_LINK_LIMIT','Lista de vínculos precisa ser revisada.');
    return rows.map(row=>({id:row.id,name:row.user.name}));
   },
-  async readManaged(actor,linkId,query){
+  async readManaged(actor,linkId,query,kind='adjustments'){
    const where=managedWhere(actor);
    if(typeof linkId!=='string'||!/^[a-zA-Z0-9_-]{1,191}$/.test(linkId))throw unlinked();
-   const period=parseWorktimePeriod(query,now(),true);
+   if(!kinds.has(kind))throw invalid();
+   const period=parseWorktimePeriod(query,now(),kind==='adjustments');
    const select={id:true,dpExternalId:true,companyExternalId:true,providerBinding:true};
    const link=await prisma.solidesDpLink.findFirst({where:{...where,id:linkId},select});
    if(!link)throw unlinked();
-   const result=await reader.managedDpAdjustments(actor,link.dpExternalId,link.companyExternalId,period);
+   const result=kind==='adjustments'?await reader.managedDpAdjustments(actor,link.dpExternalId,link.companyExternalId,period):await reader.managedDpWorktime(actor,kind,link.dpExternalId,link.companyExternalId,period);
    const confirmed=await prisma.solidesDpLink.findFirst({where:{...where,id:linkId,dpExternalId:link.dpExternalId,companyExternalId:link.companyExternalId},select});
    if(!confirmed||confirmed.id!==link.id||confirmed.dpExternalId!==link.dpExternalId||confirmed.companyExternalId!==link.companyExternalId||confirmed.providerBinding!==where.providerBinding)throw unlinked();
    return {...result,from:period.from,to:period.to,checkedAt:now().toISOString()};

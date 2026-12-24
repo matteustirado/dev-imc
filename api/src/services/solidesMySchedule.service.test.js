@@ -49,3 +49,20 @@ test('limited employee portal may only read own schedule',()=>{
  assert.equal(limitedStaffRouteAllowed('POST','/api/solides/me/schedule'),false);
  assert.equal(limitedStaffRouteAllowed('GET','/api/solides/me/schedule/99'),false);
 });
+
+test('management schedule uses a confirmed active same-unit link and rejects injected query or ordinary role',async()=>{
+ const dev={id:'dev',unitId:'u',role:'DEVELOPER',effectiveRole:'DEVELOPER'};
+ const binding=getSolidesDpBinding(dev,env);
+ const row={id:'linked',dpExternalId:'7',companyExternalId:'10',providerBinding:binding};
+ const calls=[],checks=[];
+ const prisma={solidesDpLink:{findFirst:async({where})=>{checks.push(where);return where.id===row.id?row:null;}}};
+ const reader={myWeeklySchedule:async(...args)=>{calls.push(args);return {kind:'weekly',days:[]};}};
+ const service=createSolidesMySchedule({prisma,reader,env});
+ assert.equal((await service.readManaged(dev,'linked',{})).kind,'weekly');
+ assert.deepEqual(calls[0].slice(1),['7','10',true]);
+ assert.ok(checks.every(w=>w.unitId==='u'&&w.providerBinding===binding&&w.user.isActive===true));
+ await assert.rejects(()=>service.readManaged(actor,'linked',{}),{status:403});
+ await assert.rejects(()=>service.readManaged(dev,'linked',{employeeId:'8'}),{status:400});
+ await assert.rejects(()=>service.readManaged(dev,'other',{}),{status:404});
+ assert.equal(calls.length,1);
+});

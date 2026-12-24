@@ -229,8 +229,8 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return {items:items.sort((a,b)=>b.from.localeCompare(a.from)),validation:'partial'};
   }
 
-  async function readDpHistory(actor,externalId,companyExternalId,period){
-      await scopedDpEmployee(actor,externalId,companyExternalId);
+  async function readDpHistory(actor,externalId,companyExternalId,period,managed=false){
+      await scopedDpEmployee(actor,externalId,companyExternalId,managed);
       const items=[],seen=new Set();
       const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
       function timestamp(value){
@@ -273,8 +273,8 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       throw invalidResponse();
   }
 
-  async function readDpBalance(actor,externalId,companyExternalId,period){
-      await scopedDpEmployee(actor,externalId,companyExternalId);
+  async function readDpBalance(actor,externalId,companyExternalId,period,managed=false){
+      await scopedDpEmployee(actor,externalId,companyExternalId,managed);
       const employeeId=Number(externalId);
       if(!Number.isSafeInteger(employeeId))throw invalidResponse();
       const dateBR=value=>value.split('-').reverse().join('/');
@@ -433,12 +433,17 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       if(kind!=='adjustments')throw new SolidesError(503,'WORKTIME_PENDING','Consulta ainda em validação.');
       return readDpAdjustments(actor,externalId,companyExternalId,period);
     },
+    async managedDpWorktime(actor,kind,externalId,companyExternalId,period){
+      if(kind==='history')return readDpHistory(actor,externalId,companyExternalId,period,true);
+      if(kind==='balance'&&env.SOLIDES_DP_BALANCE_READ_ENABLED!=='false')return readDpBalance(actor,externalId,companyExternalId,period,true);
+      throw new SolidesError(503,'WORKTIME_PENDING','Consulta ainda indisponível.');
+    },
     async managedDpAdjustments(actor,externalId,companyExternalId,period){
       return readDpAdjustments(actor,externalId,companyExternalId,period,true);
     },
 
-    async myWeeklySchedule(actor,externalId,companyExternalId){
-      const employee=await scopedDpEmployee(actor,externalId,companyExternalId);
+    async myWeeklySchedule(actor,externalId,companyExternalId,managed=false){
+      const employee=await scopedDpEmployee(actor,externalId,companyExternalId,managed);
       const assigned=safeId(employee.currentWorkSchedule?.id);
       if(!assigned)return {kind:'unassigned'};
       const current=await getDP(actor,'v2/employee-work-schedule/'+externalId);

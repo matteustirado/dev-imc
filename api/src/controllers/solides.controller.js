@@ -33,11 +33,14 @@ export const mySolidesStatus = run(async req => {
   const [gestaoLinked,dpLinked]=await Promise.all([links.myLinked(req.user),dpLinks.myLinked(req.user)]);
   return {...status,status:dpLinked?'linked':status.status,gestaoLinked,dpLinked};
 });
+export const solidesManagedSchedule = run(req=>mySchedule.readManaged(req.user,req.params.linkId,req.query));
 export const solidesMySchedule = run(req=>mySchedule.read(req.user,req.query));
 export const solidesMyHistory = run(req=>myWorktime.read(req.user,'history',req.query));
 export const solidesMyBalance = run(req=>myWorktime.read(req.user,'balance',req.query));
 export const solidesMyAdjustments = run(req=>myWorktime.read(req.user,'adjustments',req.query));
 export const solidesAdjustmentTargets = run(req=>myWorktime.managedTargets(req.user));
+export const solidesManagedHistory = run(req=>myWorktime.readManaged(req.user,req.params.linkId,req.query,'history'));
+export const solidesManagedBalance = run(req=>myWorktime.readManaged(req.user,req.params.linkId,req.query,'balance'));
 export const solidesManagedAdjustments = run(req=>myWorktime.readManaged(req.user,req.params.linkId,req.query));
 export const solidesDPLinkPreview = run(req => dpLinks.preview(req.user));
 export const solidesDPLinkApprove = run(req => dpLinks.approve(req.user,req.body));

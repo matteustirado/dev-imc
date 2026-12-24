@@ -18,7 +18,7 @@ export function sectionStatus(section,integration,syncStatus,insights,native,aud
     case 'official-catalogs':return configured?(integration.gestao.catalogWriteAvailable?'green':'yellow'):'red';
     case 'links':return integration?.gestao?.linksEnabled?'green':'red';
     case 'connection':return configured||integration?.dp?.configured?'yellow':'red';
-    case 'dp-schedules':case 'dp-adjustments':case 'dp-adjustment-records':return integration?.dp?.readEnabled===true?'yellow':'red';
+    case 'dp-schedules':case 'dp-adjustments':case 'dp-adjustment-records':case 'dp-history':case 'dp-balance':return integration?.dp?.readEnabled===true?'yellow':'red';
     case 'sync':return syncStatus?.enabled&&syncStatus?.configured?(syncStatus.lastSyncedAt&&!syncStatus.lastError?'green':'yellow'):'red';
     case 'sync-audit':return auditAvailable?'green':syncStatus?.enabled&&syncStatus?.configured?'yellow':'red';
     default:return 'red';

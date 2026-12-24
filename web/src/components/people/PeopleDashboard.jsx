@@ -35,7 +35,7 @@ export const PEOPLE_MODULES = [
     tab('collaborators','Colaboradores',UsersRound,'directory'),tab('roles','Cargos e setores',Building2,'official-catalogs'),tab('organization','Organograma',Network,'insights-organization'),tab('access','Acessos',ShieldCheck,'team-access'),tab('freelancers','Freelancers',UserRoundPlus,'team-freela'),tab('termination','Desligamentos',UserRoundMinus,'insights-termination')
   ]},
   { id:'journey', title:'Jornada', label:'Jornada', desc:'Escala, ponto e cobertura', icon:CalendarClock, tone:'return', tabs:[
-    tab('attendance','Presença',UserCheck),tab('schedule','Escalas',CalendarDays,'dp-schedules'),tab('clock','Ponto',Fingerprint),tab('hours','Banco de horas',Clock),tab('adjustment','Ajustes',ClipboardCheck,'dp-adjustments')
+    tab('attendance','Presença',UserCheck,'dp-history'),tab('schedule','Escalas',CalendarDays,'dp-schedules'),tab('clock','Ponto',Fingerprint,'dp-history'),tab('hours','Banco de horas',Clock,'dp-balance'),tab('adjustment','Ajustes',ClipboardCheck,'dp-adjustments')
   ]},
   { id:'department', title:'Departamento pessoal', label:'Departamento pessoal', desc:'Rotinas e aprovações', icon:BriefcaseBusiness, tone:'entry', tabs:[
     tab('requests','Solicitações',ClipboardList,'dp-adjustment-records'),tab('vacation','Férias',CalendarDays,'dp-adjustment-records'),tab('leave','Afastamentos',CalendarX,'dp-adjustment-records'),tab('documents','Documentos',Files),tab('payroll','Folha',Wallet)
@@ -183,8 +183,10 @@ export function PeopleDashboard({ unitId, role }) {
     if(section.capability?.startsWith('records-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialRecords key={section.id} kind={section.capability.slice(8)}/></PeopleSectionPanel>;
     if(section.capability?.startsWith('insights-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardInsights key={section.id} kind={section.capability.slice(9)} query={insights}/></PeopleSectionPanel>;
     if(section.capability==='gestao') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.id==='roles'?'roles':'organization'}/></PeopleSectionPanel>;
+    if(['dp-history','dp-balance'].includes(section.capability))return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id} kind={section.capability==='dp-history'?'history':'balance'}/></PeopleSectionPanel>;
     if(section.capability==='dp-adjustment-records') return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id}/></PeopleSectionPanel>;
-    if(section.capability==='dp-schedules'||section.capability==='dp-adjustments') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.capability==='dp-schedules'?'schedules':'adjustments'}/></PeopleSectionPanel>;
+    if(section.capability==='dp-schedules')return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id} kind="schedule"/><details className="voucher-work p-3"><summary className="cursor-pointer font-medium">Catálogo de escalas</summary><PeopleDashboardCatalog kind="schedules"/></details></PeopleSectionPanel>;
+    if(section.capability==='dp-adjustments')return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind="adjustments"/></PeopleSectionPanel>;
     return <PeopleSectionPanel title={section.label} close={close}><PendingSection section={section}/></PeopleSectionPanel>;
   };
   return <>

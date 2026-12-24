@@ -6,12 +6,14 @@ import { api } from '../../services/api';
 const weekdays=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
 const weekOrder=[2,3,4,5,6,7,1];
 
-export function EmployeeOfficialSchedule(){
+export function EmployeeOfficialSchedule({managedLinkId=null}={}){
  const {user}=useAuth();
+ const allowed=!!user?.id&&(managedLinkId?['ADMIN','DEVELOPER'].includes(user.role)&&user.effectiveRole===user.role:!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole));
+ const path=managedLinkId?'/solides/dp/schedule/'+encodeURIComponent(managedLinkId):'/solides/me/schedule';
  const q=useQuery({
-  queryKey:['solides','my-schedule',user?.id,user?.unitId],
-  queryFn:async({signal})=>(await api.get('/solides/me/schedule',{signal,timeout:40000,skipGlobalErrorBanner:true})).data,
-  enabled:!!user?.id&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole),
+  queryKey:['solides','my-schedule',user?.id,user?.unitId,managedLinkId],
+  queryFn:async({signal})=>(await api.get(path,{signal,timeout:40000,skipGlobalErrorBanner:true})).data,
+  enabled:allowed,
   retry:false,gcTime:0,staleTime:0
  });
  const weekly=q.isSuccess&&q.data?.kind==='weekly';
@@ -19,9 +21,9 @@ export function EmployeeOfficialSchedule(){
  return <section className="employee-portal-card voucher-work">
   <div className="flex items-center justify-between gap-2">
    <h2 className="flex items-center gap-2"><CalendarDays size={18}/> Escala semanal</h2>
-   <button type="button" className="operation-close" aria-label="Atualizar escala" disabled={q.isFetching||user?.role==='DEVELOPER'} onClick={()=>q.refetch()}><RefreshCw size={16} className={q.isFetching?'animate-spin':''}/></button>
+   <button type="button" className="operation-close" aria-label="Atualizar escala" disabled={q.isFetching||!allowed} onClick={()=>q.refetch()}><RefreshCw size={16} className={q.isFetching?'animate-spin':''}/></button>
   </div>
-  {q.isPending?<p role="status">Consultando a escala oficial na Sólides.</p>:q.isError?<p role="status">Não foi possível consultar sua escala. Confirme o vínculo individual com o DP ou tente novamente.</p>:weekly?<>
+  {!allowed?<p role="status">Consulta restrita ao colaborador vinculado ou à gestão.</p>:q.isPending?<p role="status">Consultando a escala oficial na Sólides.</p>:q.isError?<p role="status">Não foi possível consultar sua escala. Confirme o vínculo individual com o DP ou tente novamente.</p>:weekly?<>
    {q.data.name&&<strong>{q.data.name}</strong>}
    <p>Horários da escala cadastrada. Feriados, folgas avulsas e trocas podem alterar a jornada.</p>
    <div className="flex flex-col gap-1">

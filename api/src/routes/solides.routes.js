@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
-  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesAdjustmentTargets, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
+  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesManagedSchedule, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPLinkPreview, solidesDPLinkApprove, solidesDPLinkRevoke, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
@@ -47,6 +47,9 @@ router.get('/dp/connection', solidesDPConnection);
 router.get('/dp/collaborators', createOperationLimiter({ limit: 5 }), solidesDPDirectory);
 router.get('/dp/links',createOperationLimiter({limit:5}),solidesDPLinkPreview);
 router.get('/dp/adjustment-targets',createOperationLimiter({limit:10}),solidesAdjustmentTargets);
+router.get('/dp/schedule/:linkId',createOperationLimiter({limit:8}),solidesManagedSchedule);
+router.get('/dp/history/:linkId',createOperationLimiter({limit:8}),solidesManagedHistory);
+router.get('/dp/balance/:linkId',createOperationLimiter({limit:8}),solidesManagedBalance);
 router.get('/dp/adjustments/:linkId',createOperationLimiter({limit:8}),solidesManagedAdjustments);
 router.post('/dp/links',requireRole(['ADMIN','DEVELOPER']),createOperationLimiter({limit:3}),solidesDPLinkApprove);
 router.delete('/dp/links/:id',requireRole(['ADMIN','DEVELOPER']),solidesDPLinkRevoke);

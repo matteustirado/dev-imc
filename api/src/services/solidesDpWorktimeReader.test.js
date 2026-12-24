@@ -81,3 +81,19 @@ test('balance supports numeric summary dates and missing optional period labels 
  const mismatch={...numeric,item:{...numeric.item,periodBalance:{...numeric.item.periodBalance,startDate:Date.parse('2026-11-01T00:00:00Z')}}};
  await assert.rejects(()=>setup(mismatch).reader.myWorktime(actor,'balance','7','10',period),{code:'INVALID_PROVIDER_RESPONSE'});
 });
+test('management reader applies company and collaborator checks for official history and balance',async()=>{
+ for(const kind of ['history','balance']){
+  const role='DEVELOPER',manager={...actor,role,effectiveRole:role};
+  const {reader,calls}=setup(kind==='history'?page():summary);
+  const result=await reader.managedDpWorktime(manager,kind,'7','10',period);
+  assert.ok(kind==='history'?Array.isArray(result.items):Number.isSafeInteger(result.balance.totalMinutes));
+  assert.equal(calls.length,3);
+  const denied=setup(page());
+  await assert.rejects(()=>denied.reader.managedDpWorktime(actor,kind,'7','10',period),{status:403});
+  assert.equal(denied.calls.length,0);
+  const wrong=setup(page(),{id:7,company:{id:11},fired:false});
+  await assert.rejects(()=>wrong.reader.managedDpWorktime(manager,kind,'7','10',period),{status:404});
+  assert.equal(wrong.calls.length,2);
+  assert.equal(limitedStaffRouteAllowed('GET','/api/solides/dp/'+kind+'/link'),false);
+ }
+});

@@ -9,13 +9,14 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',ye
 const time=value=>value?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const labels={APPROVED:'Aprovado',PENDING:'Pendente',REPROVED:'Reprovado'};
 
-export function EmployeeOfficialHistory({todayOnly=false}){
+export function EmployeeOfficialHistory({todayOnly=false,managedLinkId=null}){
  const {user}=useAuth();
  const [draft,setDraft]=useState(()=>({from:todayOnly?today():today().slice(0,7)+'-01',to:today()}));
  const [range,setRange]=useState(draft);
  const activeRange=todayOnly?{from:today(),to:today()}:range;
- const allowed=!!user?.id&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole);
- const q=useQuery({queryKey:['solides','my-history',user?.id,user?.unitId,activeRange],queryFn:async({signal})=>(await api.get('/solides/me/history',{signal,params:activeRange,timeout:40000,skipGlobalErrorBanner:true})).data,enabled:allowed,retry:false,gcTime:0,staleTime:0});
+ const allowed=!!user?.id&&(managedLinkId?['ADMIN','DEVELOPER'].includes(user.role)&&user.effectiveRole===user.role:!['DEVELOPER','SYSTEM','CLIENT'].includes(user.role)&&!['DEVELOPER','SYSTEM','CLIENT'].includes(user.effectiveRole));
+ const path=managedLinkId?'/solides/dp/history/'+encodeURIComponent(managedLinkId):'/solides/me/history';
+ const q=useQuery({queryKey:['solides','my-history',user?.id,user?.unitId,managedLinkId,activeRange],queryFn:async({signal})=>(await api.get(path,{signal,params:activeRange,timeout:40000,skipGlobalErrorBanner:true})).data,enabled:allowed,retry:false,gcTime:0,staleTime:0});
  const valid=Boolean(draft.from&&draft.to&&draft.from<=draft.to&&draft.to<=today()&&Date.parse(draft.to)-Date.parse(draft.from)<=30*86400000);
  const items=Array.isArray(q.data?.items)?q.data.items:[];
  return <section className="employee-portal-card voucher-work">

@@ -67,3 +67,21 @@ test('management reads only approved same-unit links and never accepts an arbitr
  await assert.rejects(()=>service.readManaged({...dev,effectiveRole:'ADMIN'},'linked',query),{status:403});
  assert.equal(calls.length,1);
 });
+
+test('manager reads only approved links for history and balance and does not allow future ranges',async()=>{
+ const user={id:'manager',unitId:'u',role:'ADMIN',effectiveRole:'ADMIN'};
+ const binding=getSolidesDpBinding(user,env);
+ const row={id:'linked',dpExternalId:'7',companyExternalId:'10',providerBinding:binding};
+ const calls=[],checks=[];
+ const prisma={solidesDpLink:{findFirst:async({where})=>{checks.push(where);return where.id==='linked'?row:null;}}};
+ const reader={managedDpWorktime:async(...args)=>{calls.push(args);return {items:[]};}};
+ const service=createSolidesMyWorktime({prisma,reader,env,now});
+ await service.readManaged(user,'linked',query,'history');
+ await service.readManaged(user,'linked',query,'balance');
+ assert.deepEqual(calls.map(x=>x.slice(1,4)),[['history','7','10'],['balance','7','10']]);
+ assert.ok(checks.every(x=>x.unitId==='u'&&x.providerBinding===binding&&x.user.isActive===true));
+ await assert.rejects(()=>service.readManaged(user,'linked',{from:'2027-01-01',to:'2027-01-02'},'history'),{status:400});
+ await assert.rejects(()=>service.readManaged(actor,'linked',query,'balance'),{status:403});
+ await assert.rejects(()=>service.readManaged(user,'other',query,'history'),{status:404});
+ assert.equal(calls.length,2);
+});
