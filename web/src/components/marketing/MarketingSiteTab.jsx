@@ -180,6 +180,8 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
   };
 
   const pricingGroups = livePreview?.pricing?.groups || [];
+  const singlePrice = livePreview?.pricing?.mode === "single";
+  const singlePriceValue = pricingGroups[0]?.slots?.find(slot => slot.id === "all")?.price;
   const holidayDates = livePreview?.pricing?.holidays || [];
 
   return (
@@ -311,7 +313,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                     Sincronizada diretamente da seção Sistemas do Vórtice.
                   </p>
                 </div>
-                <div className="marketing-site-prices grid grid-cols-3 gap-3">
+                {singlePrice ? <div className="marketing-site-price-group p-3 rounded-2xl bg-solid-panel border border-solid-border"><strong>Preço único</strong><span className="ml-3">{formatCurrency(singlePriceValue)}</span></div> : <div className="marketing-site-prices grid grid-cols-3 gap-3">
                   {pricingGroups.map((group) => {
                     const daySlot = group.slots?.find((s) => s.id === 'day');
                     const nightSlot = group.slots?.find((s) => s.id === 'night');
@@ -323,7 +325,7 @@ export function MarketingSiteTab({ config, livePreview, saveConfigMutation, init
                       </div>
                     );
                   })}
-                </div>
+                </div>}
                 <span className="text-xs font-semibold text-ink-muted">
                   Feriados ativos no calendário: <strong className="text-ink tabular-nums">{holidayDates.length}</strong>
                   {holidayDates.length > 0 ? ` (${holidayDates.slice(0, 4).join(', ')}${holidayDates.length > 4 ? '...' : ''})` : ''}

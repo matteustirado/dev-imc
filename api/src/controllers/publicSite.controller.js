@@ -127,6 +127,7 @@ function resolveSocialLinks(rawLinks) {
 }
 
 export const getPublicSiteData = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const unitId = await resolvePublicUnitId();
     if (!unitId) {
@@ -237,7 +238,7 @@ export const getPublicSiteData = async (req, res) => {
             ? siteConfig.heroSlides
             : DEFAULT_SITE_CONFIG.hero.slides
       },
-      pricing: buildPublicPricing(unitSettings, priceRules),
+      pricing: buildPublicPricing(unitSettings, priceRules, { publicView: true }),
       spaces: resolveSpacesTree(req, siteConfig?.spaces, productMap),
       socialLinks: resolveSocialLinks(siteConfig?.socialLinks),
       location: {

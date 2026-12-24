@@ -1422,14 +1422,14 @@
 .workspace-chat-color-preview { display: grid; gap: .45rem; padding: .65rem; border-radius: .85rem; background: var(--close-control); }
 .workspace-chat-color-preview :is(p.workspace-chat-bubble) { width: fit-content; color: var(--close-ink); }
 .workspace-chat-color-preview [data-own] { justify-self: end; }
-.workspace-chat-window [data-chat-color="blue"], .workspace-chat-window[data-chat-color="blue"] { --chat-bubble-fill: rgb(66 125 193 / 17%); --chat-bubble-edge: rgb(52 98 151 / 27%); --chat-swatch: #4b7ab2; }
-.workspace-chat-window [data-chat-color="lilac"], .workspace-chat-window[data-chat-color="lilac"] { --chat-bubble-fill: rgb(133 90 184 / 17%); --chat-bubble-edge: rgb(106 76 148 / 28%); --chat-swatch: #8e6aaa; }
-.workspace-chat-window [data-chat-color="graphite"], .workspace-chat-window[data-chat-color="graphite"] { --chat-bubble-fill: rgb(75 76 80 / 15%); --chat-bubble-edge: rgb(58 59 63 / 24%); --chat-swatch: #6b6e74; }
-[data-theme="night"] :is(.workspace-chat-window [data-chat-color="blue"], .workspace-chat-window[data-chat-color="blue"]) { --chat-bubble-fill: rgb(90 149 230 / 26%); --chat-bubble-edge: rgb(130 176 238 / 34%); --chat-swatch: #78a9e5; }
-[data-theme="night"] :is(.workspace-chat-window [data-chat-color="lilac"], .workspace-chat-window[data-chat-color="lilac"]) { --chat-bubble-fill: rgb(157 113 216 / 28%); --chat-bubble-edge: rgb(184 150 231 / 35%); --chat-swatch: #b697d9; }
-[data-theme="night"] :is(.workspace-chat-window [data-chat-color="graphite"], .workspace-chat-window[data-chat-color="graphite"]) { --chat-bubble-fill: rgb(190 192 197 / 16%); --chat-bubble-edge: rgb(212 215 219 / 25%); --chat-swatch: #b6b9c0; }
-.workspace-chat-window [data-chat-color="jade"] { --chat-bubble-fill: rgb(44 110 92 / 13%); --chat-bubble-edge: rgb(36 79 69 / 21%); --chat-swatch: #458371; }
-[data-theme="night"] .workspace-chat-window [data-chat-color="jade"] { --chat-bubble-fill: rgb(105 179 153 / 19%); --chat-bubble-edge: rgb(141 212 184 / 23%); --chat-swatch: #8cc5af; }
+:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="blue"], .workspace-chat-window[data-chat-color="blue"] { --chat-bubble-fill: rgb(66 125 193 / 17%); --chat-bubble-edge: rgb(52 98 151 / 27%); --chat-swatch: #4b7ab2; }
+:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="lilac"], .workspace-chat-window[data-chat-color="lilac"] { --chat-bubble-fill: rgb(133 90 184 / 17%); --chat-bubble-edge: rgb(106 76 148 / 28%); --chat-swatch: #8e6aaa; }
+:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="graphite"], .workspace-chat-window[data-chat-color="graphite"] { --chat-bubble-fill: rgb(75 76 80 / 15%); --chat-bubble-edge: rgb(58 59 63 / 24%); --chat-swatch: #6b6e74; }
+[data-theme="night"] :is(:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="blue"], .workspace-chat-window[data-chat-color="blue"]) { --chat-bubble-fill: rgb(90 149 230 / 26%); --chat-bubble-edge: rgb(130 176 238 / 34%); --chat-swatch: #78a9e5; }
+[data-theme="night"] :is(:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="lilac"], .workspace-chat-window[data-chat-color="lilac"]) { --chat-bubble-fill: rgb(157 113 216 / 28%); --chat-bubble-edge: rgb(184 150 231 / 35%); --chat-swatch: #b697d9; }
+[data-theme="night"] :is(:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="graphite"], .workspace-chat-window[data-chat-color="graphite"]) { --chat-bubble-fill: rgb(190 192 197 / 16%); --chat-bubble-edge: rgb(212 215 219 / 25%); --chat-swatch: #b6b9c0; }
+:is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="jade"] { --chat-bubble-fill: rgb(44 110 92 / 13%); --chat-bubble-edge: rgb(36 79 69 / 21%); --chat-swatch: #458371; }
+[data-theme="night"] :is(.workspace-chat-window,.workspace-profile-chat-fields) [data-chat-color="jade"] { --chat-bubble-fill: rgb(105 179 153 / 19%); --chat-bubble-edge: rgb(141 212 184 / 23%); --chat-swatch: #8cc5af; }
 .workspace-chat-preferences-layout {
   --chat-save-height: 2.9rem;
   --chat-save-offset: .75rem;
@@ -2620,3 +2620,14 @@
 }
 .workspace-pending-dot {position:absolute;top:.32rem;right:.36rem;pointer-events:none;z-index:2}
 .workspace-quicknav button:has(.workspace-nav-badge) .workspace-pending-dot {right:auto;left:.34rem}
+/* The account and chat screens deliberately share the same multi-line editor. */
+.workspace-profile-chat-fields .workspace-profile-chat-bio {
+  height: auto;
+  min-height: 5.5rem;
+  padding: .65rem .8rem;
+  line-height: 1.5;
+  box-sizing: border-box;
+  color: var(--close-ink);
+}
+.workspace-profile-chat-fields .workspace-chat-bubble { margin: 0; }
+.workspace-profile-chat-fields .workspace-chat-swatches button:disabled { opacity: .6; cursor: not-allowed; }

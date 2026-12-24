@@ -1,4 +1,8 @@
 import prisma from '../config/db.js';
+import { syncUnitCashLimitAlerts } from '../services/cashLimitAlert.service.js';
+import { parseCardFeeRate } from '../services/financeSettings.service.js';
+import { readMoney } from '../services/financialIntegrity.service.js';
+import { updatePublicPricingVisibility } from '../services/publicPricingVisibility.service.js';
 import { dispatchNotification } from '../services/notification.service.js';
 import { normalizeReceiptAddress, prepareReceiptLogo } from '../services/receiptBranding.service.js';
 import {
@@ -12,6 +16,7 @@ import { invalidatePublicSiteCache } from './publicSite.controller.js';
 function formatRulesSnapshot(settings, rules) {
   return JSON.stringify({
     basePrice: settings ? Number(parseFloat(settings.basePrice || 0).toFixed(2)) : null,
+    singlePriceEnabled: settings?.singlePriceEnabled === true,
     immediateDiscountActive: Boolean(settings?.immediateDiscountActive),
     immediateDiscountValue: settings?.immediateDiscountValue ? Number(parseFloat(settings.immediateDiscountValue).toFixed(2)) : null,
     rules: (rules || [])
@@ -60,6 +65,8 @@ export const getSystemSettings = async (req, res) => {
       companyLogoBase64: settings.companyLogoBase64 || null,
 
       basePrice: settings.basePrice.toString(),
+      publicPricingVisible: settings.publicPricingVisible === true,
+      singlePriceEnabled: settings.singlePriceEnabled === true,
       immediateDiscountActive: settings.immediateDiscountActive,
       immediateDiscountValue: settings.immediateDiscountValue?.toString() || '',
 
@@ -70,6 +77,7 @@ export const getSystemSettings = async (req, res) => {
       serviceTaxActive: settings.serviceTaxActive,
       pixKey: settings.pixKey || '',
       cardFeePassThrough: settings.cardFeePassThrough,
+      ...(['ADMIN','DEVELOPER'].includes(req.user.role) ? {debitCardFeeRate: settings.debitCardFeeRate?.toString() ?? '', creditCardFeeRate: settings.creditCardFeeRate?.toString() ?? ''} : {}),
       cashDrawerLimitActive: settings.cashDrawerLimitActive,
       cashDrawerLimitValue: settings.cashDrawerLimitValue?.toString() || '',
 
@@ -136,6 +144,8 @@ export const updateSystemSettings = async (req, res) => {
       prisma.admissionPriceRule.findMany({ where: { unitId } })
     ]);
 
+    if (data.publicPricingVisible !== undefined && typeof data.publicPricingVisible !== 'boolean') return res.status(400).json({ error: 'Informe uma visibilidade válida.' });
+    if (data.singlePriceEnabled !== undefined && typeof data.singlePriceEnabled !== "boolean") return res.status(400).json({ error: "Informe um modo de tarifa válido." });
     const prevSnapshot = formatRulesSnapshot(previousSettings, previousRules);
 
     const previousLogo = previousSettings?.companyLogoBase64 || null;
@@ -145,11 +155,18 @@ export const updateSystemSettings = async (req, res) => {
       : incomingLogo === null || incomingLogo === '' ? null : await prepareReceiptLogo(incomingLogo);
 
     const newBasePrice = parseDecimalInput(data.basePrice, 0);
+    if ((data.singlePriceEnabled ?? previousSettings?.singlePriceEnabled) && (!/^\d+(?:[.,]\d{1,2})?$/.test(String(data.basePrice ?? "").trim()) || !Number.isFinite(newBasePrice) || newBasePrice > 9999999999.99)) return res.status(400).json({ error: "Informe o preço único válido." });
     const immediateDiscountVal =
       data.immediateDiscountValue !== '' && data.immediateDiscountValue !== null && data.immediateDiscountValue !== undefined
         ? parseDecimalInput(data.immediateDiscountValue, null)
         : null;
 
+    if (data.cashDrawerLimitActive !== undefined && typeof data.cashDrawerLimitActive !== "boolean") return res.status(400).json({ error: "Informe um estado válido para o limite de caixa." });
+    const nextCashLimitActive = data.cashDrawerLimitActive ?? previousSettings?.cashDrawerLimitActive ?? false;
+    const rawCashLimit = data.cashDrawerLimitValue === undefined ? previousSettings?.cashDrawerLimitValue : data.cashDrawerLimitValue;
+    const cashLimitChanged = data.cashDrawerLimitActive !== undefined || data.cashDrawerLimitValue !== undefined;
+    const nextCashLimit = rawCashLimit === null || rawCashLimit === undefined || rawCashLimit === "" ? null : (cashLimitChanged ? readMoney(String(rawCashLimit), {max: 9999999999.99}) : Number(rawCashLimit));
+    if (cashLimitChanged && nextCashLimitActive && !(nextCashLimit > 0)) return res.status(400).json({error: "Informe um limite de dinheiro em caixa maior que zero."});
     const settingsPayload = {
       companyName: data.companyName,
       cnpj: data.cnpj,
@@ -157,6 +174,7 @@ export const updateSystemSettings = async (req, res) => {
       contactPhone: data.contactPhone,
       companyLogoBase64,
       basePrice: newBasePrice,
+      ...(data.singlePriceEnabled === undefined ? {} : { singlePriceEnabled: data.singlePriceEnabled }),
       immediateDiscountActive: Boolean(data.immediateDiscountActive),
       immediateDiscountValue: immediateDiscountVal,
       lostCardFeeActive: Boolean(data.lostCardFeeActive),
@@ -166,8 +184,10 @@ export const updateSystemSettings = async (req, res) => {
       serviceTaxActive: Boolean(data.serviceTaxActive),
       pixKey: data.pixKey,
       cardFeePassThrough: Boolean(data.cardFeePassThrough),
-      cashDrawerLimitActive: Boolean(data.cashDrawerLimitActive),
-      cashDrawerLimitValue: data.cashDrawerLimitValue ? parseDecimalInput(data.cashDrawerLimitValue, null) : null,
+      ...(data.debitCardFeeRate === undefined ? {} : {debitCardFeeRate: parseCardFeeRate(data.debitCardFeeRate)}),
+      ...(data.creditCardFeeRate === undefined ? {} : {creditCardFeeRate: parseCardFeeRate(data.creditCardFeeRate)}),
+      ...(data.cashDrawerLimitActive === undefined ? {} : {cashDrawerLimitActive: nextCashLimitActive}),
+      ...(data.cashDrawerLimitValue === undefined ? {} : {cashDrawerLimitValue: nextCashLimit}),
       nfcEnabled: Boolean(data.nfcEnabled),
       returnsEnabled: Boolean(data.returnsEnabled),
       returnTimeLimit: data.returnTimeLimit ? parseInt(data.returnTimeLimit, 10) : null,
@@ -180,6 +200,7 @@ export const updateSystemSettings = async (req, res) => {
       stockRuptureAlert: data.stockRuptureAlert ? parseInt(data.stockRuptureAlert, 10) : null
     };
 
+    const preservePriceRules = data.preservePriceRules === true;
     const rulesToCreate = [];
 
     for (const rule of data.scheduleRules || []) {
@@ -232,6 +253,11 @@ export const updateSystemSettings = async (req, res) => {
       });
     }
 
+    if (data.preservePriceRules === false) {
+      const requestedCount = (data.scheduleRules || []).length + (data.holidayWindows || []).length + (data.holidayDates || []).length;
+      if (rulesToCreate.length !== requestedCount || rulesToCreate.some(rule => rule.eventDate && !Number.isFinite(rule.eventDate.getTime()))) return res.status(400).json({ error: 'Revise as regras de tarifa e datas especiais antes de salvar.' });
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.unitSettings.upsert({
         where: { unitId },
@@ -239,9 +265,10 @@ export const updateSystemSettings = async (req, res) => {
         update: settingsPayload
       });
 
-      await tx.admissionPriceRule.deleteMany({ where: { unitId } });
+      if (data.publicPricingVisible !== undefined) await updatePublicPricingVisibility(tx, { unitId, actorId: actor.id, visible: data.publicPricingVisible });
+      if (!preservePriceRules) await tx.admissionPriceRule.deleteMany({ where: { unitId } });
 
-      if (rulesToCreate.length > 0) {
+      if (!preservePriceRules && rulesToCreate.length > 0) {
         await tx.admissionPriceRule.createMany({ data: rulesToCreate });
       }
     });
@@ -249,10 +276,11 @@ export const updateSystemSettings = async (req, res) => {
 
     invalidatePublicSiteCache();
 
-    const nextSnapshot = formatRulesSnapshot(settingsPayload, rulesToCreate);
+    const nextSnapshot = formatRulesSnapshot({ ...previousSettings, ...settingsPayload }, preservePriceRules ? previousRules : rulesToCreate);
     const pricingChanged = prevSnapshot !== nextSnapshot;
 
     const io = req.app.get('io');
+    if (data.cashDrawerLimitActive !== undefined || data.cashDrawerLimitValue !== undefined) await syncUnitCashLimitAlerts({io,unitId});
     if (io) {
       io.emit('system_settings_updated', { unitId });
       io.emit('new_checkin', { unitId, source: 'pricing_updated' });
@@ -285,5 +313,18 @@ export const updateSystemSettings = async (req, res) => {
     }
     console.error('Erro ao salvar configurações:', error);
     return res.status(500).json({ error: 'Erro interno ao salvar configurações.' });
+  }
+};
+export const setPublicPricingVisibility = async (req, res) => {
+  try {
+    const visible = await prisma.$transaction(tx => updatePublicPricingVisibility(tx, {
+      unitId: req.user.unitId, actorId: req.user.id, visible: req.body?.visible
+    }));
+    invalidatePublicSiteCache();
+    return res.json({ visible });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error('Erro ao alterar publicação de preços:', error);
+    return res.status(500).json({ error: 'Não foi possível alterar a publicação dos preços.' });
   }
 };

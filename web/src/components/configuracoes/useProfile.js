@@ -209,6 +209,7 @@ export function useProfile(enabled = true) {
   return {
     data: profileQuery.data || null,
     isLoading: profileQuery.isLoading,
+    isError: profileQuery.isError,
     updateProfile: updateProfileMutation.mutateAsync,
     isSavingProfile: updateProfileMutation.isPending,
     updatePreferences: updatePreferencesMutation.mutateAsync,

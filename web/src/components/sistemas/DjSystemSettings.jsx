@@ -48,16 +48,12 @@ function ToggleRow({ label, description, checked, onChange }) {
       <button
         type="button"
         role="switch"
-        aria-checked={checked}
+        aria-label={label} aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`w-12 h-7 rounded-full p-1 transition-colors shrink-0 cursor-pointer ${
-          checked ? 'bg-accent' : 'bg-white/15'
-        }`}
+        className="system-switch"
       >
         <span
-          className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-5' : 'translate-x-0'
-          }`}
+          className=""
         />
       </button>
     </div>
@@ -108,7 +104,7 @@ export function DjSystemSettings({
   return (
     <div
       {...contentDrag.dragProps}
-      className="h-full overflow-y-auto no-scrollbar pr-1 pb-8 flex flex-col gap-5 cursor-grab active:cursor-grabbing"
+      className="system-dj-content h-full overflow-y-auto no-scrollbar pr-1 pb-8 flex flex-col gap-5 cursor-grab active:cursor-grabbing"
     >
       {saveError && (
         <div className="px-4 py-3 rounded-2xl bg-danger-soft border border-danger/40 text-danger text-xs font-bold flex items-center gap-2 shrink-0">
@@ -218,7 +214,7 @@ export function DjSystemSettings({
             <select
               value={formData.jukeboxProductId || ''}
               onChange={(e) => updateField('jukeboxProductId', e.target.value || null)}
-              className="pos-input font-semibold"
+              className="pos-input glass-select font-semibold"
             >
               <option value="">Não lançar item na comanda</option>
               {products.map((p) => (
@@ -320,7 +316,7 @@ export function DjSystemSettings({
             <select
               value={formData.screenBannerPosition || 'bottom'}
               onChange={(e) => updateField('screenBannerPosition', e.target.value)}
-              className="pos-input font-semibold"
+              className="pos-input glass-select font-semibold"
             >
               <option value="bottom">Rodapé (sobre a barra inferior)</option>
               <option value="top">Topo (sobre o cabeçalho)</option>

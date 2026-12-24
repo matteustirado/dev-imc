@@ -5,12 +5,12 @@ import {
   updateMyPreferences,
   changeMyPassword
 } from '../controllers/profile.controller.js';
-import { requireAuth } from '../middlewares/authMiddleware.js';
+import { requireAuth, noStoreCache } from '../middlewares/authMiddleware.js';
 import { passwordChangeLimiter, staffUploadLimiter } from '../middlewares/rateLimitMiddleware.js';
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(noStoreCache, requireAuth);
 
 router.get('/me', getMyProfile);
 router.patch('/me', staffUploadLimiter, updateMyProfile);

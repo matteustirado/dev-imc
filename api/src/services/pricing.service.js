@@ -150,11 +150,11 @@ export async function resolveAdmissionPricing(unitId, now = new Date(), txClient
   const scheduleRules = priceRules.filter((r) => r.kind === 'WEEKDAY_TIME_WINDOW');
 
   let price = parseFloat(settings.basePrice) || 0;
-  let ruleLabel = 'Tarifa Base';
-  let matched = false;
+  let matched = settings.singlePriceEnabled === true;
+  let ruleLabel = matched ? 'Preço único' : 'Tarifa Base';
 
   const todayHoliday = holidayDates.find((r) => formatRuleEventDate(r.eventDate) === todayStr);
-  if (todayHoliday) {
+  if (!matched && todayHoliday) {
     const matchedHolidayWindow = holidayWindows.find((w) =>
       isMinuteInWindow(nowMin, w.startsAtMinute, w.endsAtMinute)
     );

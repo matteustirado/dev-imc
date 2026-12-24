@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../services/api';
 import { staffDirectoryDisplay } from '../../utils/staffDirectoryDisplay';
 import { compressImageFile } from '../configuracoes/useProfile';
+import { ProfileChatFields } from '../configuracoes/ProfilePersonalFields';
 import { useScrollGrab } from '../../hooks/useScrollGrab';
 import { ChatComposer } from './ChatComposer';
 import { CHAT_ROLE_LABELS, getInitials } from './useChat';
@@ -70,113 +71,65 @@ export function ChatProfile({ person, onBack }) {
   );
 }
 
-const CHAT_COLORS = [
-  ['jade', 'Jade'],
-  ['blue', 'Azul'],
-  ['lilac', 'Lilás'],
-  ['graphite', 'Grafite']
-];
-
-function ChatPreferences({ user, account }) {
-  const colorsTitle = useId();
-  const formId = useId();
-  const scroll = useScrollGrab();
-  const info = account.data?.profile;
-  const initialBio = info?.chatBio || '';
-  const initialInstagram = info?.chatInstagram || '';
-  const initialX = info?.chatX || '';
-  const initialColor = info?.chatBubbleColor || 'jade';
-  const [bio, setBio] = useState(null);
-  const [instagram, setInstagram] = useState(null);
-  const [xHandle, setXHandle] = useState(null);
-  const [color, setColor] = useState(null);
-  const [status, setStatus] = useState(null);
-  const name = staffDirectoryDisplay(account.data?.user)?.name || user?.name || '';
-  const currentBio = bio ?? initialBio;
-  const currentInstagram = instagram ?? initialInstagram;
-  const currentX = xHandle ?? initialX;
-  const currentColor = color ?? initialColor;
-  const dirty = initialBio !== currentBio || initialInstagram !== currentInstagram || initialX !== currentX || initialColor !== currentColor;
-
-  const save = async (event) => {
-    event.preventDefault();
-    if (!dirty || account.isSavingProfile) return;
-    setStatus(null);
-    try {
-      await account.updateProfile({ chatBio: currentBio, chatInstagram: currentInstagram, chatX: currentX, chatBubbleColor: currentColor });
-      setBio(null);
-      setInstagram(null);
-      setXHandle(null);
-      setColor(null);
-      setStatus({ text: 'Preferências salvas.' });
-    } catch (error) {
-      setStatus({ error: true, text: error.response?.data?.error || 'Não foi possível salvar.' });
-    }
-  };
-
-  return (
-    <div className="workspace-chat-preferences-layout">
-      <div {...scroll} className="workspace-chat-secondary workspace-chat-preferences-scroll no-scrollbar">
-      <form id={formId} className="workspace-chat-preferences" onSubmit={save}>
-        <div className="workspace-chat-preferences-identity">
-          <Avatar name={name} photo={info?.avatarBase64} portrait />
-          <div className="min-w-0"><h2 className="font-bold break-words">{name}</h2><p className="text-xs">Nome e foto da conta</p></div>
+export function ChatPreferences({ user, account, onOpenProfile }) {
+    const formId = useId();
+    const scroll = useScrollGrab();
+    const info = account.data?.profile;
+    const baseline = {
+      chatBio: info?.chatBio || '', chatInstagram: info?.chatInstagram || '',
+      chatX: info?.chatX || '', chatBubbleColor: info?.chatBubbleColor || 'jade'
+    };
+    const [changes, setChanges] = useState({});
+    const [status, setStatus] = useState(null);
+    const form = { ...baseline, ...changes };
+    const name = staffDirectoryDisplay(account.data?.user)?.name || user?.name || '';
+    const patch = Object.fromEntries(Object.entries(form).filter(([key,value])=>value!==baseline[key]));
+    const dirty = Object.keys(patch).length > 0;
+    const setForm = update => {
+      setStatus(null);
+      setChanges(prev => {
+        const current = {...baseline,...prev};
+        const next = typeof update === 'function' ? update(current) : update;
+        return Object.fromEntries(Object.entries(next).filter(([key,value])=>value!==baseline[key]));
+      });
+    };
+    const save = async (event) => {
+      event.preventDefault();
+      if (!dirty || account.isSavingProfile || !account.data) return;
+      setStatus(null);
+      try {
+        await account.updateProfile(patch);
+        setChanges({});
+        setStatus({ text: 'Preferências salvas.' });
+      } catch (error) {
+        setStatus({error:true,text:error.response?.data?.error || 'Não foi possível salvar.'});
+      }
+    };
+    return (
+      <div className="workspace-chat-preferences-layout">
+        <div {...scroll} className="workspace-chat-secondary workspace-chat-preferences-scroll no-scrollbar">
+          <form id={formId} className="workspace-chat-preferences" onSubmit={save}>
+            <div className="workspace-chat-preferences-identity">
+              <Avatar name={name} photo={info?.avatarBase64} portrait />
+              <div className="min-w-0"><h2 className="font-bold break-words">{name}</h2><p className="text-xs">Nome e foto da conta</p></div>
+              {onOpenProfile && <button type="button" className="voucher-secondary" disabled={dirty || account.isSavingProfile} onClick={onOpenProfile}>Editar perfil completo</button>}
+            </div>
+            <section className="workspace-chat-card">
+              <ProfileChatFields form={form} setForm={setForm} formId={formId} disabled={!account.data || account.isSavingProfile} />
+            </section>
+            {status && <p role={status.error?'alert':'status'} className="text-sm">{status.text}</p>}
+          </form>
         </div>
-        <section className="workspace-chat-card">
-          <label htmlFor="chat-preference-bio" className="font-semibold">Descrição</label>
-          <textarea id="chat-preference-bio" rows={3} maxLength={180} placeholder="Opcional, visível para colegas no chat"
-            value={currentBio} disabled={!account.data || account.isSavingProfile}
-            onChange={(event) => { setStatus(null); setBio(event.target.value); }} />
-          <small className="justify-self-end tabular-nums">{currentBio.length}/180</small>
-        </section>
-        <section className="workspace-chat-card">
-          <h3 className="font-semibold">Redes sociais</h3>
-          <div className="workspace-chat-socials">
-            {[
-              ['Instagram', currentInstagram, setInstagram, '[A-Za-z0-9._]+'],
-              ['X', currentX, setXHandle, '[A-Za-z0-9_]+']
-            ].map(([label, value, setValue, pattern]) => (
-              <label key={label} className="grid gap-1">
-                <span className="text-sm">{label}</span>
-                <span className="workspace-chat-search workspace-chat-handle">
-                  <span aria-hidden="true">@</span>
-                  <input type="text" autoCapitalize="none" spellCheck={false} maxLength={30} pattern={pattern}
-                    placeholder="Opcional" value={value} disabled={!account.data || account.isSavingProfile}
-                    onChange={(event) => { setStatus(null); setValue(event.target.value.replace(/^@+/, '')); }} />
-                </span>
-              </label>
-            ))}
-          </div>
-        </section>
-        <fieldset className="workspace-chat-card workspace-chat-color-card" disabled={!account.data || account.isSavingProfile} aria-labelledby={colorsTitle}>
-          <h3 id={colorsTitle} className="font-semibold">Cor dos seus balões</h3>
-          <div className="workspace-chat-swatches">
-            {CHAT_COLORS.map(([value, label]) => (
-              <button key={value} type="button" data-chat-color={value} aria-pressed={value === currentColor}
-                onClick={() => { setStatus(null); setColor(value); }}>
-                <span aria-hidden="true" />{label}
-              </button>
-            ))}
-          </div>
-          <div data-chat-color={currentColor} className="workspace-chat-color-preview" aria-label="Prévia da conversa">
-            <p className="workspace-chat-bubble">Tudo pronto para o turno?</p>
-            <p className="workspace-chat-bubble" data-own>Sim, tudo pronto!</p>
-          </div>
-        </fieldset>
-        {status && <p role={status.error ? 'alert' : 'status'} className="text-sm">{status.text}</p>}
-      </form>
+        <div className="workspace-chat-preferences-dock">
+          <button type="submit" form={formId} className="workspace-chat-send" disabled={!dirty || !account.data || account.isSavingProfile}>
+            <span>{account.isSavingProfile?'Salvando.':'Salvar'}</span>
+          </button>
+        </div>
       </div>
-      <div className="workspace-chat-preferences-dock">
-        <button type="submit" form={formId} className="workspace-chat-send" disabled={!dirty || !account.data || account.isSavingProfile}>
-          <span>{account.isSavingProfile ? 'Salvando…' : 'Salvar'}</span>
-        </button>
-      </div>
-    </div>
-  );
+    );
 }
-
-export function ChatExtraPanel({ view, contacts, user, previewGroups, account, inviteId }) {
-  if (view === 'settings') return <ChatPreferences user={user} account={account} />;
+export function ChatExtraPanel({ view, contacts, user, previewGroups, account, inviteId, onOpenProfile }) {
+  if (view === 'settings') return <ChatPreferences user={user} account={account} onOpenProfile={onOpenProfile} />;
 
   return <GroupWorkspace key={inviteId || 'groups'} contacts={previewGroups ? contacts : contacts.filter(({ unitId }) => unitId === user.unitId)}
     user={user} account={account} initial={previewGroups} inviteId={inviteId} />;

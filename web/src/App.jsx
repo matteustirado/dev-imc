@@ -760,6 +760,12 @@ function AppContent({ chatPreview }) {
     setGlobalModal({ id: 'chat', rect: null, initialTab });
   };
 
+  const handleOpenProfileFromChat = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setIsNotifOpen(false);
+    setGlobalModal({ id: 'settings', rect, initialTab: 'profile', returnToChat: true });
+  };
+
   const handleOpenSettings = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     setIsNotifOpen(false);
@@ -981,18 +987,19 @@ function AppContent({ chatPreview }) {
             <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
           )}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} onOpenProfile={handleOpenProfileFromChat} />
           )}
           {globalModal?.id === 'my-rh' && canOpenMyRh && (
             <EmployeePortalModal key={user.id} originRect={globalModal.rect} onClose={() => setGlobalModal(null)} onChat={handleOpenChat} onChatTab={handleOpenChatTab} />
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              initialTab={globalModal.initialTab}
               allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
               onClose={() => {
                 setPreviewWallpapers(null);
-                setGlobalModal(null);
+                setGlobalModal(globalModal.returnToChat ? { id: 'chat', rect: globalModal.rect, initialTab: 'settings' } : null);
               }}
               currentTheme={theme}
               onThemeChange={(nextTheme) => {
@@ -1285,7 +1292,7 @@ function AppContent({ chatPreview }) {
             <BugModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} />
           )}
           {globalModal?.id === 'chat' && (
-            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} />
+            <ChatModal originRect={globalModal.rect} onClose={() => setGlobalModal(null)} previewGroups={chatPreview} inviteId={globalModal.inviteId} initialTab={globalModal.initialTab} onOpenMyRh={canOpenMyRh ? handleOpenMyRh : undefined} onOpenProfile={handleOpenProfileFromChat} />
           )}
           {globalModal?.id === 'my-rh' && canOpenMyRh && (
             <EmployeePortalModal key={user.id} originRect={globalModal.rect} onClose={() => setGlobalModal(null)} onChat={handleOpenChat} onChatTab={handleOpenChatTab} />
@@ -1298,11 +1305,12 @@ function AppContent({ chatPreview }) {
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              initialTab={globalModal.initialTab}
               allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
               onClose={() => {
                 setPreviewWallpapers(null);
-                setGlobalModal(null);
+                setGlobalModal(globalModal.returnToChat ? { id: 'chat', rect: globalModal.rect, initialTab: 'settings' } : null);
               }}
               workspaceModes={canSwitchMode && MODE_ITEMS.length > 1 ? MODE_ITEMS : undefined}
               activeWorkspaceMode={activeView}

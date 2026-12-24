@@ -1,5 +1,6 @@
 import { cashAuditWhere } from '../services/cashAuditPeriod.service.js';
 import prisma from '../config/db.js';
+import { summarizeCardFees } from '../services/financeSettings.service.js';
 
 function isTestOnlyCheckout(checkout) {
   const accounts = checkout?.checkoutAccountRecords || [];
@@ -152,7 +153,7 @@ export const generateReport = async (req, res) => {
         const dayMap = new Map();
         const ensureDay = (key) => {
           if (!dayMap.has(key)) {
-            dayMap.set(key, { revenue: 0, pix: 0, cards: 0, cash: 0, expenses: 0 });
+            dayMap.set(key, { revenue: 0, pix: 0, cards: 0, cash: 0, expenses: 0, knownFeeCents:0, unknownCardGrossCents:0, unknownFeeCount:0 });
           }
           return dayMap.get(key);
         };
@@ -161,6 +162,10 @@ export const generateReport = async (req, res) => {
           if (isTestOnlyCheckout(ck)) continue;
           const entry = ensureDay(toDayKey(ck.createdAt));
           entry.revenue += parseFloat(ck.total || 0);
+          const fees = summarizeCardFees(ck.checkoutPaymentRecords);
+          entry.knownFeeCents += fees.knownFeeCents;
+          entry.unknownCardGrossCents += fees.unknownCardGrossCents;
+          entry.unknownFeeCount += fees.unknownCount;
           let cashGross = 0;
           for (const pm of ck.checkoutPaymentRecords) {
             const amt = parseFloat(pm.amount || 0);
@@ -181,20 +186,28 @@ export const generateReport = async (req, res) => {
         let sumPix = 0;
         let sumCards = 0;
         let sumExp = 0;
+        let sumKnownFeeCents = 0;
+        let sumUnknownCardGrossCents = 0;
+        let sumUnknownFeeCount = 0;
 
         const rows = sortedKeys.map((key) => {
           const d = dayMap.get(key);
-          const net = d.revenue - d.expenses;
+          const net = d.revenue - d.expenses - d.knownFeeCents / 100;
           sumRev += d.revenue;
           sumPix += d.pix;
           sumCards += d.cards;
           sumExp += d.expenses;
+          sumKnownFeeCents += d.knownFeeCents;
+          sumUnknownCardGrossCents += d.unknownCardGrossCents;
+          sumUnknownFeeCount += d.unknownFeeCount;
           const [y, m, day] = key.split('-');
           return {
             date: `${day}/${m}/${y}`,
             revenue: formatMoney(d.revenue),
             pix: formatMoney(d.pix),
             cards: formatMoney(d.cards),
+            cardFees: formatMoney(d.knownFeeCents / 100),
+            cardsNoRate: formatMoney(d.unknownCardGrossCents / 100),
             cash: formatMoney(d.cash),
             expenses: formatMoney(d.expenses),
             net: formatMoney(net)
@@ -206,16 +219,20 @@ export const generateReport = async (req, res) => {
             { label: 'Receita Bruta', value: `R$ ${formatMoney(sumRev)}` },
             { label: 'PIX + Cartões', value: `R$ ${formatMoney(sumPix + sumCards)}` },
             { label: 'Saídas / Sangrias', value: `R$ ${formatMoney(sumExp)}` },
-            { label: 'Resultado Líquido', value: `R$ ${formatMoney(sumRev - sumExp)}` }
+            { label: 'Taxas conhecidas (estimadas)', value: `R$ ${formatMoney(sumKnownFeeCents / 100)}` },
+            { label: 'Cartões sem taxa registrada', value: `R$ ${formatMoney(sumUnknownCardGrossCents / 100)} (${sumUnknownFeeCount})` },
+            { label: 'Saldo após saídas e taxas conhecidas', value: `R$ ${formatMoney(sumRev - sumExp - sumKnownFeeCents / 100)}` }
           ],
           columns: [
             { key: 'date', label: 'Data Base', width: 'w-28' },
             { key: 'revenue', label: 'Receita Bruta (R$)', width: 'flex-1', align: 'right' },
             { key: 'pix', label: 'PIX (R$)', width: 'flex-1', align: 'right' },
             { key: 'cards', label: 'Cartões (R$)', width: 'flex-1', align: 'right' },
+            { key: 'cardFees', label: 'Taxas estimadas (R$)', width: 'flex-1', align: 'right' },
+            { key: 'cardsNoRate', label: 'Cartões sem taxa (R$)', width: 'flex-1', align: 'right' },
             { key: 'cash', label: 'Dinheiro Líq. (R$)', width: 'flex-1', align: 'right' },
             { key: 'expenses', label: 'Saídas (R$)', width: 'flex-1', align: 'right' },
-            { key: 'net', label: 'Líquido (R$)', width: 'flex-1', align: 'right' }
+            { key: 'net', label: 'Saldo após taxas conhecidas (R$)', width: 'flex-1', align: 'right' }
           ],
           rows
         };

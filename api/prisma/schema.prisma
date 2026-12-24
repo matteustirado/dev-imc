@@ -160,6 +160,7 @@ model Shift {
   unitId                     String
   posTerminal                String?
   initialBalance             Decimal?              @db.Decimal(12, 2)
+  cashLimitAlertActive       Boolean               @default(false)
   openedAt                   DateTime              @default(now())
   closedAt                   DateTime?
   status                     ShiftStatus           @default(OPEN)
@@ -531,6 +532,8 @@ model UnitSettings {
   contactPhone            String?
   companyLogoBase64       String?  @db.LongText
   basePrice               Decimal  @db.Decimal(12, 2)
+  publicPricingVisible    Boolean  @default(false)
+  singlePriceEnabled      Boolean  @default(false)
   immediateDiscountActive Boolean  @default(false)
   immediateDiscountValue  Decimal? @db.Decimal(12, 2)
   lostCardFeeActive       Boolean  @default(false)
@@ -541,6 +544,8 @@ model UnitSettings {
   serviceTaxRate          Decimal? @db.Decimal(12, 2)
   pixKey                  String?
   cardFeePassThrough      Boolean  @default(false)
+  debitCardFeeRate        Decimal? @db.Decimal(5, 2)
+  creditCardFeeRate       Decimal? @db.Decimal(5, 2)
   cashDrawerLimitActive   Boolean  @default(false)
   cashDrawerLimitValue    Decimal? @db.Decimal(12, 2)
   nfcEnabled              Boolean  @default(false)
@@ -670,6 +675,8 @@ model CheckoutPayment {
   method     PaymentType
   amount     Decimal     @db.Decimal(12, 2)
   reference  String?
+  cardFeeRate Decimal? @db.Decimal(5, 2)
+  cardFeeAmount Decimal? @db.Decimal(12, 2)
   createdAt  DateTime    @default(now())
 
   checkout   Checkout    @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
@@ -750,6 +757,8 @@ model StaffProfile {
   cpf            String?
   birthDate      DateTime? @db.Date
   whatsapp       String?
+  personalEmail  String?   @db.VarChar(254)
+  contactAddress String?   @db.VarChar(240)
   emergencyName  String?
   emergencyPhone String?
   sector         String?

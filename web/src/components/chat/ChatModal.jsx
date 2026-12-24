@@ -8,7 +8,7 @@ import { useProfile } from '../configuracoes/useProfile';
 import { useAuth } from '../../contexts/AuthContext';
 import { useChat, CHAT_ROLE_LABELS, formatChatTime, getInitials } from './useChat';
 
-export function ChatModal({ originRect, onClose, previewGroups, inviteId, onOpenMyRh, initialTab }) {
+export function ChatModal({ originRect, onClose, previewGroups, inviteId, onOpenMyRh, initialTab, onOpenProfile }) {
   const { user } = useAuth();
   const account = useProfile(Boolean(user));
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, {
@@ -499,7 +499,7 @@ export function ChatModal({ originRect, onClose, previewGroups, inviteId, onOpen
             </section>
 
             </div> : <ChatExtraPanel view={tab} contacts={contacts} user={user}
-              previewGroups={previewGroups} account={account} inviteId={inviteId} />}
+              previewGroups={previewGroups} account={account} inviteId={inviteId} onOpenProfile={onOpenProfile} />}
           </div>
         </section>
       </div>

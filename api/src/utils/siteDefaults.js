@@ -1,4 +1,5 @@
 import { sanitizeExternalUrl } from './secureUrl.js';
+import { projectPricingVisibility } from '../services/publicPricingVisibility.service.js';
 import { parseWeekdaysField } from '../services/pricing.service.js';
 import { NUM_TO_WEEKDAY, formatMinutesToTime } from '../services/voucherEngine.service.js';
 
@@ -276,7 +277,7 @@ function resolveHolidayPriceForSlot(rules, probeMinute, fallbackPrice) {
   return fallbackPrice;
 }
 
-export function buildPublicPricing(settings, priceRules = []) {
+export function buildPublicPricing(settings, priceRules = [], { publicView = false } = {}) {
   const basePrice = Number(parseFloat(settings?.basePrice ?? 0).toFixed(2));
 
   const holidays = Array.from(
@@ -299,7 +300,7 @@ export function buildPublicPricing(settings, priceRules = []) {
   const holidayDay = resolveHolidayPriceForSlot(priceRules, DAY_PROBE, thuSunDay);
   const holidayNight = resolveHolidayPriceForSlot(priceRules, NIGHT_PROBE, thuSunNight);
 
-  return {
+  return projectPricingVisibility({
     holidays,
     groups: [
       {
@@ -324,7 +325,7 @@ export function buildPublicPricing(settings, priceRules = []) {
         ]
       }
     ]
-  };
+  }, settings, { publicView });
 }
 
 function buildDefaultCouponLabels(coupon) {

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { PrinterContent } from '../common/PrinterContent';
+import { ProfileContactFields, ProfileChatFields, ProfileRegistrationCard, SiteRegistrationCard } from './ProfilePersonalFields';
 import {
   useProfile,
   DEFAULT_DAY_WALLPAPER,
@@ -117,7 +118,9 @@ export function SettingsModal({
   workspaceModes,
   activeWorkspaceMode,
   onSelectWorkspaceMode,
-  allowPrinter = true
+  allowPrinter = true,
+  profileState,
+  initialTab = 'appearance'
 }) {
   const [modeOpen, setModeOpen] = useState(false);
   const modeMenuRef = useRef(null);
@@ -144,18 +147,20 @@ export function SettingsModal({
   }, [modeList.ref]);
 
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { isOverlay: true, verticalInset: 0, fluid: true });
+  const liveProfile = useProfile(!profileState);
   const {
     data,
     isLoading,
+    isError,
     updateProfile,
     isSavingProfile,
     updatePreferences,
     isSavingPreferences,
     changePassword,
     isChangingPassword
-  } = useProfile(true);
+  } = profileState || liveProfile;
 
-  const [activeTab, setActiveTab] = useState('appearance');
+  const [activeTab, setActiveTab] = useState(initialTab);
   const hasFormAction = activeTab === 'profile' || activeTab === 'security';
 
   useEffect(() => {
@@ -177,6 +182,11 @@ export function SettingsModal({
   const [profileForm, setProfileForm] = useState({
     nickname: '',
     chatBio: '',
+    chatBubbleColor: 'jade',
+    chatInstagram: '',
+    chatX: '',
+    personalEmail: '',
+    contactAddress: '',
     whatsapp: '',
     emergencyName: '',
     emergencyPhone: '',
@@ -214,6 +224,11 @@ export function SettingsModal({
     setProfileForm({
       nickname: data.profile?.nickname || '',
       chatBio: data.profile?.chatBio || '',
+      chatBubbleColor: data.profile?.chatBubbleColor || 'jade',
+      chatInstagram: data.profile?.chatInstagram || '',
+      chatX: data.profile?.chatX || '',
+      personalEmail: data.personal?.personalEmail || '',
+      contactAddress: data.personal?.contactAddress || '',
       whatsapp: data.profile?.whatsapp || '',
       emergencyName: data.profile?.emergencyName || '',
       emergencyPhone: data.profile?.emergencyPhone || '',
@@ -323,7 +338,14 @@ export function SettingsModal({
     e.preventDefault();
     setFeedback({ type: '', text: '' });
     try {
-      await updateProfile(profileForm);
+      if (!data) throw new Error('Perfil indisponível.');
+      const { personalEmail, contactAddress, ...existingFields } = profileForm;
+      const personalPatch = data.personal ? {
+        ...(personalEmail !== data.personal.personalEmail ? { personalEmail } : {}),
+        ...(contactAddress !== data.personal.contactAddress ? { contactAddress } : {})
+      } : {};
+      const changed = Object.fromEntries(Object.entries(existingFields).filter(([key,value]) => value !== (data.profile?.[key] ?? (key === 'avatarBase64' ? null : ''))));
+      await updateProfile({ ...changed, ...personalPatch });
       showNotice('success', 'Dados pessoais atualizados com sucesso.');
     } catch (err) {
       showNotice('error', err.response?.data?.error || 'Erro ao atualizar dados pessoais.');
@@ -484,6 +506,8 @@ export function SettingsModal({
                 <Loader2 size={28} className="animate-spin" />
                 <span className="text-xs font-bold opacity-60">Carregando suas preferências...</span>
               </div>
+            ) : isError && !data ? (
+              <div className="workspace-settings-card" role="alert">Não foi possível carregar seu perfil. Feche e abra novamente as configurações.</div>
             ) : activeTab === 'appearance' ? (
               <div className="workspace-settings-stack">
 
@@ -637,6 +661,10 @@ export function SettingsModal({
                     </div>
                   </div>
 
+                  <div>
+                    <h3 className="workspace-settings-caption"><User size={16} aria-hidden="true" /> Dados pessoais</h3>
+                    <span className="text-[11px] text-ink-muted">Informações do seu perfil interno no Vórtice.</span>
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex flex-col gap-1.5">
                       <label htmlFor={`${formId}-nickname`} className="text-xs font-semibold text-ink-muted">Apelido</label>
@@ -687,15 +715,11 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor={`${formId}-chatBio`} className="text-xs font-semibold text-ink-muted">Descrição no chat</label>
-                    <textarea id={`${formId}-chatBio`} value={profileForm.chatBio}
-                      onChange={(event) => setProfileForm((prev) => ({ ...prev, chatBio: event.target.value }))}
-                      maxLength={180} rows={2} placeholder="Opcional, visível para colegas no chat"
-                      className="pos-input resize-none" />
-                  </div>
+                  <ProfileContactFields personal={data?.personal} form={profileForm} setForm={setProfileForm} formId={formId} />
+                  <ProfileChatFields form={profileForm} setForm={setProfileForm} formId={formId} disabled={isSavingProfile} />
                 </form>
 
+                <div className="workspace-settings-stack min-w-0">
                 <div className="workspace-settings-card h-fit">
                   <div>
                     <h3 className="workspace-settings-caption"><Briefcase size={16} aria-hidden="true" /> Dados de trabalho</h3>
@@ -750,7 +774,9 @@ export function SettingsModal({
                     </div>
                   </div>
                 </div>
-
+                <ProfileRegistrationCard personal={data?.personal} email={userInfo?.email} />
+                <SiteRegistrationCard registration={data?.siteRegistration} />
+                </div>
               </div>
             ) : (
               <div className="workspace-settings-columns">
@@ -887,7 +913,7 @@ export function SettingsModal({
             )}
           </div>
 
-          {hasFormAction && (!isLoading || data) && (
+          {hasFormAction && data && (
             <div className="workspace-settings-action">
               <button type="submit" form={formId} className="btn-primary"
                 disabled={activeTab === 'profile'

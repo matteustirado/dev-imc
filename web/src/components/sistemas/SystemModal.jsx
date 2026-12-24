@@ -1,262 +1,141 @@
-import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
-import { useEffect, useState } from 'react';
-import {
-  X,
-  Building2,
-  Banknote,
-  Power,
-  ShieldAlert,
-  Wallet,
-  Settings2,
-  Save,
-  Loader2,
-  Music2
-} from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { X, Building2, Banknote, Power, Wallet, MonitorSmartphone, Save, Loader2, Music2, Settings2 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
+import { QuickNavBar } from '../dashboard/QuickNavBar';
+import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
+import { useAuth } from '../../contexts/AuthContext';
+import { DirectPrinterSettings } from '../common/DirectPrinterSettings';
+import { getSavedThermalPaperWidth } from '../common/thermalPrinter';
 import { useSystem } from './useSystem';
 import { SystemSettings } from './SystemSettings';
 import { useDjSettings } from './useDjSettings';
 import { DjSystemSettings } from './DjSystemSettings';
+import { validateSystemDraft } from './systemValidation';
+import './system.css';
 
-export function SystemModal({ originRect, onClose }) {
-  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
+const modules = [
+  { id: 'general', label: 'Unidade', icon: Building2 },
+  { id: 'pricing', label: 'Tarifas', icon: Banknote },
+  { id: 'operation', label: 'Operação', icon: Power },
+  { id: 'finance', label: 'Financeiro', icon: Wallet },
+  { id: 'terminals', label: 'Terminais', icon: MonitorSmartphone },
+  { id: 'dj', label: 'DJ e Jukebox', icon: Music2 }
+];
+const DJ_FIELDS = ['djEnabled','jukeboxEnabled','jukeboxStartMinute','jukeboxEndMinute','jukeboxProductId','trackCooldownMin','artistCooldownMin','maxRequestsPerWindow','requestWindowMin','screenBannerEnabled','screenBannerUrl','screenBannerPosition'];
+const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+const withoutVisibility = ({ publicPricingVisible, ...rest }) => rest;
 
-  const { state, actions, mutations } = useSystem();
-  const { settings, isLoading, activeTab } = state;
-
-  const dj = useDjSettings(true);
-
-  const [formData, setFormData] = useState(null);
-  const [djFormData, setDjFormData] = useState(null);
-  const [djSaveError, setDjSaveError] = useState('');
-  const [djSaveSuccess, setDjSaveSuccess] = useState('');
-  const [isConfirmModalOpen, setConfirmModalOpen] = useState(false);
-
-  const isDjTab = activeTab === 'dj';
-
+function useSettingsDraft(source) {
+  const [draft, setDraft] = useState(null);
+  const [baseline, setBaseline] = useState(null);
   useEffect(() => {
-    if (settings) setFormData(settings);
-  }, [settings]);
-
-  useEffect(() => {
-    if (dj.settings) {
-      setDjFormData({
-        djEnabled: dj.settings.djEnabled,
-        jukeboxEnabled: dj.settings.jukeboxEnabled,
-        jukeboxStartMinute: dj.settings.jukeboxStartMinute,
-        jukeboxEndMinute: dj.settings.jukeboxEndMinute,
-        jukeboxProductId: dj.settings.jukeboxProductId,
-        trackCooldownMin: dj.settings.trackCooldownMin,
-        artistCooldownMin: dj.settings.artistCooldownMin,
-        maxRequestsPerWindow: dj.settings.maxRequestsPerWindow,
-        requestWindowMin: dj.settings.requestWindowMin,
-        screenBannerEnabled: dj.settings.screenBannerEnabled,
-        screenBannerUrl: dj.settings.screenBannerUrl,
-        screenBannerPosition: dj.settings.screenBannerPosition
-      });
+    if (source && (!baseline || equal(draft, baseline))) {
+      setDraft(source); setBaseline(source);
     }
-  }, [dj.settings]);
+  }, [source]); // new server state only replaces a clean draft
+  return { draft, setDraft, baseline, dirty: !!draft && !equal(draft, baseline), accept: value => { setDraft(value); setBaseline(value); } };
+}
+function TerminalContent() {
+  const { user } = useAuth();
+  return <DirectPrinterSettings user={user} paperWidth={getSavedThermalPaperWidth()} compact={false} />;
+}
 
+export function SystemWorkspace({ originRect, onClose, unit, dj, terminalContent }) {
+  const titleId = useId();
+  const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { verticalInset: 0 });
+  const [activeTab, setActiveTab] = useState('general');
+  const [confirm, setConfirm] = useState(null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const focusRef = useRef(null);
+  const isDj = activeTab === 'dj';
+  const active = isDj ? dj : unit;
+  const dirty = active.dirty;
+  const anyDirty = unit.dirty || dj.dirty;
+  const busy = unit.saving || dj.saving;
+  const selectTab = id => { if (!busy && !confirm) { setActiveTab(id); setStatus(''); setError(''); } };
+  const close = () => { if (busy) return; if (anyDirty) setConfirm('discard'); else triggerClose(); };
+  useEffect(() => { focusRef.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' || e.key === 'Esc') {
-        if (isConfirmModalOpen) {
-          e.preventDefault();
-          e.stopPropagation();
-          setConfirmModalOpen(false);
-        } else {
-          e.stopPropagation();
-          triggerClose();
-        }
-      }
+    const escape = event => {
+      if (event.key !== 'Escape') return;
+      if (event.target instanceof Element && (event.target.closest('.glass-date-panel') || (CSS.supports('selector(:open)') && event.target.matches('.glass-select:open')))) return;
+      event.preventDefault(); event.stopPropagation();
+      if (busy) return;
+      if (confirm) setConfirm(null);
+      else close();
     };
-    document.addEventListener('keydown', handleKeyDown, true);
-    return () => document.removeEventListener('keydown', handleKeyDown, true);
-  }, [isConfirmModalOpen, triggerClose]);
-
-  const handleConfirmSave = () => {
-    if (isDjTab) {
-      setDjSaveError('');
-      setDjSaveSuccess('');
-      dj.saveMutation.mutate(djFormData, {
-        onSuccess: () => {
-          setConfirmModalOpen(false);
-          setDjSaveSuccess('Configurações do Modo DJ salvas e sincronizadas.');
-        },
-        onError: (err) => {
-          setConfirmModalOpen(false);
-          setDjSaveError(err.response?.data?.error || 'Erro ao salvar configurações do Modo DJ.');
-        }
-      });
-      return;
+    document.addEventListener('keydown', escape, true);
+    return () => document.removeEventListener('keydown', escape, true);
+  }, [confirm, busy, anyDirty, triggerClose]);
+  async function apply() {
+    if (busy) return;
+    if (confirm === 'discard') { setConfirm(null); triggerClose(); return; }
+    setError(''); setStatus('');
+    try {
+      await active.save();
+      setConfirm(null); setStatus('Configurações salvas.');
+    } catch (err) {
+      setError(err.response?.data?.error || err.message || 'Não foi possível salvar as configurações.');
+      setConfirm(null);
     }
-
-    mutations.saveMutation.mutate(formData, {
-      onSuccess: () => {
-        setConfirmModalOpen(false);
-      }
-    });
-  };
-
-  const isSaving = isDjTab ? dj.saveMutation.isPending : mutations.saveMutation.isPending;
-  const canSave = isDjTab ? Boolean(djFormData) : Boolean(formData);
-
-  const menuItems = [
-    { id: 'general', label: 'Empresa', icon: Building2 },
-    { id: 'pricing', label: 'Precificação', icon: Banknote },
-    { id: 'finance', label: 'Financeiro', icon: Wallet },
-    { id: 'operation', label: 'Operação', icon: Power },
-    { id: 'security', label: 'Segurança', icon: ShieldAlert },
-    { id: 'dj', label: 'Modo DJ', icon: Music2 }
-  ];
-
-  return (
-    <div
-      ref={backdropRef}
-      className="workspace-wide-viewport fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md pointer-events-auto"
-      onClick={(e) => {
-        if (e.target === backdropRef.current && !isConfirmModalOpen) triggerClose();
-      }}
-    >
-      <div
-        ref={modalRef}
-        onClick={(e) => e.stopPropagation()}
-        className="workspace-wide-panel surface-glass-card relative w-full max-w-6xl h-[90vh] rounded-4xl flex flex-col overflow-hidden shadow-2xl transition-all duration-500 ease-out"
-      >
-        <div
-          ref={contentRef}
-          className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.04)_0%,transparent_60%)] relative"
-          style={{ opacity: 0 }}
-        >
-          <div className="workspace-wide-header flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 z-20">
-            <div className="flex items-center gap-5">
-              <button
-                type="button"
-                onClick={triggerClose}
-                className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer"
-              >
-                <X size={18} strokeWidth={2.5} />
-              </button>
-              <div className="flex flex-col min-w-0">
-                <h1 className="text-xl font-bold tracking-tight leading-tight truncate flex items-center gap-2">
-                  Sistemas & Configurações
-                </h1>
-                <p className="text-xs opacity-60 mt-0.5">Parâmetros globais, hardware e regras de negócio.</p>
-              </div>
-              <ModuleChatButton />
-            </div>
-
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => setConfirmModalOpen(true)}
-                disabled={!canSave || isSaving}
-                type="button" aria-label="Salvar alterações" title="Salvar alterações"
-                className="workspace-system-save btn-primary h-10! px-6! rounded-xl! shadow-md text-[13px]! whitespace-nowrap"
-              >
-                {isSaving ? <Loader2 size={16} className="animate-spin" /> : <><Save className="workspace-mobile-icon" size={17} aria-hidden="true" /><span>Salvar alterações</span></>}
-              </button>
-            </div>
+  }
+  return <>
+    <div ref={backdropRef} className="operation-viewport fixed inset-0 z-50" onClick={e => { if (e.target === backdropRef.current) close(); }}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="operation-window voucher-window system-window relative w-full min-w-0">
+        <div ref={contentRef} className="system-shell" style={{ opacity: 0 }}>
+          <header className="operation-header system-header">
+            <button ref={focusRef} type="button" className="operation-close" onClick={close} aria-label="Fechar sistema"><X size={19} /></button>
+            <h1 className="operation-title" id={titleId}>Sistema</h1>
+            <ModuleChatButton />
+          </header>
+          <div className="system-section-head"><h2>{modules.find(m => m.id === activeTab).label}</h2>{((status && !dirty) || error) && <span role={error ? 'alert' : 'status'} className={error ? 'text-danger' : 'text-success'}>{error || status}</span>}</div>
+          <div className="system-content" key={activeTab}>
+            {!active.draft ? <div className="system-loading">{active.failed ? <p role="alert">Não foi possível carregar as configurações.</p> : <><Loader2 className="animate-spin" size={26} /><span>Carregando configurações...</span></>}</div> :
+              isDj ? <DjSystemSettings formData={active.draft} setFormData={active.setDraft} products={dj.products} /> :
+                <SystemSettings formData={active.draft} setFormData={active.setDraft} activeTab={activeTab} terminalContent={terminalContent} />}
           </div>
-
-          <div className="flex-1 flex flex-col min-h-0 relative p-8">
-            <div className="bg-solid-panel rounded-3xl p-3 flex items-center gap-3 mb-6 shrink-0 shadow-sm border border-solid-border-strong overflow-x-auto no-scrollbar">
-              <div className="flex items-center gap-2 w-full justify-between sm:justify-start">
-                {menuItems.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      setDjSaveError('');
-                      setDjSaveSuccess('');
-                      actions.setActiveTab(item.id);
-                    }}
-                    className={`px-5 h-11 rounded-xl text-[13px] font-bold transition-all flex items-center gap-2 border cursor-pointer whitespace-nowrap ${
-                      activeTab === item.id
-                        ? 'bg-(--color-ink) text-(--color-solid) border-(--color-solid) shadow-md'
-                        : 'bg-(--color-solid-card) border-(--color-solid-border-strong) text-(--color-ink-muted) hover:text-(--color-ink) hover:border-(--color-ink)'
-                    }`}
-                  >
-                    <item.icon size={16} strokeWidth={activeTab === item.id ? 2.5 : 2} />
-                    <span className="hidden sm:inline">{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex-1 relative bg-transparent rounded-3xl overflow-hidden">
-              {isDjTab ? (
-                dj.isLoading || !djFormData ? (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                    <Loader2 size={32} className="animate-spin text-accent" />
-                    <span className="text-[13px] font-bold text-ink-muted">Carregando configurações do Modo DJ...</span>
-                  </div>
-                ) : (
-                  <DjSystemSettings
-                    formData={djFormData}
-                    setFormData={setDjFormData}
-                    products={dj.products}
-                    saveError={djSaveError}
-                    saveSuccess={djSaveSuccess}
-                  />
-                )
-              ) : isLoading || !formData ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-                  <Loader2 size={32} className="animate-spin text-accent" />
-                  <span className="text-[13px] font-bold text-ink-muted">Carregando parâmetros...</span>
-                </div>
-              ) : (
-                <SystemSettings
-                  formData={formData}
-                  setFormData={setFormData}
-                  activeTab={activeTab}
-                />
-              )}
-            </div>
-          </div>
-
-          {isConfirmModalOpen && (
-            <div
-              className="absolute inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-200"
-              onClick={() => setConfirmModalOpen(false)}
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="surface-solid border border-solid-border-strong p-6 rounded-3xl flex flex-col gap-4 shadow-2xl w-85 animate-in zoom-in-95 duration-200"
-              >
-                <div className="flex flex-col gap-2 text-center">
-                  <div className="w-14 h-14 rounded-full bg-accent-soft text-accent flex items-center justify-center mx-auto mb-1">
-                    <Settings2 size={24} strokeWidth={2.5} />
-                  </div>
-                  <h3 className="text-lg font-bold text-ink tracking-tight">
-                    {isDjTab ? 'Aplicar Configurações do Modo DJ?' : 'Aplicar Configurações?'}
-                  </h3>
-                  <p className="text-xs text-ink-muted leading-relaxed">
-                    {isDjTab
-                      ? 'As regras da Jukebox, item na comanda e banner do Telão de Clipes serão atualizados imediatamente para todos os terminais.'
-                      : 'As alterações podem impactar o motor de precificação, hardware da portaria e as regras do PDV de forma instantânea. Tem certeza que deseja salvar?'}
-                  </p>
-                </div>
-                {!isDjTab && mutations.saveMutation.isError && (
-                  <p role="alert" className="text-xs text-danger">{mutations.saveMutation.error?.response?.data?.error || 'Não foi possível salvar as configurações.'}</p>
-                )}
-                <div className="flex items-center gap-3 mt-4">
-                  <button
-                    onClick={() => setConfirmModalOpen(false)}
-                    className="flex-1 h-11 rounded-xl bg-solid-panel border border-solid-border text-ink font-bold text-[13px] transition-colors cursor-pointer shadow-sm"
-                  >
-                    Revisar
-                  </button>
-                  <button
-                    onClick={handleConfirmSave}
-                    className="btn-primary flex-1 h-11! text-[13px]! shadow-md cursor-pointer"
-                  >
-                    Confirmar
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <footer className="system-save-dock">{dirty && <small>Alterações não salvas</small>}<button type="button" className="btn-primary system-save" disabled={!dirty || busy || !active.draft} onClick={() => setConfirm('save')}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Save size={17} />} Salvar</button></footer>
+          {confirm && <div className="system-confirm-overlay" onClick={() => { if (!busy) setConfirm(null); }}><section role="alertdialog" aria-modal="true" aria-label={confirm === 'discard' ? 'Descartar alterações?' : 'Aplicar configurações?'} className="voucher-work system-confirm" onClick={e => e.stopPropagation()}>
+            <Settings2 size={26} /><h3>{confirm === 'discard' ? 'Descartar alterações?' : 'Aplicar configurações?'}</h3>
+            <p>{confirm === 'discard' ? 'As alterações não salvas serão perdidas.' : isDj ? 'As alterações de DJ e Jukebox serão sincronizadas com os terminais.' : unit.visibilityOnly ? 'A tabela pública será atualizada sem alterar as tarifas internas.' : 'As alterações serão aplicadas às configurações da unidade.'}</p>
+            <div className="system-confirm-actions"><button type="button" className="voucher-secondary" disabled={busy} onClick={() => setConfirm(null)}>Revisar</button><button type="button" className="btn-primary" disabled={busy} onClick={apply}>{busy ? 'Salvando...' : 'Confirmar'}</button></div>
+          </section></div>}
         </div>
       </div>
     </div>
-  );
+    {!confirm && <div className="system-subnav"><QuickNavBar activeGroup="system-settings" activeModule={activeTab} modules={modules} showPresence={false} onSwitch={selectTab} /></div>}
+  </>;
+}
+
+export function SystemModal({ originRect, onClose }) {
+  const { state, mutations } = useSystem();
+  const djQuery = useDjSettings(true);
+  const unit = useSettingsDraft(state.settings);
+  const djSource = djQuery.settings ? Object.fromEntries(DJ_FIELDS.map(key => [key, djQuery.settings[key]])) : null;
+  const dj = useSettingsDraft(useStableObject(djSource));
+  const visibilityOnly = !!unit.dirty && equal(withoutVisibility(unit.draft), withoutVisibility(unit.baseline));
+  return <SystemWorkspace originRect={originRect} onClose={onClose} terminalContent={<TerminalContent />}
+    unit={{ ...unit, visibilityOnly, failed: state.isError, saving: mutations.saveMutation.isPending, save: async () => {
+      const value = unit.draft;
+      const changedVisibility = value.publicPricingVisible !== unit.baseline.publicPricingVisible;
+      const rulesUnchanged = ['scheduleRules','holidayWindows','holidayDates'].every(key => equal(value[key], unit.baseline[key]));
+      const validation = validateSystemDraft(value, unit.baseline, rulesUnchanged);
+      if (validation) throw new Error(validation);
+      const payload = { ...(changedVisibility ? value : withoutVisibility(value)), preservePriceRules: rulesUnchanged };
+      for (const key of ['singlePriceEnabled','debitCardFeeRate','creditCardFeeRate','cashDrawerLimitActive','cashDrawerLimitValue']) {
+        if (value[key] === unit.baseline[key]) delete payload[key];
+      }
+      await mutations.saveMutation.mutateAsync({ payload, visibilityOnly });
+      unit.accept(value);
+    } }}
+    dj={{ ...dj, failed: djQuery.isError, products: djQuery.products, saving: djQuery.saveMutation.isPending, save: async () => {
+      const updated = await djQuery.saveMutation.mutateAsync(dj.draft);
+      dj.accept(Object.fromEntries(DJ_FIELDS.map(key => [key, updated[key]])));
+    } }} />;
+}
+function useStableObject(value) {
+  const saved = useRef(value);
+  if (!equal(saved.current, value)) saved.current = value;
+  return saved.current;
 }

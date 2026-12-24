@@ -19,3 +19,25 @@ test('groups render without and with the account query, and with an established 
   }
  }finally{await server.close();}
 });
+test('chat settings and account profile render the same profile values; a site card shows only explicit linkage',async()=>{
+ const server=await createServer({root,server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ try{
+  const {ChatPreferences}=await server.ssrLoadModule('/src/components/chat/ChatWorkspacePanels.jsx');
+  const {ProfileChatFields,SiteRegistrationCard}=await server.ssrLoadModule('/src/components/configuracoes/ProfilePersonalFields.jsx');
+  const user={id:'u1',name:'Exemplo'};
+  const form={chatBio:'Bio unificada',chatInstagram:'perfil.exemplo',chatX:'xexemplo',chatBubbleColor:'lilac'};
+  const chat=renderToStaticMarkup(React.createElement(ChatPreferences,{user,account:{data:{profile:form,user}},onOpenProfile:()=>{}}));
+  const profile=renderToStaticMarkup(React.createElement(ProfileChatFields,{form,formId:'test',setForm:()=>{}}));
+  for(const markup of [chat,profile]){
+   assert.match(markup,/Bio unificada/);
+   assert.match(markup,/perfil.exemplo/);
+   assert.match(markup,/xexemplo/);
+   assert.match(markup,/data-chat-color="lilac" aria-pressed="true"/);
+   assert.match(markup,/workspace-profile-chat-bio/);
+  }
+  assert.match(chat,/Editar perfil completo/);
+  assert.match(renderToStaticMarkup(React.createElement(SiteRegistrationCard,{registration:{linked:true,username:'exemplo',fullName:'Exemplo',email:'site@exemplo.invalid'}})),/@exemplo/);
+  assert.match(renderToStaticMarkup(React.createElement(SiteRegistrationCard,{registration:{linked:false}})),/Nenhuma conta/);
+  assert.equal(renderToStaticMarkup(React.createElement(SiteRegistrationCard,{})),'');
+ }finally{await server.close();}
+});

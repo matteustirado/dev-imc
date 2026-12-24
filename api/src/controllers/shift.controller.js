@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { syncCashLimitAlert } from '../services/cashLimitAlert.service.js';
 import { readMoney } from '../services/financialIntegrity.service.js';
 import { isQaUnit, QA_SHIFT } from '../services/qaShift.service.js';
 
@@ -92,6 +93,7 @@ export const openShift = async (req, res) => {
     });
 
     const io = req.app.get('io');
+    await syncCashLimitAlert({io,unitId,shiftId:shift.id});
     if (io) {
       io.emit('shift_opened', { unitId, shiftId: shift.id, openedById: userId });
     }

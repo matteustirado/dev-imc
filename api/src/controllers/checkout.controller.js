@@ -1,4 +1,6 @@
 import prisma from '../config/db.js';
+import { snapshotCardFee } from '../services/financeSettings.service.js';
+import { syncCashLimitAlert } from '../services/cashLimitAlert.service.js';
 import { hasActiveBlock, blockFields } from '../services/clientBlockValidity.service.js';
 import { lockCouponForCheckIn } from '../services/groupAdmission.service.js';
 import {
@@ -723,7 +725,8 @@ export const processCheckout = async (req, res) => {
             data: {
               checkoutId: checkout.id,
               method: p.method,
-              amount: p.amount
+              amount: p.amount,
+              ...snapshotCardFee(p, settings)
             }
           });
         }
@@ -905,6 +908,7 @@ export const processCheckout = async (req, res) => {
 
       return {
         checkoutId: checkout.id,
+        cashAlertShiftId: activeShift.id,
         total: grandTotal,
         totalPaid,
         change,
@@ -928,6 +932,7 @@ export const processCheckout = async (req, res) => {
     }, { isolationLevel: 'ReadCommitted' });
 
     const io = req.app.get('io');
+    await syncCashLimitAlert({io,unitId,shiftId:outcome.cashAlertShiftId});
     if (io) {
       io.emit('checkout_completed', { unitId, checkoutId: outcome.checkoutId });
       io.emit('lockers_updated', { unitId });
@@ -982,6 +987,7 @@ export const processCheckout = async (req, res) => {
 
     const {
       comandaCodes,
+      cashAlertShiftId,
       voidedItemsCount,
       voidedTotalValue,
       canceledEntriesTotal,

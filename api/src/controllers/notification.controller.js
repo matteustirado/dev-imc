@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { syncCashLimitAlert } from '../services/cashLimitAlert.service.js';
 import { readMoney, resolveCheckoutVoidTarget } from '../services/financialIntegrity.service.js';
 import { RETURN_BLOCK_APPROVAL, applyReturnBlockTx, persistReturnBlockOutcomeTx, requireReturnBlockReviewer } from '../services/returnBlockReview.service.js';
 import { CLIENT_BLOCK_APPROVAL, CLIENT_BLOCK_RESULT } from '../services/clientBlockReview.service.js';
@@ -679,6 +680,7 @@ export const decideApprovalRequest = async (req, res) => {
       else io.emit('returns_updated', { unitId: result.targetUnitId });
     }
 
+    if (result.createdMovement) await syncCashLimitAlert({io,unitId:result.targetUnitId,shiftId:result.shiftId});
     if (io && result.createdMovement) {
       io.emit('cash_movements_updated', {
         unitId: result.targetUnitId,

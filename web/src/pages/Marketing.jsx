@@ -150,6 +150,8 @@ export function Marketing() {
   };
 
   const pricingGroups = livePreview?.pricing?.groups || [];
+  const singlePrice = livePreview?.pricing?.mode === "single";
+  const singlePriceValue = pricingGroups[0]?.slots?.find(slot => slot.id === "all")?.price;
   const holidaysCount = livePreview?.pricing?.holidays?.length || 0;
 
   const navigation = getMarketingNavigation(activeModal, metrics.unreadContactsCount);
@@ -288,7 +290,7 @@ export function Marketing() {
                   <Music2 size={15} /><span>Música</span><b>{metrics.nowPlayingVisible ? 'ON' : 'OFF'}</b>
                 </button>
               </div>
-              <div className="marketing-prices" role="table" aria-label="Preços sincronizados">
+              {singlePrice ? <div className="marketing-prices"><div><strong>Preço único</strong><span>{formatCurrency(singlePriceValue)}</span></div></div> : <div className="marketing-prices" role="table" aria-label="Preços sincronizados">
                 <div role="row" className="marketing-price-head"><span role="columnheader">Tarifa</span><span role="columnheader">Dia</span><span role="columnheader">Noite</span></div>
                 {pricingGroups.map((group) => {
                   const daySlot = group.slots?.find((slot) => slot.id === 'day');
@@ -301,7 +303,7 @@ export function Marketing() {
                     </div>
                   );
                 })}
-              </div>
+              </div>}
               <div className="marketing-pulse-metrics">
                 <span><Activity size={14} aria-hidden="true" />Redes ativas <b>{metrics.activeSocials}/10</b></span>
                 <span><Sparkles size={14} aria-hidden="true" />Feriados <b>{holidaysCount}</b></span>

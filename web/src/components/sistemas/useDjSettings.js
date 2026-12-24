@@ -35,7 +35,7 @@ export function useDjSettings(enabled = true) {
 
   return {
     settings: settingsQuery.data || null,
-    isLoading: settingsQuery.isLoading,
+    isLoading: settingsQuery.isLoading, isError: settingsQuery.isError,
     products: productsQuery.data || [],
     isLoadingProducts: productsQuery.isLoading,
     saveMutation

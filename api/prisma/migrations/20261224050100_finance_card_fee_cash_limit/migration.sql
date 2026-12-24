@@ -1,0 +1,3 @@
+ALTER TABLE `UnitSettings` ADD COLUMN `debitCardFeeRate` DECIMAL(5,2) NULL, ADD COLUMN `creditCardFeeRate` DECIMAL(5,2) NULL;
+ALTER TABLE `CheckoutPayment` ADD COLUMN `cardFeeRate` DECIMAL(5,2) NULL, ADD COLUMN `cardFeeAmount` DECIMAL(12,2) NULL;
+ALTER TABLE `Shift` ADD COLUMN `cashLimitAlertActive` BOOLEAN NOT NULL DEFAULT false;

@@ -16,7 +16,7 @@ export function useSystem() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('general');
 
-  const { data: settings, isLoading } = useQuery({
+  const { data: settings, isLoading, isError } = useQuery({
     queryKey: ['systemSettings'],
     queryFn: async () => {
       const response = await api.get('/system');
@@ -25,18 +25,20 @@ export function useSystem() {
   });
 
   const saveMutation = useMutation({
-    mutationFn: async (updatedData) => {
-      await api.post('/system', updatedData);
+    mutationFn: async ({ payload, visibilityOnly }) => {
+      if (visibilityOnly) await api.patch('/system/public-pricing', { visible: payload.publicPricingVisible });
+      else await api.post('/system', payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['printer-config'] });
       queryClient.invalidateQueries({ queryKey: ['systemSettings'] });
       queryClient.invalidateQueries({ queryKey: ['operational-summary'] });
+      queryClient.invalidateQueries({ queryKey: ['marketing-site-config'] });
     }
   });
 
   return {
-    state: { settings, isLoading, activeTab },
+    state: { settings, isLoading, isError, activeTab },
     actions: { setActiveTab },
     mutations: { saveMutation }
   };

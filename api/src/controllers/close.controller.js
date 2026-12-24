@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { syncCashLimitAlert } from '../services/cashLimitAlert.service.js';
 import { readMoney } from '../services/financialIntegrity.service.js';
 import { issueClosePrintGrant } from '../services/closePrintGrant.service.js';
 import { isQaShift } from '../services/qaShift.service.js';
@@ -296,6 +297,7 @@ export const createCashMovement = async (req, res) => {
       };
     });
 
+    await syncCashLimitAlert({io,unitId,shiftId:outcome.shiftId});
     if (io) io.emit('cash_movements_updated', { unitId, shiftId: outcome.shiftId });
 
     const shortCode = outcome.movement.id.slice(0, 6).toUpperCase();
@@ -414,6 +416,7 @@ export const deleteCashMovement = async (req, res) => {
     });
 
     const io = req.app.get('io');
+    await syncCashLimitAlert({io,unitId,shiftId:deletedShiftId});
     if (io) io.emit('cash_movements_updated', { unitId, shiftId: deletedShiftId });
 
     return res.json({ success: true });

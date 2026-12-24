@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import { parsePersonalContactPatch, personalProfileData, loadOwnSiteRegistration } from '../services/staffProfilePersonal.service.js';
 import { loadGestaoDirectoryDisplays } from '../services/solidesSync.service.js';
 import { staffCredential, provisionLimitedStaffHash } from '../services/staffPortalPolicy.js';
 
@@ -54,6 +55,8 @@ async function formatProfileResponse(userRecord, actor) {
       emergencyPhone: staff.emergencyPhone || '',
       avatarBase64: staff.avatarBase64 || null
     },
+    personal: personalProfileData(staff, actor),
+    siteRegistration: await loadOwnSiteRegistration(prisma, actor, userRecord),
     preferences: {
       preferredTheme: pref.preferredTheme === 'day' ? 'day' : 'night',
       dayWallpaper: pref.dayWallpaper || null,
@@ -94,6 +97,8 @@ export const updateMyProfile = async (req, res) => {
     const userId = req.user.id;
     const unitId = req.user.unitId;
     const { nickname, whatsapp, emergencyName, emergencyPhone, avatarBase64, chatBio, chatBubbleColor, chatInstagram, chatX } = req.body || {};
+
+    const personalPatch = parsePersonalContactPatch(req.body || {}, req.user);
 
     if (chatBio != null && (typeof chatBio !== 'string' || chatBio.length > 180)) {
       return res.status(400).json({ error: 'A descrição do chat deve ter até 180 caracteres.' });
@@ -147,6 +152,7 @@ export const updateMyProfile = async (req, res) => {
           userId,
           nickname: cleanNickname,
           ...chatUpdate,
+          ...personalPatch,
           whatsapp: cleanWhatsapp,
           emergencyName: cleanEmergencyName,
           emergencyPhone: cleanEmergencyPhone,
@@ -154,6 +160,7 @@ export const updateMyProfile = async (req, res) => {
         },
         update: {
           ...chatUpdate,
+          ...personalPatch,
           ...(nickname === undefined ? {} : { nickname: cleanNickname }),
           ...(whatsapp === undefined ? {} : { whatsapp: cleanWhatsapp }),
           ...(emergencyName === undefined ? {} : { emergencyName: cleanEmergencyName }),
@@ -169,7 +176,7 @@ export const updateMyProfile = async (req, res) => {
           action: 'PROFILE_UPDATED',
           entityType: 'User',
           entityId: userId,
-          details: nickname === undefined ? { chatPreferencesUpdated: true } : { nickname: cleanNickname }
+          details: { ...(nickname === undefined ? {} : { nicknameUpdated: true }), ...(Object.keys(chatUpdate).length ? { chatPreferencesUpdated: true } : {}), ...(Object.keys(personalPatch).length ? { personalFieldsUpdated: Object.keys(personalPatch) } : {}) }
         }
       });
     });
