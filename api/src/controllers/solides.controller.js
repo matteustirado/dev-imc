@@ -2,6 +2,7 @@ import {createSolidesDpLinks} from '../services/solidesDpLinks.service.js';
 import {createSolidesMySchedule} from '../services/solidesMySchedule.service.js';
 import {createSolidesMyWorktime} from '../services/solidesMyWorktime.service.js';
 import prisma from '../config/db.js';
+import {createSolidesDpRequests} from '../services/solidesDpRequests.service.js';
 import { createSolidesReader, SolidesError } from '../services/solides.service.js';
 
 import { createSolidesLinkService, getSolidesGestaoBinding } from '../services/solidesLink.service.js';
@@ -13,6 +14,7 @@ const links = createSolidesLinkService({ prisma, reader });
 const dpLinks = createSolidesDpLinks({prisma,reader});
 const mySchedule = createSolidesMySchedule({prisma,reader});
 const myWorktime = createSolidesMyWorktime({prisma,reader});
+const dpRequests=createSolidesDpRequests({prisma,reader});
 const profiles = createSolidesProfileService({ prisma, reader });
 const catalogEditor = createSolidesCatalogEditor({ prisma, reader });
 
@@ -37,6 +39,8 @@ export const solidesManagedSchedule = run(req=>mySchedule.readManaged(req.user,r
 export const solidesMySchedule = run(req=>mySchedule.read(req.user,req.query));
 export const solidesMyHistory = run(req=>myWorktime.read(req.user,'history',req.query));
 export const solidesMyBalance = run(req=>myWorktime.read(req.user,'balance',req.query));
+export const solidesMyRequestReasons=run(req=>dpRequests.reasons(req.user));
+export const solidesMyRequestSubmit=run(req=>dpRequests.submit(req.user,req.body));
 export const solidesMyAdjustments = run(req=>myWorktime.read(req.user,'adjustments',req.query));
 export const solidesAdjustmentTargets = run(req=>myWorktime.managedTargets(req.user));
 export const solidesManagedHistory = run(req=>myWorktime.readManaged(req.user,req.params.linkId,req.query,'history'));

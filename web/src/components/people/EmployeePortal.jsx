@@ -16,6 +16,8 @@ import {EmployeeNativeHr} from './PeopleNativeHr';
 import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
 import {EmployeeOfficialAdjustments} from './EmployeeOfficialAdjustments';
+import {EmployeeDpRequestForm} from './EmployeeDpRequestForm';
+import {Plus as RequestPlus} from 'lucide-react';
 import {EmployeeOfficialHistory} from './EmployeeOfficialHistory';
 import {EmployeeOfficialBalance} from './EmployeeOfficialBalance';
 import './EmployeePortal.css';
@@ -238,6 +240,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const [section, setSection] = useState(() => getInitialSection(initialSection) || (mobile ? 'inicio' : 'ponto'));
   const [tab, setTab] = useState(() => sections.find(item => item.id === getInitialSection(initialSection))?.tabs[0]?.id || 'hoje');
   const [scale, setScale] = useState('semana');
+  const [newRequest,setNewRequest]=useState(false);
   const query = usePortalConnection(user);
   const nativeReady=useQuery({queryKey:['native-hr','status',user?.unitId,user?.id],queryFn:async({signal})=>(await api.get('/hr/status',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user),retry:false,gcTime:0});
   const profilerReady=useQuery({queryKey:['solides','my-profiler',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides/me/profiler',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user)&&!['SYSTEM','CLIENT','DEVELOPER'].includes(user?.role),retry:false,gcTime:0});
@@ -259,6 +262,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const title = isHome ? 'Meu RH' : section === 'ponto' && tab === 'hoje' ? 'Meu ponto' : selectedTab?.label || current?.label || 'Meu RH';
 
   function selectSection(id) {
+    setNewRequest(false);
     if (id === 'inicio') {
       setSection('inicio');
       return;
@@ -279,6 +283,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   }
 
   function backOrClose() {
+    if(newRequest){setNewRequest(false);return;}
     if (!dual && !isHome) selectSection('inicio');
     else if (mobile && isHome && openChat) openChat();
     else triggerClose();
@@ -342,7 +347,8 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
                 <h1 id={titleId} className="operation-title">{title}</h1>
                 <p className="operation-subtitle">{user.name || user.nickname || 'Meu perfil'}</p>
               </div>
-              {!mobile && openChat && (
+              {section==='solicitacoes'&&status===PORTAL_STATUS.LINKED&&!newRequest&&<button className="operation-close" type="button" aria-label="Nova solicitação" onClick={()=>setNewRequest(true)}><RequestPlus size={18}/></button>}
+              {!mobile && openChat && section!=='solicitacoes' && (
                 <button type="button" className="operation-close employee-portal-chat" aria-label="Chat interno" onClick={openChat}>
                   <MessageCircle size={18} aria-hidden="true" />
                 </button>
@@ -353,7 +359,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
                 section === 'ponto' && tab === 'hoje' ? <PointToday status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'historico' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialHistory/> :
                 section === 'ponto' && tab === 'banco' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialBalance/> :
-                section === 'solicitacoes' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialAdjustments/> :
+                section === 'solicitacoes' && status === PORTAL_STATUS.LINKED ? (newRequest?<EmployeeDpRequestForm onClose={()=>setNewRequest(false)}/>:<EmployeeOfficialAdjustments/>) :
                 selectedTab?.native ? (nativeReady.data?.available===true?<EmployeeNativeHr key={selectedTab.native} kind={selectedTab.native}/>:<ConnectionNotice status={nativeReady.isPending?PORTAL_STATUS.CHECKING:PORTAL_STATUS.UNAVAILABLE} onRetry={nativeReady.refetch} isFetching={nativeReady.isFetching}/>) :
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :
                   <>

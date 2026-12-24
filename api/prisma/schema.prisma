@@ -63,6 +63,7 @@ model Unit {
   djSuggestions              DjSuggestion[]
   solidesGestaoLinks          SolidesGestaoLink[]
   solidesDpLinks             SolidesDpLink[]
+  solidesDpRequests          SolidesDpRequest[]
 }
 
 model User {
@@ -127,6 +128,7 @@ model User {
   chatGroupMessages         ChatGroupMessage[]
   solidesGestaoLinks         SolidesGestaoLink[]
   solidesDpLinks             SolidesDpLink[]
+  solidesDpRequests          SolidesDpRequest[]
 }
 
 model UserPreference {
@@ -2381,4 +2383,19 @@ model HrSuggestion {
   reviewer     User?     @relation("HrSuggestionReviewer", fields: [reviewerId], references: [id])
   @@index([unitId, status, createdAt])
   @@index([authorId, createdAt])
+}
+model SolidesDpRequest {
+  id                String   @id @default(uuid())
+  unitId            String
+  userId            String
+  providerBinding   String   @db.VarChar(64)
+  requestKey        String   @db.VarChar(64)
+  status            String   @db.VarChar(20)
+  providerId        String?  @db.VarChar(20)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  unit              Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([unitId, userId, requestKey])
+  @@index([unitId, userId, status])
 }

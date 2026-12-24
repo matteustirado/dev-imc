@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
-  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesManagedSchedule, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
+  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesManagedSchedule, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesMyRequestReasons, solidesMyRequestSubmit, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPLinkPreview, solidesDPLinkApprove, solidesDPLinkRevoke, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
@@ -22,6 +22,8 @@ router.get('/me/schedule',createOperationLimiter({limit:8}),solidesMySchedule);
 router.get('/me/history',createOperationLimiter({limit:8}),solidesMyHistory);
 router.get('/me/balance',createOperationLimiter({limit:8}),solidesMyBalance);
 router.get('/me/adjustments',createOperationLimiter({limit:8}),solidesMyAdjustments);
+router.get('/me/request-reasons',createOperationLimiter({limit:8}),solidesMyRequestReasons);
+router.post('/me/requests',createOperationLimiter({limit:3}),solidesMyRequestSubmit);
 router.use(requireRole(['ADMIN', 'DEVELOPER']));
 router.get('/status', solidesStatus);
 router.use(createOperationLimiter({ limit: 30 }));
