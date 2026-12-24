@@ -235,6 +235,10 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       const dayFormat=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'});
       function timestamp(value){
         if(value==null)return null;
+        if(typeof value==='number'){
+          if(!Number.isSafeInteger(value)||value<Date.UTC(2020,0,1)||value>Date.UTC(2100,0,1))throw invalidResponse();
+          return new Date(value).toISOString();
+        }
         if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:?\d{2})$/.test(value)||!Number.isFinite(Date.parse(value)))throw invalidResponse();
         return new Date(value).toISOString();
       }

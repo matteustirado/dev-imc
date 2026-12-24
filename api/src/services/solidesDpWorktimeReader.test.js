@@ -62,3 +62,12 @@ test('only own read routes allowed to limited portal staff',()=>{
   assert.equal(limitedStaffRouteAllowed('GET','/api/solides/me/'+kind+'/7'),false);
  }
 });
+
+test('real provider sends epoch milliseconds in full entry/exit fields and date-only business day',async()=>{
+ const recorded={...row,date:'2026-12-06',dateIn:79200000,dateInFull:Date.parse('2026-12-06T22:00:00-03:00'),dateOut:null,dateOutFull:null,excluded:false};
+ const r=await setup(page([recorded])).reader.myWorktime(actor,'history','7','10',period);
+ assert.deepEqual(r.items,[{id:'1',date:'2026-12-06',entry:'2026-12-07T01:00:00.000Z',exit:null,status:'APPROVED',excluded:false}]);
+ for(const invalid of [79200000,1700000000,-1,1.5,Date.parse('2026-11-01T00:00:00Z')]){
+  await assert.rejects(()=>setup(page([{...recorded,dateInFull:invalid}])).reader.myWorktime(actor,'history','7','10',period),{code:'INVALID_PROVIDER_RESPONSE'});
+ }
+});
