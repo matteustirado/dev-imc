@@ -210,7 +210,7 @@ export function NotificationPopover({ isOpen, onClose, onOpenGroupInvite }) {
 
         <div
           ref={listScrollRef}
-          onPointerDown={handlePointerDown}
+          data-scroll-grab="legacy" onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
           onPointerCancel={handlePointerUp}

@@ -52,7 +52,7 @@ export function PeopleDashboardDpLinks(){
   const s=data?.summary||{};
   return <section className="people-dashboard-info voucher-work">
     <h2>Vínculos do Departamento Pessoal</h2>
-    <p>A conferência utiliza os identificadores da Sólides em memória. Os registros sem correspondência ficam pendentes; nenhuma permissão, conta ou cadastro é sobrescrito.</p>
+    <p className="people-provider-note">A conferência utiliza os identificadores da Sólides em memória. Os registros sem correspondência ficam pendentes; nenhuma permissão, conta ou cadastro é sobrescrito.</p>
     <dl className="people-directory-details"><div><dt>DP ativo</dt><dd>{s.dpActive??'—'}</dd></div><div><dt>Correspondências</dt><dd>{s.matched??'—'}</dd></div><div><dt>Já vinculados</dt><dd>{s.alreadyLinked??0}</dd></div><div><dt>Prontos para confirmar</dt><dd>{s.ready??0}</dd></div><div><dt>Somente no DP</dt><dd>{s.dpOnly??0}</dd></div><div><dt>Somente no RH</dt><dd>{s.rhOnly??0}</dd></div><div><dt>Revisão necessária</dt><dd>{(s.ambiguous??0)+(s.nameReview??0)+(s.unlinked??0)+(s.ineligible??0)+(s.conflicts??0)+(s.dpMissingIdentifier??0)+(s.rhMissingIdentifier??0)}</dd></div></dl>
     {feedback&&<p role="status">{feedback}</p>}
     <ul className="people-dashboard-catalog-list">{data?.candidates?.map(row=><li key={row.userId} className="voucher-work"><strong>{row.localName}</strong><span className="text-xs text-work-muted">DP: {row.name}</span></li>)}</ul>
@@ -70,7 +70,7 @@ export function PeopleDashboardIntegration(){
   if(isPending)return <p className="text-sm text-work-muted" role="status">Verificando configuração…</p>;
   if(isError)return <ErrorNotice>Não foi possível consultar a configuração da integração. <button className="underline" type="button" onClick={()=>refetch()}>Tentar novamente</button></ErrorNotice>;
   return <div className="people-dashboard-integration">
-    <div className="people-dashboard-info voucher-work"><h2>Integrações oficiais</h2><p>A Sólides Gestão é a origem oficial de nomes, cargos e setores. Os dados são consultados com segurança; alterações são permitidas somente após confirmação da origem e liberação explícita. O DP será a fonte principal após validação da unidade e comparação dos vínculos. Até lá, nenhuma origem é substituída.</p></div>
+    <div className="people-dashboard-info voucher-work"><h2>Integrações oficiais</h2><p className="people-provider-note">A Sólides Gestão é a origem oficial de nomes, cargos e setores. Os dados são consultados com segurança; alterações são permitidas somente após confirmação da origem e liberação explícita. O DP será a fonte principal após validação da unidade e comparação dos vínculos. Até lá, nenhuma origem é substituída.</p></div>
     <div className="people-dashboard-integration-grid"><ConnectionCard kind="gestao" label="Sólides Gestão" config={data?.gestao}/><ConnectionCard kind="dp" label="Sólides DP" config={data?.dp}/></div>
     {data?.dp?.readEnabled===true&&<section className="people-dashboard-info voucher-work">
       <div className="flex items-center justify-between gap-2"><h2>Diretório do DP</h2><button type="button" className="btn-secondary" onClick={()=>setShowDpDirectory(value=>!value)}>{showDpDirectory?'Recolher':'Consultar'}</button></div>
@@ -81,7 +81,7 @@ export function PeopleDashboardIntegration(){
       <div className="flex justify-between items-center gap-2"><h2>Conferência de vínculos DP</h2><button type="button" className="btn-secondary" onClick={()=>setShowDpLinks(x=>!x)}>{showDpLinks?'Recolher':'Revisar'}</button></div>
       {showDpLinks&&<PeopleDashboardDpLinks/>}
     </section>}
-    <p className="text-sm text-work-muted">A marcação de ponto ao vivo ainda não está disponível no Vórtice. Utilize o canal oficial da Sólides para registrar a jornada.</p>
+    <p className="people-provider-note text-sm text-work-muted">A marcação de ponto ao vivo ainda não está disponível no Vórtice. Utilize o canal oficial da Sólides para registrar a jornada.</p>
   </div>;
 }
 
@@ -119,7 +119,7 @@ export function PeopleDashboardCatalog({kind}){
   if(status.isError)return <ErrorNotice>Não foi possível verificar a conexão com a Sólides.</ErrorNotice>;
   if(!configured)return <div className="people-dashboard-empty voucher-work"><Link2 size={24}/><h2>{spec.label}</h2><p>Integração não configurada para esta unidade.</p></div>;
   return <div className="flex flex-col gap-3 min-w-0">
-    <div className="people-dashboard-info voucher-work"><h2>{spec.label}</h2><p>{spec.description}</p></div>
+    <div className="people-dashboard-info voucher-work"><h2>{spec.label}</h2><p className="people-provider-note">{spec.description}</p></div>
     <label className="voucher-list-search people-dashboard-search"><Search size={16}/><input type="search" className="pos-input" aria-label="Buscar na página" value={search} placeholder="Buscar na página" onChange={event=>setSearch(event.target.value)}/>{search&&<button type="button" aria-label="Limpar busca" onClick={()=>setSearch('')}><X size={14}/></button>}</label>
     {query.isPending?<p role="status" className="text-sm text-work-muted">Carregando consulta…</p>:query.isError?<ErrorNotice>Não foi possível consultar os dados da Sólides. <button className="underline" onClick={()=>query.refetch()} type="button">Tentar novamente</button></ErrorNotice>:<><ul className="people-dashboard-catalog-list">{rows.map((row,i)=><li className="voucher-work" key={String(row.externalId??i)}>{spec.fields.map((field,index)=>{const label=safeText(row[field]);return label&&(index===0?<strong key={field}>{label}</strong>:<span key={field} className="text-work-muted text-xs">{field==='manager'?'Gestor: ':field==='position'?'Cargo: ':field==='workplace'?'Local: ':field==='active'?'Situação: ':'Setor: '}{label}</span>)})}</li>)}</ul>{rows.length===0&&<p className="text-sm text-work-muted">Nenhum resultado nesta página.</p>}</>}
     <div className="flex justify-end items-center gap-2"><button type="button" className="btn-secondary" disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>p-1)} aria-label="Página anterior"><ArrowLeft size={17}/></button><span className="text-xs">Página {page}</span><button type="button" className="btn-secondary" disabled={!query.data?.hasMore||query.isFetching} onClick={()=>setPage(p=>p+1)} aria-label="Próxima página"><ArrowRight size={17}/></button></div>
@@ -160,7 +160,7 @@ export function PeopleDashboardLinks(){
   if(list.isError)return <ErrorNotice>Não foi possível consultar os vínculos. A integração pode ainda não estar liberada para esta unidade.</ErrorNotice>;
   if(!enabled)return <div className="people-dashboard-empty voucher-work"><Link2 size={24}/><h2>Vínculos ainda não habilitados</h2><p>O vínculo entre as contas requer a configuração oficial e a liberação de uma migração. Nenhum cadastro foi alterado.</p></div>;
   return <div className="flex flex-col gap-3">
-    <div className="people-dashboard-info voucher-work"><h2>Vínculos entre contas</h2><p>Associe explicitamente um colaborador do Vórtice ao cadastro da Sólides Gestão. A associação não modifica o cadastro, as permissões ou a jornada.</p></div>
+    <div className="people-dashboard-info voucher-work"><h2>Vínculos entre contas</h2><p className="people-provider-note">Associe explicitamente um colaborador do Vórtice ao cadastro da Sólides Gestão. A associação não modifica o cadastro, as permissões ou a jornada.</p></div>
     {feedback&&<p role="status" className="text-sm text-work-muted">{feedback}</p>}
     {allowed&&<section className="people-dashboard-info voucher-work">
       <h2>Novo vínculo</h2>

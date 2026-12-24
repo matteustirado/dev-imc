@@ -73,7 +73,7 @@ export function VoucherMenuAutocomplete({ value, onChange, onSelect, menuItems =
       {isOpen && filtered.length > 0 && (
         <div
           ref={listRef}
-          onPointerDown={handlePointerDown}
+          data-scroll-grab="legacy" onPointerDown={handlePointerDown}
           onPointerLeave={handlePointerLeave}
           onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}

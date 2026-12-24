@@ -75,7 +75,7 @@ function CustomSelect({ label, value, options, onChange }) {
       {isOpen && (
         <div
           ref={listRef}
-          onPointerDown={handlePointerDown}
+          data-scroll-grab="legacy" onPointerDown={handlePointerDown}
           onPointerLeave={handlePointerLeave}
           onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}
@@ -140,7 +140,7 @@ export function BugForm({ formData, setFormData, onSave, isPending, error }) {
     <div className="bug-form-layout flex flex-col h-full min-h-0 max-w-4xl mx-auto w-full">
       <div
         ref={formScrollRef}
-        onPointerDown={handlePointerDown}
+        data-scroll-grab="legacy" onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerMove={handlePointerMove}

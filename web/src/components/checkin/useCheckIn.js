@@ -6,6 +6,7 @@ import { useLockerHold } from '../armarios/useLockerHold';
 import { useMenu } from '../cardapio/useMenu';
 import { useSystem } from '../sistemas/useSystem';
 import { useNfcReader } from '../../hooks/useNfcReader';
+import {useScrollGrab} from '../../hooks/useScrollGrab';
 import { normalizeClientLocale } from '../../utils/clientDisplayI18n';
 
 const CONFIRMATION_DURATION_MS = 10000;
@@ -30,7 +31,7 @@ function pickRandomAvailableLocker(lockers, tierId, excludeLockerId = null) {
 export function useDragScroll(axis = 'x') {
   const containerRef = useRef(null);
   const [canScrollRight, setCanScrollRight] = useState(false);
-  const dragState = useRef({ isDown: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0, hasDragged: false });
+  const grab=useScrollGrab({axis,allowButtons:true});
 
   const updateScrollState = useCallback(() => {
     const el = containerRef.current;
@@ -47,55 +48,7 @@ export function useDragScroll(axis = 'x') {
     return () => observer.disconnect();
   }, [axis, updateScrollState]);
 
-  const onMouseDown = (e) => {
-    if (e.button !== 0 || !containerRef.current) return;
-    dragState.current = {
-      isDown: true,
-      startX: e.pageX,
-      startY: e.pageY,
-      scrollLeft: containerRef.current.scrollLeft,
-      scrollTop: containerRef.current.scrollTop,
-      hasDragged: false
-    };
-  };
-
-  const onMouseMove = (e) => {
-    if (!dragState.current.isDown || !containerRef.current) return;
-    const dx = e.pageX - dragState.current.startX;
-    const dy = e.pageY - dragState.current.startY;
-    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) dragState.current.hasDragged = true;
-    if (dragState.current.hasDragged) {
-      e.preventDefault();
-      if (axis === 'x') {
-        containerRef.current.scrollLeft = dragState.current.scrollLeft - dx;
-        updateScrollState();
-      } else {
-        containerRef.current.scrollTop = dragState.current.scrollTop - dy;
-      }
-    }
-  };
-
-  const stopDrag = () => { dragState.current.isDown = false; };
-  const onClickCapture = (e) => {
-    if (dragState.current.hasDragged) {
-      e.stopPropagation();
-      e.preventDefault();
-      dragState.current.hasDragged = false;
-    }
-  };
-
-  return {
-    canScrollRight,
-    scrollProps: {
-      ref: containerRef,
-      onScroll: updateScrollState,
-      onMouseDown,
-      onMouseMove,
-      onMouseUp: stopDrag,
-      onMouseLeave: stopDrag,
-      onClickCapture
-    }
-  };
+  return {canScrollRight,scrollProps:{ref:containerRef,onScroll:updateScrollState,...grab}};
 }
 
 export function useCheckIn(unitId, shiftId) {

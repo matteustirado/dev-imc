@@ -12,7 +12,7 @@
 .people-dashboard-empty,.people-dashboard-integration-card,.people-dashboard-info{padding:1.1rem;border-radius:1.15rem;display:flex;gap:.65rem;flex-direction:column;min-width:0}
 .people-dashboard-empty{align-items:center;text-align:center;padding:2rem 1rem}
 .people-dashboard-empty h2,.people-dashboard-info h2,.people-dashboard-integration-card h2{font-weight:700;font-size:1.06rem}
-.people-dashboard-empty p,.people-dashboard-info p{font-size:.84rem;color:var(--close-muted);max-width:60ch}
+.people-dashboard-empty p,.people-dashboard-info p{font-size:.84rem;color:var(--close-muted);max-width:none;width:100%;overflow-wrap:anywhere}
 .people-dashboard-info .people-directory-intro{max-width:none;width:100%}
 .people-dashboard-state{display:inline-flex;align-self:flex-start;padding:.28rem .65rem;border-radius:2rem;background:var(--close-control);border:1px solid var(--close-line);color:var(--close-ink);font-size:.72rem;font-weight:650}
 .people-dashboard-empty .people-dashboard-state{align-self:center}
@@ -111,3 +111,11 @@
 .people-insight-line{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem 0;border-top:1px solid var(--close-line)}
 .people-insight-source{display:flex;justify-content:space-between;align-items:center;gap:.6rem}
 .people-dashboard-module .people-insight-row strong{overflow-wrap:anywhere}
+/* Informações de origem não limitam a largura do conteúdo no desktop. */
+.people-dashboard-module .people-provider-note,.employee-portal-host .people-provider-note{max-width:none;width:100%;min-width:0;overflow-wrap:anywhere}
+.people-insight-source .people-provider-note{flex:1;min-width:0}
+.people-insight-source>button{flex:none;margin-inline-start:auto}
+@media(max-width:47.999rem){
+ .people-dashboard-module .people-provider-note,.employee-portal-host .people-provider-note{display:none!important}
+ .people-dashboard-module .people-dashboard-info:has(>.people-provider-note):not(:has(> :not(h2,.people-provider-note))){padding:.68rem .85rem;gap:0}
+}

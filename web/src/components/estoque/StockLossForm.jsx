@@ -45,7 +45,7 @@ function CustomSelect({ label, value, options, onChange, icon }) {
         <ChevronDown size={16} className={`transition-transform duration-200 ${isOpen ? 'rotate-180 text-danger' : 'opacity-50'}`} />
       </button>
       {isOpen && (
-        <div ref={listRef} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
+        <div ref={listRef} data-scroll-grab="legacy" onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
           {options.map(opt => (
             <button key={opt} type="button" onClick={(e) => handleOptionClick(opt, e)} className={`dropdown-item ${value === opt ? 'active' : ''}`}>{opt}</button>
           ))}
@@ -86,7 +86,7 @@ function ItemAutocomplete({ value, onChange, onSelect, stockItems = [] }) {
       <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Buscar Produto Avariado</label>
       <input type="text" value={value} onChange={(e) => { onChange(e.target.value); setIsOpen(true); }} onFocus={() => setIsOpen(true)} placeholder="Digite o nome..." className="pos-input h-11 text-[13px] font-semibold relative z-10" />
       {isOpen && value.length > 0 && filtered.length > 0 && (
-        <div ref={listRef} onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
+        <div ref={listRef} data-scroll-grab="legacy" onPointerDown={handlePointerDown} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onPointerMove={handlePointerMove} className="dropdown-content no-scrollbar z-50">
           {filtered.map(opt => (
             <button
               key={opt.id}

@@ -29,7 +29,7 @@ export function EmployeeOfficialHistory({todayOnly=false,managedLinkId=null}){
    <button type="submit" className="btn-secondary self-end" disabled={!valid||q.isFetching||!allowed}>Consultar período</button>
   </form>}
   {!allowed?<p role="status">Consulta restrita ao colaborador vinculado.</p>:q.isPending?<p role="status">Consultando marcações na Sólides DP.</p>:q.isError?<p role="alert">Não foi possível consultar as marcações. Tente novamente ou acesse a Sólides.</p>:items.length?<ul className="flex flex-col gap-2">{items.map(item=><li key={item.id} className="border-b border-current/10 py-2 flex flex-col gap-1"><div className="flex justify-between gap-2"><strong>{item.date.split('-').reverse().join('/')}</strong><span className="text-xs">{item.excluded===true?'Excluído':labels[item.status]}</span></div><div className="grid grid-cols-2 gap-2 text-sm"><div>Entrada<br/>{time(item.entry)}</div><div>Saída<br/>{time(item.exit)}</div></div></li>)}</ul>:<p role="status">Nenhuma marcação retornada pela Sólides neste período.</p>}
-  <p className="text-xs text-work-muted">Consulta oficial de leitura. O registro de ponto e o espelho permanecem no portal oficial.</p>
+  <p className="people-provider-note text-xs text-work-muted">Consulta oficial de leitura. O registro de ponto e o espelho permanecem no portal oficial.</p>
   <a href="https://app.tangerino.com.br/" target="_blank" rel="noopener noreferrer" className="voucher-secondary employee-portal-link">Abrir Sólides DP <ExternalLink size={14}/></a>
  </section>;
 }

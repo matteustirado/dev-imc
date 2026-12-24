@@ -98,6 +98,7 @@ function useDragScroll() {
   return {
     ref,
     dragProps: {
+      'data-scroll-grab': 'legacy',
       onPointerDown,
       onPointerMove,
       onPointerUp,

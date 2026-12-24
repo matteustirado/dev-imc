@@ -200,7 +200,7 @@ export function SystemSettings({ formData, setFormData, activeTab }) {
     <div className="flex-1 flex flex-col h-full relative animate-in fade-in duration-300">
       <div
         ref={scrollRef}
-        onPointerDown={handlePointerDown}
+        data-scroll-grab="legacy" onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onPointerMove={handlePointerMove}

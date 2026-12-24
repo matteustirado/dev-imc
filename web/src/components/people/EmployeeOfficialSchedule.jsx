@@ -25,7 +25,7 @@ export function EmployeeOfficialSchedule({managedLinkId=null}={}){
   </div>
   {!allowed?<p role="status">Consulta restrita ao colaborador vinculado ou à gestão.</p>:q.isPending?<p role="status">Consultando a escala oficial na Sólides.</p>:q.isError?<p role="status">Não foi possível consultar sua escala. Confirme o vínculo individual com o DP ou tente novamente.</p>:weekly?<>
    {q.data.name&&<strong>{q.data.name}</strong>}
-   <p>Horários da escala cadastrada. Feriados, folgas avulsas e trocas podem alterar a jornada.</p>
+   <p className="people-provider-note">Horários da escala cadastrada. Feriados, folgas avulsas e trocas podem alterar a jornada.</p>
    <div className="flex flex-col gap-1">
    {weekOrder.map(day=><div key={day} className="flex flex-wrap justify-between items-start gap-2 border-b border-current/10 py-2">
     <strong>{weekdays[day-1]}</strong>

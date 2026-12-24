@@ -54,6 +54,7 @@ import {
   playNotificationChime
 } from './components/configuracoes/useProfile';
 import { useSystemHealth } from './hooks/useSystemHealth';
+import {useWorkspaceScrollGrab} from './hooks/useScrollGrab';
 import { socket, useConnectionStore } from './store/connectionStore';
 import { useChatStore } from './store/chatStore';
 import { useNotificationStore } from './store/notificationStore';
@@ -147,6 +148,7 @@ function writePersistedTabView(view) {
 }
 
 function AppContent({ chatPreview }) {
+  useWorkspaceScrollGrab();
   const {
     user,
     loading,

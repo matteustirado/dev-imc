@@ -188,7 +188,7 @@ export function ReportsModal({ originRect, onClose }) {
 
           <div
             ref={listScrollRef}
-            onPointerDown={handlePointerDown}
+            data-scroll-grab="legacy" onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
             onPointerLeave={handlePointerLeave}

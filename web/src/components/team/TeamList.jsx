@@ -57,7 +57,7 @@ export function TeamList({
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 relative">
-      {accessMode&&<p className="text-xs text-work-muted mb-2">Contas, credenciais e permissões locais do Vórtice. Os registros oficiais de colaboradores são consultados na Sólides em Equipes → Colaboradores.</p>}
+      {accessMode&&<p className="people-provider-note text-xs text-work-muted mb-2">Contas, credenciais e permissões locais do Vórtice. Os registros oficiais de colaboradores são consultados na Sólides em Equipes → Colaboradores.</p>}
 
       <div className="bg-solid-panel rounded-3xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 shrink-0 shadow-sm border border-solid-border-strong">
         <div

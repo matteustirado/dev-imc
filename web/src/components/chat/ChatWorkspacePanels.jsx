@@ -179,7 +179,7 @@ export function ChatExtraPanel({ view, contacts, user, previewGroups, account, i
   if (view === 'settings') return <ChatPreferences user={user} account={account} />;
 
   return <GroupWorkspace key={inviteId || 'groups'} contacts={previewGroups ? contacts : contacts.filter(({ unitId }) => unitId === user.unitId)}
-    user={user} initial={previewGroups} inviteId={inviteId} />;
+    user={user} account={account} initial={previewGroups} inviteId={inviteId} />;
 }
 
 const emptyGroup = { name: '', description: '', photo: '', invitees: [] };
@@ -220,7 +220,7 @@ function MemberPicker({ contacts, selected, onChange }) {
   );
 }
 
-function GroupWorkspace({ contacts, user, initial, inviteId }) {
+function GroupWorkspace({ contacts, user, account, initial, inviteId }) {
   const queryClient = useQueryClient();
   const [mockGroups, setGroups] = useState(initial?.groups || []);
   const [mockInvites, setIncoming] = useState(initial?.invites || []);

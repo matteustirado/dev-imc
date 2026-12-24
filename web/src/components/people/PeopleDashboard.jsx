@@ -16,6 +16,7 @@ import { SpatialCarousel } from '../dashboard/SpatialCarousel';
 import { QuickNavBar } from '../dashboard/QuickNavBar';
 import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { WorkspaceSectionMotion, useSpatialMorph } from '../../hooks/useSpatialMorph';
+import {useScrollGrab} from '../../hooks/useScrollGrab';
 import { TeamModal } from '../team/TeamModal';
 import { ClientsModal } from '../clientes/ClientsModal';
 import { ClientIncidentsList } from '../clientes/ClientIncidentsList';
@@ -126,12 +127,13 @@ function PendingSection({ section, message, restricted=false }) {
 }
 
 function PeopleSectionPanel({ title, close, children }) {
+  const scroll=useScrollGrab({allowButtons:true});
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(null,close,{verticalInset:0});
   return <div ref={backdropRef} className="operation-viewport fixed inset-0 z-50" onClick={event=>{if(event.target===backdropRef.current)triggerClose()}}>
     <div ref={modalRef} className="operation-window voucher-window relative w-full min-w-0 flex flex-col" role="dialog" aria-label={title} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();triggerClose()}}}>
       <div ref={contentRef} className="flex flex-col flex-1 min-h-0">
         <header className="operation-header"><button type="button" className="operation-close cursor-pointer" aria-label="Fechar" onClick={triggerClose}><X size={18} aria-hidden="true"/></button><h1 className="operation-title min-w-0 flex-1">{title}</h1><ModuleChatButton/></header>
-        <div className="people-dashboard-content operation-scroll flex-1 min-h-0">{children}</div>
+        <div {...scroll} className="people-dashboard-content operation-scroll flex-1 min-h-0">{children}</div>
       </div>
     </div>
   </div>;

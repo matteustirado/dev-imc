@@ -38,7 +38,7 @@ export function EmployeeOfficialBalance({managedLinkId=null}={}){
    <button type="submit" className="btn-secondary self-end" disabled={!valid||q.isFetching||!allowed}>Consultar período</button>
   </form>
   {!allowed?<p role="status">Consulta restrita ao colaborador vinculado.</p>:q.isPending?<p role="status">Consultando o banco de horas na Sólides DP.</p>:q.isError?<p role="alert">Não foi possível consultar o saldo. Tente novamente ou acesse a Sólides.</p>:balance&&totals.length?<div className="grid grid-cols-2 gap-2">{totals.map(([label,value])=><div key={label} className="voucher-work min-w-0 p-3 flex flex-col gap-1"><span className="text-xs text-work-muted">{label}</span><strong className="text-base break-words tabular-nums">{hours(value)}</strong></div>)}{Number.isSafeInteger(balance.workedDays)&&<div className="voucher-work min-w-0 p-3 flex flex-col gap-1"><span className="text-xs text-work-muted">Dias trabalhados</span><strong>{balance.workedDays}</strong></div>}</div>:<p role="status">Nenhum saldo retornado pela Sólides neste período.</p>}
-  <p className="text-xs text-work-muted">Valores oficiais informados pela Sólides, sem cálculo ou ajuste pelo Vórtice.</p>
+  <p className="people-provider-note text-xs text-work-muted">Valores oficiais informados pela Sólides, sem cálculo ou ajuste pelo Vórtice.</p>
   <a href="https://app.tangerino.com.br/" target="_blank" rel="noopener noreferrer" className="voucher-secondary employee-portal-link">Abrir Sólides DP <ExternalLink size={14}/></a>
  </section>;
 }

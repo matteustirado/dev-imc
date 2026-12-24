@@ -82,7 +82,7 @@ function CustomSelect({ label, value, options, onChange, icon, disabled }) {
       {isOpen && !disabled && (
         <div
           ref={listRef}
-          onPointerDown={handlePointerDown}
+          data-scroll-grab="legacy" onPointerDown={handlePointerDown}
           onPointerLeave={handlePointerLeave}
           onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}
@@ -313,7 +313,7 @@ export function TeamForm({
     <div className="flex flex-col h-full min-h-0 relative">
       <form
         ref={formScrollRef}
-        onPointerDown={handlePointerDown}
+        data-scroll-grab="legacy" onPointerDown={handlePointerDown}
         onPointerLeave={() => { drag.current.isDown = false; formScrollRef.current.style.cursor = 'grab'; }}
         onPointerUp={() => { drag.current.isDown = false; formScrollRef.current.style.cursor = 'grab'; }}
         onPointerMove={handlePointerMove}

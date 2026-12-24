@@ -252,7 +252,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const titleId = useId();
   const hostRef = useRef(null);
   const dismissRef = useRef(null);
-  const scroll = useScrollGrab();
+  const scroll = useScrollGrab({allowButtons:true});
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose, { verticalInset: 0, fluid: true });
   const current = availableSections.find(item => item.id === section);
   const selectedTab = current?.tabs.find(item => item.id === tab);
