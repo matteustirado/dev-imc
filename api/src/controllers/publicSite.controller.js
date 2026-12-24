@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { publicProgramming } from '../utils/siteProgramming.js';
 import prisma from '../config/db.js';
 import { validatePdfBuffer } from '../utils/fileSecurity.js';
 import { verifiedPublicSubmitter } from '../utils/publicSubmitter.js';
@@ -240,6 +241,7 @@ export const getPublicSiteData = async (req, res) => {
       },
       pricing: buildPublicPricing(unitSettings, priceRules, { publicView: true }),
       spaces: resolveSpacesTree(req, siteConfig?.spaces, productMap),
+      programming: publicProgramming(siteConfig?.programming, url => resolvePublicMediaUrl(req, url)),
       socialLinks: resolveSocialLinks(siteConfig?.socialLinks),
       location: {
         ...DEFAULT_SITE_CONFIG.location,

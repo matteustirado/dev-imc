@@ -32,6 +32,7 @@ import { MarketingQuickNav, getMarketingNavigation } from '../components/marketi
 import { MarketingSectionModal } from '../components/marketing/MarketingSectionModal';
 import { MarketingSiteTab } from '../components/marketing/MarketingSiteTab';
 import { MarketingSpacesTab } from '../components/marketing/MarketingSpacesTab';
+import { MarketingProgrammingTab } from '../components/marketing/MarketingProgrammingTab';
 import { MarketingPostsTab } from '../components/marketing/MarketingPostsTab';
 import { MarketingCouponsTab } from '../components/marketing/MarketingCouponsTab';
 import { MarketingContactsTab } from '../components/marketing/MarketingContactsTab';
@@ -347,7 +348,7 @@ export function Marketing() {
                   <span className="text-xs font-semibold opacity-60">Carregando espaços e drinks...</span>
                 </div>
               ) : (
-                <MarketingSpacesTab
+                activeModal.initialSpaceId === 'programming' ? <MarketingProgrammingTab config={siteConfigData.config} saveConfigMutation={siteConfigData.saveConfigMutation} /> : <MarketingSpacesTab
                   config={siteConfigData.config}
                   saveConfigMutation={siteConfigData.saveConfigMutation}
                   initialSpaceId={activeModal.initialSpaceId || 'space-1'}

@@ -1872,6 +1872,7 @@ model SiteConfig {
   legal             Json?
   heroSlides        Json?
   spaces            Json?
+  programming       Json?
   socialLinks       Json?
   location          Json?
   updatedById       String?

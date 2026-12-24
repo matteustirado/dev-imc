@@ -1,0 +1,1 @@
+ALTER TABLE SiteConfig ADD COLUMN programming JSON NULL;

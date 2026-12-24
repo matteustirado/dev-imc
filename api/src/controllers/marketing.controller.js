@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { programmingSchema } from '../utils/siteProgramming.js';
 import prisma from '../config/db.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 import { invalidateNowPlayingCache } from '../services/dj/conductor.service.js';
@@ -344,6 +345,7 @@ export const getMarketingSiteConfig = async (req, res) => {
         occupancyVisible: siteConfig ? Boolean(siteConfig.occupancyVisible) : true,
         nowPlayingVisible: siteConfig ? Boolean(siteConfig.nowPlayingVisible) : false,
         legal: siteConfig?.legal || DEFAULT_SITE_CONFIG.legal,
+        programming: Array.isArray(siteConfig?.programming) ? siteConfig.programming : [],
         heroSlides:
           Array.isArray(siteConfig?.heroSlides) && siteConfig.heroSlides.length > 0
             ? siteConfig.heroSlides
@@ -381,6 +383,8 @@ export const updateMarketingSiteConfig = async (req, res) => {
 
     const existing = await prisma.siteConfig.findUnique({ where: { unitId } });
 
+    const programming = body.programming === undefined ? null : programmingSchema.safeParse(body.programming);
+    if (programming && !programming.success) return res.status(400).json({ error: programming.error.issues[0]?.message || "Programação inválida." });
     const payload = {
       occupancyVisible:
         body.occupancyVisible !== undefined
@@ -407,6 +411,7 @@ export const updateMarketingSiteConfig = async (req, res) => {
         body.location !== undefined
           ? sanitizeLocation(body.location)
           : (existing?.location || DEFAULT_SITE_CONFIG.location),
+      ...(programming ? { programming: programming.data } : {}),
       updatedById: actor.id
     };
 
@@ -414,7 +419,7 @@ export const updateMarketingSiteConfig = async (req, res) => {
       const record = await tx.siteConfig.upsert({
         where: { unitId },
         create: { unitId, ...payload },
-        update: payload
+        update: programming && Object.keys(body).every(key => key === "programming") ? { programming: programming.data, updatedById: actor.id } : payload
       });
 
       await tx.auditEvent.create({

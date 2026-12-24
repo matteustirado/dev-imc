@@ -1,4 +1,4 @@
-import { Sliders, Share2, MapPin, ShieldCheck, Wine, Newspaper, Ticket, Mail } from 'lucide-react';
+import { Sliders, Share2, MapPin, ShieldCheck, Wine, CalendarDays, Newspaper, Ticket, Mail } from 'lucide-react';
 import { QuickNavBar } from '../dashboard/QuickNavBar';
 
 const SITE_MODULES = [
@@ -20,6 +20,7 @@ const SpaceTwo = (props) => <SpaceNumber number={2} {...props} />;
 const SPACE_MODULES = [
   { id: 'space-1', label: 'Espaço 1', icon: SpaceOne },
   { id: 'space-2', label: 'Espaço 2', icon: SpaceTwo },
+  { id: 'programming', label: 'Programação', icon: CalendarDays },
   { id: 'drinks', label: 'Nossos Drinks', icon: Wine }
 ];
 

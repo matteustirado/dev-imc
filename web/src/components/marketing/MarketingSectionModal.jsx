@@ -21,7 +21,7 @@ const SECTION_META = {
   },
   spaces: {
     title: 'Espaços & Drinks',
-    subtitle: 'Tour virtual dos ambientes e carta editorial de drinks (PT / EN / ES)',
+    subtitle: 'Ambientes, programação semanal e carta editorial de drinks (PT / EN / ES)',
     icon: Layers,
     accentClass: 'icon-amber'
   },
