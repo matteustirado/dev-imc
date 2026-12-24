@@ -41,12 +41,12 @@ test('history rejects wrong identity, malformed timestamps and inconsistent page
   await assert.rejects(()=>setup(payload).reader.myWorktime(actor,'history','7','10',period),{code:'INVALID_PROVIDER_RESPONSE'});
  }
 });
-test('balance uses documented semantic date format and returns only official values',async()=>{
+test('balance uses verified millisecond date format and returns only official values',async()=>{
  const {reader,calls}=setup(summary);
  const value=await reader.myWorktime(actor,'balance','7','10',period);
  assert.deepEqual(value,{balance:{periodMinutes:-120,totalMinutes:50,plannedMinutes:480,workedMinutes:360,averageMinutes:360,workedDays:1},validation:'partial'});
  assert.equal(calls[2].method,'POST');
- assert.deepEqual(JSON.parse(calls[2].body),{employeeId:7,startDate:'01/12/2026',endDate:'22/12/2026'});
+ assert.deepEqual(JSON.parse(calls[2].body),{employeeId:7,startDate:period.startMs,endDate:period.endMs});
 });
 test('balance never turns missing or malformed official values into zero',async()=>{
  const empty=setup({success:true,status:200,item:null});
@@ -70,4 +70,14 @@ test('real provider sends epoch milliseconds in full entry/exit fields and date-
  for(const invalid of [79200000,1700000000,-1,1.5,Date.parse('2026-11-01T00:00:00Z')]){
   await assert.rejects(()=>setup(page([{...recorded,dateInFull:invalid}])).reader.myWorktime(actor,'history','7','10',period),{code:'INVALID_PROVIDER_RESPONSE'});
  }
+});
+
+test('balance supports numeric summary dates and missing optional period labels without inventing values',async()=>{
+ const numeric={...summary,item:{periodBalance:{balanceMinutes:0,startDate:period.startMs,endDate:period.endMs},totalBalance:{balanceMinutes:-30,endDate:period.endMs}}};
+ const result=await setup(numeric).reader.myWorktime(actor,'balance','7','10',period);
+ assert.deepEqual(result.balance,{periodMinutes:0,totalMinutes:-30,plannedMinutes:null,workedMinutes:null,averageMinutes:null,workedDays:null});
+ const missing={success:true,item:{periodBalance:{balanceMinutes:0},totalBalance:{balanceMinutes:0}}};
+ assert.equal((await setup(missing).reader.myWorktime(actor,'balance','7','10',period)).balance.totalMinutes,0);
+ const mismatch={...numeric,item:{...numeric.item,periodBalance:{...numeric.item.periodBalance,startDate:Date.parse('2026-11-01T00:00:00Z')}}};
+ await assert.rejects(()=>setup(mismatch).reader.myWorktime(actor,'balance','7','10',period),{code:'INVALID_PROVIDER_RESPONSE'});
 });

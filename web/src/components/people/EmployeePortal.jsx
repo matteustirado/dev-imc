@@ -17,6 +17,7 @@ import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
 import {EmployeeOfficialAdjustments} from './EmployeeOfficialAdjustments';
 import {EmployeeOfficialHistory} from './EmployeeOfficialHistory';
+import {EmployeeOfficialBalance} from './EmployeeOfficialBalance';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -26,8 +27,8 @@ const SUPERAPP_GUIDE = 'https://ajuda.solides.com.br/hc/pt-br/articles/278857259
 const portalSections = [
   { id: 'ponto', label: 'Meu ponto', icon: Fingerprint, partial:true, tabs: [
     { id: 'hoje', label: 'Hoje', icon: CalendarClock },
-    { id: 'historico', label: 'Histórico', icon: History, status:'yellow' },
-    { id: 'banco', label: 'Banco de horas', icon: Clock3 },
+    { id: 'historico', label: 'Histórico', icon: History, verified:true },
+    { id: 'banco', label: 'Banco de horas', icon: Clock3, status:'yellow' },
     { id: 'espelho', label: 'Espelho', icon: ScrollText }
   ] },
   { id: 'escala', label: 'Minha escala', icon: CalendarDays, tabs: [] },
@@ -241,7 +242,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   const nativeReady=useQuery({queryKey:['native-hr','status',user?.unitId,user?.id],queryFn:async({signal})=>(await api.get('/hr/status',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user),retry:false,gcTime:0});
   const profilerReady=useQuery({queryKey:['solides','my-profiler',user?.id,user?.unitId],queryFn:async({signal})=>(await api.get('/solides/me/profiler',{signal,skipGlobalErrorBanner:true})).data,enabled:canAccessEmployeePortal(user)&&!['SYSTEM','CLIENT','DEVELOPER'].includes(user?.role),retry:false,gcTime:0});
   const availableSections=sections.map(item=>{
-    const tabs=item.tabs.map(t=>({...t,pending:t.native?nativeReady.data?.available!==true:t.official?!profilerReady.isSuccess:true}));
+    const tabs=item.tabs.map(t=>({...t,pending:t.verified?false:t.native?nativeReady.data?.available!==true:t.official?!profilerReady.isSuccess:true}));
     return {...item,tabs,status:item.partial?'yellow':undefined,pending:tabs.length===0||tabs.some(t=>t.pending)};
   });
   const titleId = useId();
@@ -351,6 +352,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
               {isHome ? <PortalHome entries={availableSections} onSelect={selectSection} status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'hoje' ? <PointToday status={status} onRetry={query.refetch} isFetching={query.isFetching} /> :
                 section === 'ponto' && tab === 'historico' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialHistory/> :
+                section === 'ponto' && tab === 'banco' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialBalance/> :
                 section === 'solicitacoes' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialAdjustments/> :
                 selectedTab?.native ? (nativeReady.data?.available===true?<EmployeeNativeHr key={selectedTab.native} kind={selectedTab.native}/>:<ConnectionNotice status={nativeReady.isPending?PORTAL_STATUS.CHECKING:PORTAL_STATUS.UNAVAILABLE} onRetry={nativeReady.refetch} isFetching={nativeReady.isFetching}/>) :
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :

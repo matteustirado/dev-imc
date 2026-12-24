@@ -278,13 +278,19 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       const employeeId=Number(externalId);
       if(!Number.isSafeInteger(employeeId))throw invalidResponse();
       const dateBR=value=>value.split('-').reverse().join('/');
-      const result=await providerGet({base:DP_BASE,path:'v2/balance/summary',token:configFor(actor,env).dp,auth:'Basic ',body:{employeeId,startDate:dateBR(period.from),endDate:dateBR(period.to)},fetchImpl,timeoutMs});
+      const result=await providerGet({base:DP_BASE,path:'v2/balance/summary',token:configFor(actor,env).dp,auth:'Basic ',body:{employeeId,startDate:period.startMs,endDate:period.endMs},fetchImpl,timeoutMs});
       if(result?.success!==true||!Object.hasOwn(result,'item'))throw invalidResponse();
       if(result.item===null)return {balance:null,validation:'partial'};
       const {periodBalance,totalBalance,dailyAverage}=result.item||{};
       const identities=[result.employeeId,result.item?.employeeId,periodBalance?.employeeId,totalBalance?.employeeId,dailyAverage?.employeeId].filter(x=>x!=null);
       if(identities.some(x=>safeId(x)!==externalId))throw invalidResponse();
-      const dateMatches=(actual,expected)=>actual===expected||actual===dateBR(expected);
+      const dateMatches=(actual,expected)=>{
+        if(actual==null)return true;
+        if(actual===expected||actual===dateBR(expected))return true;
+        if(typeof actual==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(actual)&&Number.isFinite(Date.parse(actual)))return actual.slice(0,10)===expected||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(actual))===expected;
+        if(typeof actual==='number'&&Number.isSafeInteger(actual)&&actual>=Date.UTC(2020,0,1)&&actual<=Date.UTC(2100,0,1))return new Date(actual).toISOString().slice(0,10)===expected||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(actual))===expected;
+        return false;
+      };
       if(!Number.isSafeInteger(periodBalance?.balanceMinutes)||!Number.isSafeInteger(totalBalance?.balanceMinutes)||!dateMatches(periodBalance.startDate,period.from)||!dateMatches(periodBalance.endDate,period.to)||!dateMatches(totalBalance.endDate,period.to))throw invalidResponse();
       const optionalInt=value=>{if(value==null)return null;if(!Number.isSafeInteger(value))throw invalidResponse();return value;};
       return {balance:{periodMinutes:periodBalance.balanceMinutes,totalMinutes:totalBalance.balanceMinutes,plannedMinutes:optionalInt(periodBalance.plannedMinutes),workedMinutes:optionalInt(periodBalance.workedMinutes),averageMinutes:optionalInt(dailyAverage?.averageMinutesPerDay),workedDays:optionalInt(dailyAverage?.workedDays)},validation:'partial'};
@@ -423,7 +429,7 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
 
     async myWorktime(actor,kind,externalId,companyExternalId,period){
       if(kind==='history')return readDpHistory(actor,externalId,companyExternalId,period);
-      if(kind==='balance'&&env.SOLIDES_DP_BALANCE_READ_ENABLED==='true')return readDpBalance(actor,externalId,companyExternalId,period);
+      if(kind==='balance'&&env.SOLIDES_DP_BALANCE_READ_ENABLED!=='false')return readDpBalance(actor,externalId,companyExternalId,period);
       if(kind!=='adjustments')throw new SolidesError(503,'WORKTIME_PENDING','Consulta ainda em validação.');
       return readDpAdjustments(actor,externalId,companyExternalId,period);
     },
