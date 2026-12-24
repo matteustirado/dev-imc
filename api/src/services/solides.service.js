@@ -472,6 +472,27 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return readDpAdjustments(actor,externalId,companyExternalId,period,true);
     },
 
+    async myScheduleChanges(actor,externalId,companyExternalId,{year,month}){
+      await scopedDpEmployee(actor,externalId,companyExternalId);
+      const result=await getDP(actor,'employee-work-schedule/free-work-schedule/find-by-filter',{employeeId:externalId,month,year});
+      const item=result?.item,employee=item?.employee,rows=item?.workSchedulesOfTheMonth;
+      if(result?.code!==200||safeId(employee?.id)!==externalId||safeId(employee?.company?.id)!==companyExternalId||employee?.fired!==false||!Array.isArray(rows)||rows.length>31)throw invalidResponse();
+      const seen=new Set(),changes=[];
+      const maxDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+      for(const row of rows){
+        const day=row?.dayOfmonth;
+        if(row?.year!==year||row.month!==month||!Number.isInteger(day)||day<1||day>maxDay||seen.has(day))throw invalidResponse();
+        seen.add(day);
+        const schedule=row.workSchedule;
+        if(schedule==null)continue;
+        if(typeof schedule.replacementWorkSchedule!=='boolean')throw invalidResponse();
+        if(!schedule.replacementWorkSchedule)continue;
+        const name=tidy(schedule.name);
+        if(!name||!safeId(schedule.id))throw invalidResponse();
+        changes.push({date:`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`,name});
+      }
+      return {items:changes.sort((a,b)=>a.date.localeCompare(b.date)),validation:'partial'};
+    },
     async myWeeklySchedule(actor,externalId,companyExternalId,managed=false){
       const employee=await scopedDpEmployee(actor,externalId,companyExternalId,managed);
       const assigned=safeId(employee.currentWorkSchedule?.id);

@@ -25,6 +25,7 @@ import { PeopleDashboardDirectory, PeopleDashboardOfficialCatalogs } from './Peo
 import { PeopleDashboardInsights,usePeopleInsights } from './PeopleDashboardInsights';
 import {PeopleDashboardOfficialRecords,PeopleDashboardCatalogWages} from './PeopleDashboardOfficialRecords';
 import {PeopleManagedAdjustments} from './EmployeeOfficialAdjustments';
+import {PeopleJourneyReport} from './PeopleJourneyReport';
 import {PeopleNativeHr} from './PeopleNativeHr';
 import {sectionStatus} from './PeopleDashboardStatus.js';
 import './PeopleDashboard.css';
@@ -53,7 +54,7 @@ export const PEOPLE_MODULES = [
     tab('benefits','Benefícios',Gift),tab('beneficiaries','Beneficiários',UsersRound),tab('salary','Cargos e salários',Wallet,'catalog-wages'),tab('research','Pesquisa salarial',ChartNoAxesCombined),tab('health','Saúde ocupacional',HeartPulse)
   ]},
   { id:'reports', title:'Relatórios', label:'Relatórios', desc:'Indicadores · Em implantação', icon:ChartNoAxesCombined,tabs:[
-    tab('people','Pessoas',UsersRound,'insights-people'),tab('journey','Jornada',CalendarClock),tab('costs','Custos',Wallet),tab('turnover','Rotatividade',History,'insights-turnover')
+    tab('people','Pessoas',UsersRound,'insights-people'),tab('journey','Jornada',CalendarClock,'dp-journey-report'),tab('costs','Custos',Wallet),tab('turnover','Rotatividade',History,'insights-turnover')
   ]},
   { id:'clients', title:'Clientes', label:'Clientes', desc:'Cadastro e acesso', icon:ContactRound,tabs:[
     tab('registered','Cadastrados',UserRound,'clients'),tab('guests','Bloqueados avulsos',Ban,'guests'),tab('incidents','Ocorrências',AlertTriangle,'client-incidents')
@@ -183,6 +184,7 @@ export function PeopleDashboard({ unitId, role }) {
     if(section.capability?.startsWith('records-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardOfficialRecords key={section.id} kind={section.capability.slice(8)}/></PeopleSectionPanel>;
     if(section.capability?.startsWith('insights-')) return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardInsights key={section.id} kind={section.capability.slice(9)} query={insights}/></PeopleSectionPanel>;
     if(section.capability==='gestao') return <PeopleSectionPanel title={section.label} close={close}><PeopleDashboardCatalog key={section.id} kind={section.id==='roles'?'roles':'organization'}/></PeopleSectionPanel>;
+    if(section.capability==='dp-journey-report')return <PeopleSectionPanel title={section.label} close={close}><PeopleJourneyReport/></PeopleSectionPanel>;
     if(['dp-history','dp-balance'].includes(section.capability))return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id} kind={section.capability==='dp-history'?'history':'balance'}/></PeopleSectionPanel>;
     if(section.capability==='dp-adjustment-records') return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id}/></PeopleSectionPanel>;
     if(section.capability==='dp-schedules')return <PeopleSectionPanel title={section.label} close={close}><PeopleManagedAdjustments key={section.id} mode={section.id} kind="schedule"/><details className="voucher-work p-3"><summary className="cursor-pointer font-medium">Catálogo de escalas</summary><PeopleDashboardCatalog kind="schedules"/></details></PeopleSectionPanel>;

@@ -46,7 +46,7 @@ const ROUTES = [
   ['PATCH', /^\/api\/profile\/(?:me|preferences|password)$/],
   ['GET', /^\/api\/solides\/me$/],
   ['GET', /^\/api\/solides\/me\/profiler$/],
-  ['GET', /^\/api\/solides\/me\/schedule$/],
+  ['GET', /^\/api\/solides\/me\/(?:schedule|schedule-changes)$/],
   ['GET', /^\/api\/solides\/me\/(?:adjustments|history|balance|request-reasons)$/],
   ['POST', /^\/api\/solides\/me\/requests$/],
   ['GET', /^\/api\/hr\/status$/],

@@ -15,6 +15,7 @@ import { canAccessEmployeePortal, employeePortalStatus, EMPLOYEE_PORTAL_STATUS_T
 import {EmployeeNativeHr} from './PeopleNativeHr';
 import {EmployeeOfficialProfiler} from './EmployeeOfficialProfiler';
 import {EmployeeOfficialSchedule} from './EmployeeOfficialSchedule';
+import {EmployeeScheduleExceptions} from './EmployeeScheduleExceptions';
 import {EmployeeOfficialAdjustments} from './EmployeeOfficialAdjustments';
 import {EmployeeDpRequestForm} from './EmployeeDpRequestForm';
 import {Plus as RequestPlus} from 'lucide-react';
@@ -364,7 +365,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
                 selectedTab?.official ? <EmployeeOfficialProfiler key="official-profiler"/> :
                   <>
                     {section === 'escala' && <ScaleSelector value={scale} onChange={setScale} />}
-                    {section === 'escala' && scale === 'semana' && status === PORTAL_STATUS.LINKED ? <EmployeeOfficialSchedule/> : <UnavailableRecords section={section} tab={tab} scale={scale} status={status} onRetry={query.refetch} isFetching={query.isFetching} />}
+                    {section === 'escala' && status === PORTAL_STATUS.LINKED ? (scale==='semana'?<EmployeeOfficialSchedule/>:<EmployeeScheduleExceptions key={scale} mode={scale}/>) : <UnavailableRecords section={section} tab={tab} scale={scale} status={status} onRetry={query.refetch} isFetching={query.isFetching} />}
                   </>}
             </div>
           </div>

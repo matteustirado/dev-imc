@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
-  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesManagedSchedule, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesMyRequestReasons, solidesMyRequestSubmit, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
+  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesMyScheduleChanges, solidesManagedSchedule, solidesJourneyReport, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesMyRequestReasons, solidesMyRequestSubmit, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPLinkPreview, solidesDPLinkApprove, solidesDPLinkRevoke, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
@@ -19,6 +19,7 @@ router.get('/me', (req, res, next) => {
 
 router.get('/me/profiler',createOperationLimiter({limit:20}),solidesMyProfiler);
 router.get('/me/schedule',createOperationLimiter({limit:8}),solidesMySchedule);
+router.get('/me/schedule-changes',createOperationLimiter({limit:8}),solidesMyScheduleChanges);
 router.get('/me/history',createOperationLimiter({limit:8}),solidesMyHistory);
 router.get('/me/balance',createOperationLimiter({limit:8}),solidesMyBalance);
 router.get('/me/adjustments',createOperationLimiter({limit:8}),solidesMyAdjustments);
@@ -49,6 +50,7 @@ router.get('/dp/connection', solidesDPConnection);
 router.get('/dp/collaborators', createOperationLimiter({ limit: 5 }), solidesDPDirectory);
 router.get('/dp/links',createOperationLimiter({limit:5}),solidesDPLinkPreview);
 router.get('/dp/adjustment-targets',createOperationLimiter({limit:10}),solidesAdjustmentTargets);
+router.get('/dp/journey-report',createOperationLimiter({limit:12}),solidesJourneyReport);
 router.get('/dp/schedule/:linkId',createOperationLimiter({limit:8}),solidesManagedSchedule);
 router.get('/dp/history/:linkId',createOperationLimiter({limit:8}),solidesManagedHistory);
 router.get('/dp/balance/:linkId',createOperationLimiter({limit:8}),solidesManagedBalance);
