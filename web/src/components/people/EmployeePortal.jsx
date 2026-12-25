@@ -21,6 +21,7 @@ import {EmployeeDpRequestForm} from './EmployeeDpRequestForm';
 import {Plus as RequestPlus} from 'lucide-react';
 import {EmployeeOfficialHistory} from './EmployeeOfficialHistory';
 import {EmployeeOfficialBalance} from './EmployeeOfficialBalance';
+import EmployeeWebPunch from './EmployeeWebPunch';
 import './EmployeePortal.css';
 
 const DP_URL = 'https://app.tangerino.com.br/';
@@ -167,10 +168,9 @@ function PointToday({ status, onRetry, isFetching }) {
         <p>{now.toLocaleDateString('pt-BR', { dateStyle: 'full', timeZone: 'America/Sao_Paulo' })}</p>
         <strong className="employee-portal-time">{now.toLocaleTimeString('pt-BR', { hour12: false, timeZone: 'America/Sao_Paulo' })}</strong>
         <p>Horário de Brasília · relógio informativo</p>
-        <OfficialLink href={DP_URL} primary>Registrar ponto na Sólides</OfficialLink>
-        <p>Selecione Registrar ponto no portal oficial. O código do empregador, o PIN e a validação por foto serão solicitados exclusivamente pela Sólides, conforme as regras da sua empresa.</p>
         <OfficialLink href={POINT_GUIDE}>Como registrar o ponto</OfficialLink>
       </section>
+      <EmployeeWebPunch />
       <ConnectionNotice status={status} onRetry={onRetry} isFetching={isFetching} />
       {status===PORTAL_STATUS.LINKED?<EmployeeOfficialHistory todayOnly/>:<section className="employee-portal-card voucher-work">
         <h2 className="flex items-center gap-2"><span className="workspace-pending-inline" aria-hidden="true"/>Marcações de hoje</h2>

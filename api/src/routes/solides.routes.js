@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireRole, noStoreCache } from '../middlewares/authMiddleware.js';
 import { createOperationLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
-  solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesMyScheduleChanges, solidesManagedSchedule, solidesJourneyReport, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesMyRequestReasons, solidesMyRequestSubmit, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
+  solidesWebPunchState, solidesWebPunchSubmit, solidesWebPunchForget, solidesStatus, mySolidesStatus, solidesMyProfiler, solidesMySchedule, solidesMyScheduleChanges, solidesManagedSchedule, solidesJourneyReport, solidesMyHistory, solidesMyBalance, solidesMyAdjustments, solidesMyRequestReasons, solidesMyRequestSubmit, solidesAdjustmentTargets, solidesManagedHistory, solidesManagedBalance, solidesManagedAdjustments, solidesGestaoConnection, solidesDPConnection,
   solidesCollaborators, solidesDPLinkPreview, solidesDPLinkApprove, solidesDPLinkRevoke, solidesDPDirectory, solidesDPCatalog, solidesListLinks, solidesApproveLink, solidesRevokeLink,
   solidesGestaoCatalog, solidesGestaoProfile, solidesGestaoProfileApprove, solidesGestaoInsights, solidesCatalogReview, solidesCatalogCreate, solidesCatalogEdit, solidesPeopleRecords, solidesGestaoCatalogWages
 } from '../controllers/solides.controller.js';
@@ -24,6 +24,9 @@ router.get('/me/history',createOperationLimiter({limit:8}),solidesMyHistory);
 router.get('/me/balance',createOperationLimiter({limit:8}),solidesMyBalance);
 router.get('/me/adjustments',createOperationLimiter({limit:8}),solidesMyAdjustments);
 router.get('/me/request-reasons',createOperationLimiter({limit:8}),solidesMyRequestReasons);
+router.get('/me/web-punch',createOperationLimiter({limit:8}),solidesWebPunchState);
+router.post('/me/web-punch',createOperationLimiter({limit:5,windowMs:900000,keyGenerator:req=>'punch:'+req.user.id}),solidesWebPunchSubmit);
+router.delete('/me/web-punch/credentials',createOperationLimiter({limit:3}),solidesWebPunchForget);
 router.post('/me/requests',createOperationLimiter({limit:3}),solidesMyRequestSubmit);
 router.use(requireRole(['ADMIN', 'DEVELOPER']));
 router.get('/status', solidesStatus);

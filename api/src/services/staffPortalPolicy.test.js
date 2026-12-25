@@ -86,3 +86,8 @@ test('explicit limited access provisioning is not implicit and only manager or D
   assert.throws(()=>req({username:portal.username},portal,'ADMIN','RECEPTION'), {status:400});
   assert.equal(req({username:portal.username,password:'new-sys-pass'},portal,'ADMIN','RECEPTION').portalEnabled,false);
 });
+
+test('limited staff can access only self web point routes',()=>{
+ for(const [method,path] of [['GET','/api/solides/me/web-punch'],['POST','/api/solides/me/web-punch'],['DELETE','/api/solides/me/web-punch/credentials']])assert.equal(limitedStaffRouteAllowed(method,path),true);
+ for(const [method,path] of [['POST','/api/solides/dp/web-punch'],['GET','/api/solides/me/web-punch/other'],['PATCH','/api/solides/me/web-punch'],['GET','/api/solides/me/web-punch/credentials']])assert.equal(limitedStaffRouteAllowed(method,path),false);
+});

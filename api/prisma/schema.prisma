@@ -65,6 +65,7 @@ model Unit {
   solidesGestaoLinks          SolidesGestaoLink[]
   solidesDpLinks             SolidesDpLink[]
   solidesDpRequests          SolidesDpRequest[]
+  solidesDpPunchAttempts     SolidesDpPunchAttempt[]
 }
 
 model User {
@@ -131,6 +132,7 @@ model User {
   solidesGestaoLinks         SolidesGestaoLink[]
   solidesDpLinks             SolidesDpLink[]
   solidesDpRequests          SolidesDpRequest[]
+  solidesDpPunchAttempts     SolidesDpPunchAttempt[]
 }
 
 model UserPreference {
@@ -2314,6 +2316,7 @@ model SolidesDpLink {
   unit              Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@unique([unitId, userId])
+  punchCredential   SolidesDpPunchCredential?
   @@unique([unitId, dpExternalId])
   @@index([userId])
 }
@@ -2427,6 +2430,29 @@ model SolidesDpRequest {
   user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   @@unique([unitId, userId, requestKey])
   @@index([unitId, userId, status])
+}
+
+model SolidesDpPunchCredential {
+  linkId    String @id
+  encrypted String @db.VarChar(512)
+  updatedAt DateTime @updatedAt
+  link      SolidesDpLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+}
+
+model SolidesDpPunchAttempt {
+  id         String @id @default(uuid())
+  unitId     String
+  userId     String
+  requestId  String @db.VarChar(36)
+  status     String @db.VarChar(20)
+  providerId String? @db.VarChar(20)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  unit       Unit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  user       User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@unique([unitId, userId, requestId])
+  @@index([unitId, userId, status])
+  @@index([unitId, userId, createdAt])
 }
 
 model ReportMetricBucket {

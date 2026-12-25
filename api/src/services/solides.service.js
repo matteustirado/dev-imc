@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { matchOfficialIdentities } from './solidesDpIdentity.js';
 import { projectGestaoInsights } from './solidesInsights.js';
 import { projectPeopleRecords,evaluationDates } from './solidesPeopleRecords.js';
@@ -427,6 +428,26 @@ export function createSolidesReader({ env = process.env, fetchImpl = globalThis.
       return { verified: true };
     },
 
+    async verifyMyWebPunchCredentials(actor,externalId,companyExternalId,credentials){
+      if(env.SOLIDES_DP_WEB_PUNCH_ENABLED!=='true'||env.SOLIDES_DP_WEB_PUNCH_CONTRACT_CONFIRMED!=='true')throw unconfigured();
+      const employee=await scopedDpEmployee(actor,externalId,companyExternalId);
+      await dpSingleCompany(actor,companyExternalId);
+      const sourcePin=typeof employee.pin==='string'?employee.pin:typeof employee.pin==='number'&&Number.isSafeInteger(employee.pin)?String(employee.pin):null;
+      const same=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+      if(!sourcePin||!/^\d{1,16}$/.test(sourcePin)||!same(sourcePin,credentials.pin)||!same(env.SOLIDES_DP_PUNCH_EMPLOYER_CODE,credentials.employerCode))throw new SolidesError(400,'DP_PUNCH_CREDENTIALS','Credenciais não confirmadas para seu vínculo. Confira na Sólides.');
+      return true;
+    },
+    async registerMyWebPunch(actor,externalId,companyExternalId,credentials,photoContent,location,stamp){
+      if(env.SOLIDES_DP_WEB_PUNCH_ENABLED!=='true'||env.SOLIDES_DP_WEB_PUNCH_CONTRACT_CONFIRMED!=='true'||!String(env.SOLIDES_DP_PUNCH_PILOT_IDS||'').split(',').map(x=>x.trim()).includes(actor.id))throw unconfigured();
+      await this.verifyMyWebPunchCredentials(actor,externalId,companyExternalId,credentials);
+      // Only the provider may determine biometric validation, NSR and record type.
+      const date=new Date(stamp.getTime()-10800000).toISOString().replace('Z','-03:00');
+      const body={employeeId:Number(externalId),employerId:Number(companyExternalId),employerCode:credentials.employerCode,pin:credentials.pin,date,timezoneId:'America/Sao_Paulo',photoContent,...location};
+      const result=await providerGet({base:'https://apis.tangerino.com.br/punch/',path:'register/web/1.1',token:configFor(actor,env).dp,auth:'Basic ',fetchImpl,timeoutMs,body});
+      const punchId=safeId(result?.punchId),nsr=safeId(result?.nsr),time=Date.parse(result?.date);
+      if(result?.success!==true||!punchId||!['APPROVED','PENDING'].includes(result.type)||safeId(result.employeeId)!==externalId||safeId(result.employerId)!==companyExternalId||!Number.isFinite(time)||Math.abs(time-stamp.getTime())>120000||(result.type==='APPROVED'&&!nsr))throw invalidResponse();
+      return {status:result.type,punchId,date:new Date(time).toISOString(),nsr:nsr||null};
+    },
     async myDpRequestReasons(actor,externalId,companyExternalId){
       await scopedDpEmployee(actor,externalId,companyExternalId);
       await dpSingleCompany(actor,companyExternalId);

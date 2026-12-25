@@ -3,6 +3,7 @@ import {createSolidesMySchedule} from '../services/solidesMySchedule.service.js'
 import {createSolidesMyWorktime} from '../services/solidesMyWorktime.service.js';
 import prisma from '../config/db.js';
 import {createSolidesJourneyReport} from '../services/solidesJourneyReport.service.js';
+import {createSolidesWebPunch} from '../services/solidesWebPunch.service.js';
 import {createSolidesDpRequests} from '../services/solidesDpRequests.service.js';
 import { createSolidesReader, SolidesError } from '../services/solides.service.js';
 
@@ -17,6 +18,7 @@ const mySchedule = createSolidesMySchedule({prisma,reader});
 const myWorktime = createSolidesMyWorktime({prisma,reader});
 const journeyReport=createSolidesJourneyReport({worktime:myWorktime,schedule:mySchedule});
 const dpRequests=createSolidesDpRequests({prisma,reader});
+const webPunch=createSolidesWebPunch({prisma,reader});
 const profiles = createSolidesProfileService({ prisma, reader });
 const catalogEditor = createSolidesCatalogEditor({ prisma, reader });
 
@@ -43,6 +45,9 @@ export const solidesMyScheduleChanges=run(req=>mySchedule.readChanges(req.user,r
 export const solidesMySchedule = run(req=>mySchedule.read(req.user,req.query));
 export const solidesMyHistory = run(req=>myWorktime.read(req.user,'history',req.query));
 export const solidesMyBalance = run(req=>myWorktime.read(req.user,'balance',req.query));
+export const solidesWebPunchState=run(req=>webPunch.state(req.user));
+export const solidesWebPunchSubmit=run(req=>webPunch.submit(req.user,req.body));
+export const solidesWebPunchForget=run(req=>webPunch.forget(req.user));
 export const solidesMyRequestReasons=run(req=>dpRequests.reasons(req.user));
 export const solidesMyRequestSubmit=run(req=>dpRequests.submit(req.user,req.body));
 export const solidesMyAdjustments = run(req=>myWorktime.read(req.user,'adjustments',req.query));
