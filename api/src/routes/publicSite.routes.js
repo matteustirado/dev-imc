@@ -2,6 +2,7 @@ import { Router } from 'express';
 import express from 'express';
 import multer from 'multer';
 import {
+  recordPublicPageView,
   getPublicSiteData,
   getPublicOccupancy,
   getPublicNowPlaying,
@@ -59,6 +60,7 @@ function handleResumeUpload(req, res, next) {
   });
 }
 
+router.post('/metrics/page-view', publicReadLimiter, express.json({limit:'256b'}), recordPublicPageView);
 router.get('/events', publicEventConnectLimiter, streamPublicEvents);
 router.get('/site-data', publicReadLimiter, getPublicSiteData);
 router.get('/occupancy', publicReadLimiter, getPublicOccupancy);

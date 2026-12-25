@@ -1,3 +1,5 @@
+import prisma from '../../config/db.js';
+import { recordReportMetric } from '../../services/reportMetrics.service.js';
 import {
   getJukeboxBootstrap,
   lookupJukeboxCustomer,
@@ -38,7 +40,10 @@ export const createRequest = async (req, res) => {
     });
     return res.status(201).json({ success: true, ...result });
   } catch (error) {
-    if (error?.status) return res.status(error.status).json({ error: error.message });
+    if (error?.status) {
+      void recordReportMetric(prisma, {unitId:req.user.unitId,kind:'JUKEBOX_REFUSED',dimension:String(error.status)}).catch(()=>{});
+      return res.status(error.status).json({error:error.message});
+    }
     console.error('[DJ Jukebox Request Error]', error);
     return res.status(500).json({ error: 'Erro interno ao registrar pedido na Jukebox.' });
   }

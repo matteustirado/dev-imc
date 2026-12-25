@@ -1,7 +1,7 @@
 const OPEN_KINDS = new Set(['OPENED', 'REOPENED']);
 const CLOSE_KINDS = new Set(['CHECKED_OUT', 'CANCELLED']);
 
-function presenceIntervals(checkIn, now) {
+export function presenceIntervals(checkIn, now) {
   if (!['OPEN', 'CLOSED'].includes(checkIn.status)) return [];
   const events = (checkIn.checkInEventRecords ?? [])
     .filter((event) => OPEN_KINDS.has(event.kind) || CLOSE_KINDS.has(event.kind))

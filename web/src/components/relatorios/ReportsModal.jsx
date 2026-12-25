@@ -1,3 +1,4 @@
+import {GlassDatePicker} from '../common/GlassDatePicker';
 import { ModuleChatButton } from '../dashboard/WorkspaceNavigation';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { X, Download, Calendar, Loader2, Search, Table2, RefreshCcw, Printer, AlertTriangle } from 'lucide-react';
@@ -21,6 +22,8 @@ export function ReportsModal({ originRect, onClose }) {
 
   const { selectedReport, period, customDates, reportData, error, isGenerating, isRefreshing } = state;
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory,setActiveCategory]=useState('Todos');
+  const normalize=s=>String(s).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
 
   const listScrollRef = useRef(null);
   const drag = useRef({ isDown: false, startY: 0, scrollTop: 0, dragged: false });
@@ -109,18 +112,18 @@ export function ReportsModal({ originRect, onClose }) {
     listScrollRef.current.scrollTop = drag.current.scrollTop - walk;
   };
 
-  const filteredReports = REPORTS_DATA.map((group) => ({
+  const filteredReports = REPORTS_DATA.filter(group=>activeCategory==="Todos"||group.category===activeCategory).map((group) => ({
     ...group,
     items: group.items.filter(
       (item) =>
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.desc.toLowerCase().includes(searchQuery.toLowerCase())
+        normalize(item.title).includes(normalize(searchQuery)) ||
+        normalize(item.desc).includes(normalize(searchQuery))
     )
   })).filter((group) => group.items.length > 0);
 
   const handleExportCSV = () => {
     if (reportData && selectedReport) {
-      downloadCSV(reportData.rows, reportData.columns, selectedReport.id);
+      downloadCSV(reportData.rows, reportData.columns, selectedReport.id, reportData);
     }
   };
 
@@ -148,7 +151,7 @@ export function ReportsModal({ originRect, onClose }) {
   return (
     <div
       ref={backdropRef}
-      className="workspace-wide-viewport fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-md"
+      className="workspace-wide-viewport fixed inset-0 z-50 flex items-center justify-center p-2 md:p-6 bg-black/70 backdrop-blur-md"
       onClick={(e) => { if (e.target === backdropRef.current) triggerClose(); }}
     >
       <div
@@ -158,7 +161,7 @@ export function ReportsModal({ originRect, onClose }) {
       >
         <div ref={contentRef} className="flex-1 flex flex-col w-full h-full min-h-0 bg-[radial-gradient(circle_at_top_right,rgba(0,122,255,0.04)_0%,transparent_60%)] relative" style={{ opacity: 0 }}>
 
-          <div className="workspace-wide-header flex justify-between items-center px-8 py-5 border-b border-current/10 bg-current/5 shrink-0 z-20">
+          <div className="workspace-wide-header flex flex-wrap md:flex-nowrap justify-between items-center gap-3 px-4 md:px-8 py-3 md:py-5 border-b border-current/10 bg-current/5 shrink-0 z-20">
             <div className="flex items-center gap-5">
               <button type="button" onClick={triggerClose} className="btn-secondary w-10 h-10 p-0 rounded-full flex items-center justify-center cursor-pointer">
                 <X size={18} strokeWidth={2.5} />
@@ -170,8 +173,8 @@ export function ReportsModal({ originRect, onClose }) {
               <ModuleChatButton />
             </div>
 
-            <div className="flex items-center">
-              <div className="relative w-64">
+            <div className="flex items-center w-full md:w-auto">
+              <div className="relative w-full md:w-64">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-ink-muted">
                   <Search size={16} />
                 </div>
@@ -186,6 +189,9 @@ export function ReportsModal({ originRect, onClose }) {
             </div>
           </div>
 
+          <div className="shrink-0 flex overflow-x-auto no-scrollbar gap-2 px-3 py-2 md:px-8 border-b border-solid-border" aria-label="Categorias de relatório">
+            {['Todos',...REPORTS_DATA.map(g=>g.category)].map(category=><button key={category} type="button" aria-pressed={activeCategory===category} onClick={()=>{setActiveCategory(category);actions.setSelectedReport(null);actions.setReportData(null);listScrollRef.current?.scrollTo({top:0});}} className={activeCategory===category?'btn-primary shrink-0 px-3 h-9 text-xs':'btn-secondary shrink-0 px-3 h-9 text-xs'}>{category}</button>)}
+          </div>
           <div
             ref={listScrollRef}
             data-scroll-grab="legacy" onPointerDown={handlePointerDown}
@@ -193,7 +199,7 @@ export function ReportsModal({ originRect, onClose }) {
             onPointerCancel={handlePointerUp}
             onPointerLeave={handlePointerLeave}
             onPointerMove={handlePointerMove}
-            className="absolute inset-0 top-20.25 flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 ease-out p-8 cursor-grab active:cursor-grabbing"
+            className="flex-1 min-h-0 flex flex-col overflow-y-auto no-scrollbar transition-all duration-300 ease-out p-3 md:p-8 cursor-grab active:cursor-grabbing"
           >
             {filteredReports.length === 0 ? (
               <div className="py-20 flex flex-col items-center justify-center gap-3 opacity-60 pointer-events-none">
@@ -229,7 +235,7 @@ export function ReportsModal({ originRect, onClose }) {
                               }
                               toggleReport(report);
                             }}
-                            className="p-5 flex justify-between items-center cursor-pointer relative z-10"
+                            role="button" tabIndex={0} onKeyDown={(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggleReport(report)}}} className="p-4 md:p-5 flex justify-between items-center cursor-pointer relative z-10"
                           >
                             <div className="flex gap-4 items-center min-w-0">
                               <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-sm transition-colors border ${
@@ -261,7 +267,7 @@ export function ReportsModal({ originRect, onClose }) {
                           </div>
 
                           {isSelected && (
-                            <div className="flex flex-col border-t border-(--color-solid-border) animate-in fade-in slide-in-from-top-4 duration-300 p-5 bg-solid/30 rounded-b-2xl">
+                            <div className="flex flex-col border-t border-(--color-solid-border) animate-in fade-in slide-in-from-top-4 duration-300 p-3 md:p-5 bg-solid/30 rounded-b-2xl">
 
                               {error && (
                                 <div className="mb-4 px-4 py-3 rounded-2xl bg-danger-soft border border-danger/30 text-danger text-xs font-bold flex items-center gap-2">
@@ -302,24 +308,12 @@ export function ReportsModal({ originRect, onClose }) {
                                           ))}
                                         </div>
 
-                                        <div className="grid grid-cols-2 gap-4 mt-1 p-4 bg-solid-panel border border-solid-border-strong rounded-2xl animate-in fade-in slide-in-from-top-2">
+                                        <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 mt-1 p-3 bg-solid-panel border border-solid-border-strong rounded-2xl animate-in fade-in slide-in-from-top-2">
                                           <div className="flex flex-col gap-1.5">
-                                            <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Data Inicial</label>
-                                            <input
-                                              type="date"
-                                              value={customDates.start}
-                                              onChange={(e) => handleDateChange('start', e.target.value)}
-                                              className="pos-input h-10 text-[13px] font-bold tabular-nums"
-                                            />
+                                            <GlassDatePicker label="Data inicial" value={customDates.start} onChange={value=>handleDateChange("start",value)} />
                                           </div>
                                           <div className="flex flex-col gap-1.5">
-                                            <label className="text-[10px] font-bold uppercase text-ink-muted pointer-events-none">Data Final</label>
-                                            <input
-                                              type="date"
-                                              value={customDates.end}
-                                              onChange={(e) => handleDateChange('end', e.target.value)}
-                                              className="pos-input h-10 text-[13px] font-bold tabular-nums"
-                                            />
+                                            <GlassDatePicker label="Data final" value={customDates.end} onChange={value=>handleDateChange("end",value)} />
                                           </div>
                                         </div>
                                       </div>
@@ -351,7 +345,7 @@ export function ReportsModal({ originRect, onClose }) {
                                         {reportData.rows.length} {reportData.rows.length === 1 ? 'registro encontrado' : 'registros encontrados'}.
                                       </span>
                                     </div>
-                                    <div className="flex items-center gap-2.5">
+                                    <div className="flex flex-wrap items-center gap-2.5">
                                       <button
                                         type="button"
                                         onClick={() => actions.setReportData(null)}
@@ -384,20 +378,26 @@ export function ReportsModal({ originRect, onClose }) {
                                     <p role="alert" className="text-xs text-ink-muted">Não foi possível atualizar. A prévia mostra os últimos dados carregados.</p>
                                   )}
 
-                                  {reportData.summary?.length > 0 && (
+                                  {(reportData.source || reportData.notes?.length > 0) && (
+  <div role={reportData.status === "unavailable" ? "alert" : "status"} className="rounded-2xl border border-solid-border-strong bg-solid-panel p-3 text-xs space-y-1">
+    <p className="font-semibold">{reportData.status === "unavailable" ? "Dados indisponíveis" : reportData.status === "partial" ? "Cobertura parcial" : "Fonte"} · {reportData.source} · {reportData.timeZone}</p>
+    {reportData.notes?.map((note,index)=><p key={index} className="leading-relaxed text-ink-muted">{note}</p>)}
+  </div>
+)}
+{reportData.summary?.length > 0 && (
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                                       {reportData.summary.map((kpi, idx) => (
                                         <div key={idx} className="bg-solid-panel border border-solid-border-strong rounded-2xl px-4 py-3 flex flex-col gap-0.5">
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted truncate">{kpi.label}</span>
-                                          <strong className="text-[15px] font-black text-ink tabular-nums truncate">{kpi.value}</strong>
+                                          <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted whitespace-normal break-words">{kpi.label}</span>
+                                          <strong className="text-[15px] font-black text-ink tabular-nums whitespace-normal break-words">{kpi.value}</strong>
                                         </div>
                                       ))}
                                     </div>
                                   )}
 
-                                  <div className="flex flex-col border border-solid-border-strong rounded-2xl overflow-hidden shadow-inner bg-solid-card max-h-87.5">
+                                  <div className="flex flex-col border border-solid-border-strong rounded-2xl overflow-x-auto shadow-inner bg-solid-card max-h-87.5">
 
-                                    <div className="flex items-center gap-4 px-4 py-3 border-b border-solid-border bg-solid/80 backdrop-blur-md shrink-0">
+                                    <div style={{minWidth: Math.max(320,reportData.columns.length*125)}} className="flex items-center gap-4 px-4 py-3 border-b border-solid-border bg-solid/80 backdrop-blur-md shrink-0">
                                       {reportData.columns.map((col) => (
                                         <div key={col.key} className={`text-[10px] font-bold text-ink-muted uppercase tracking-wider whitespace-nowrap truncate ${col.width || 'flex-1'} ${col.align === 'right' ? 'text-right' : 'text-left'}`}>
                                           {col.label}
@@ -405,9 +405,9 @@ export function ReportsModal({ originRect, onClose }) {
                                       ))}
             </div>
 
-                                    <div className="flex-1 overflow-y-auto no-scrollbar">
+                                    <div style={{minWidth: Math.max(320,reportData.columns.length*125)}} className="flex-1 overflow-y-auto no-scrollbar">
                                       {reportData.rows.length === 0 ? (
-                                        <div className="py-12 text-center text-ink-muted text-xs font-semibold">Nenhum dado encontrado no período.</div>
+                                        <div className="py-12 text-center text-ink-muted text-xs font-semibold">{reportData.status === "unavailable" ? "A fonte não permite calcular o indicador." : "Nenhum dado encontrado no período."}</div>
                                       ) : (
                                         reportData.rows.map((row, rowIndex) => (
                                           <div key={rowIndex} className="flex items-center gap-4 px-4 py-3 border-b border-solid-border last:border-0 hover:bg-solid-panel/50 transition-colors">

@@ -13,6 +13,7 @@ model Unit {
   isActive                   Boolean                 @default(true)
   createdAt                  DateTime                @default(now())
 
+  reportMetricBuckets        ReportMetricBucket[]
   hrPrograms                 HrProgram[]
   hrSuggestions              HrSuggestion[]
   solidesGestaoDirectory     SolidesGestaoDirectory[]
@@ -2408,4 +2409,16 @@ model SolidesDpRequest {
   user              User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   @@unique([unitId, userId, requestKey])
   @@index([unitId, userId, status])
+}
+
+model ReportMetricBucket {
+  id        String   @id @default(uuid())
+  unitId    String
+  kind      String   @db.VarChar(32)
+  dimension String   @db.VarChar(32)
+  bucketAt  DateTime
+  count     Int      @default(0)
+  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  @@unique([unitId, kind, dimension, bucketAt])
+  @@index([unitId, kind, bucketAt])
 }

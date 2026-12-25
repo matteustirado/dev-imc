@@ -1,3 +1,5 @@
+import reportMetricsDb from './config/db.js';
+import { startReportHealthSampler } from './services/reportMetrics.service.js';
 import express from 'express';
 import http from 'http';
 import cors from 'cors';
@@ -198,6 +200,7 @@ app.use((err, _req, res, next) => {
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   startSolidesSyncPolling();
+  if(isProd) startReportHealthSampler(reportMetricsDb);
   restoreGuestDjTimers().catch(err => console.error('[DJ Guest Recovery]', err));
   console.log(`🚀 API rodando na porta ${PORT}`);
 });

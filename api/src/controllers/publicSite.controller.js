@@ -1,3 +1,4 @@
+import { recordReportMetric, validPageView } from '../services/reportMetrics.service.js';
 import crypto from 'crypto';
 import { publicProgramming } from '../utils/siteProgramming.js';
 import prisma from '../config/db.js';
@@ -692,4 +693,15 @@ export const submitCareerApplication = async (req, res) => {
       details: {}
     });
   }
+};
+
+export const recordPublicPageView=async(req,res)=>{
+  const siteUrl=process.env.SITE_URL||'https://ipanemamensclub.rio';
+  if(!validPageView(req.body,req.get('Origin'),req.get('Sec-Fetch-Site'),siteUrl))return res.status(400).end();
+  try {
+    const unitId=await resolvePublicUnitId();
+    if(!unitId)return res.status(503).end();
+    const ok=await recordReportMetric(prisma,{unitId,kind:'SITE_PAGE_VIEW',dimension:req.body.page});
+    return res.status(ok?204:503).end();
+  } catch {return res.status(503).end()}
 };

@@ -1,0 +1,65 @@
+import { Wallet, DoorOpen, Coffee, Boxes, UsersRound, Megaphone, Disc3, ShieldCheck } from 'lucide-react';
+
+export const REPORTS_DATA = [
+  { category: "Financeiro", items: [
+    { id: 'fin_dre', title: "Faturamento e fluxo de caixa", desc: "Receita liquidada, taxas, despesas e sangrias separadas.", icon: Wallet },
+    { id: 'fin_auditoria', title: "Auditoria de caixa", desc: "Fechamentos, conciliações e diferenças.", icon: Wallet },
+    { id: 'fin_sangrias', title: "Sangrias e despesas", desc: "Retiradas de caixa e despesas registradas.", icon: Wallet },
+    { id: 'fin_cupons', title: "Benefícios e descontos", desc: "Resgates e descontos efetivos.", icon: Wallet },
+    { id: 'fin_open', title: "Comandas em aberto", desc: "Estimativa de valores ainda a receber.", icon: Wallet, noDate:true },
+    { id: 'fin_ticket', title: "Ticket médio", desc: "Por checkout liquidado.", icon: Wallet },
+    { id: 'fin_mix', title: "Entradas e consumo", desc: "Composição das contas de checkout.", icon: Wallet },
+    { id: 'fin_margin', title: "Margem de contribuição", desc: "Margem bruta dos itens com custo histórico; não é lucro.", icon: Wallet },
+  ] },
+  { category: "Portaria e operação", items: [
+    { id: 'port_flow', title: "Fluxo de entrada e saída", desc: "Entradas, saídas e retornos por hora.", icon: DoorOpen },
+    { id: 'port_audience', title: "Lotação real e previsão", desc: "Mesma fonte do painel operacional, real separado da previsão.", icon: DoorOpen, noDate:true },
+    { id: 'port_return', title: "Permanência e retornos", desc: "Reentradas e tempo registrado fora.", icon: DoorOpen },
+    { id: 'port_resources', title: "Armários e pulseiras", desc: "Posição atual por status.", icon: DoorOpen, noDate:true },
+    { id: 'port_incidents', title: "Bloqueios e ocorrências", desc: "Ocorrências e achados agregados.", icon: DoorOpen },
+  ] },
+  { category: "Vendas e bar", items: [
+    { id: 'ven_abc', title: "Curva ABC de vendas", desc: "Itens liquidados e cobertura de custo histórico.", icon: Coffee },
+    { id: 'ven_cancel', title: "Cancelamentos", desc: "Itens cancelados e registros da operação.", icon: Coffee },
+    { id: 'ven_delivery', title: "Entregas e tempo de atendimento", desc: "Fila e tempos de entrega registrados.", icon: Coffee },
+  ] },
+  { category: "Compras e estoque", items: [
+    { id: 'est_position', title: "Posição de estoque", desc: "Saldo e valor atuais.", icon: Boxes, noDate:true },
+    { id: 'est_count', title: "Inventário e contagens", desc: "Folha de contagem física cega.", icon: Boxes, noDate:true },
+    { id: 'est_losses', title: "Perdas e ajustes", desc: "Movimentos, perdas, ajustes e estornos.", icon: Boxes },
+    { id: 'est_invoices', title: "Entradas e notas fiscais", desc: "Recebimentos e valores registrados.", icon: Boxes },
+    { id: 'est_rotation', title: "Giro e estoque mínimo", desc: "Demanda por item e saldo abaixo do mínimo.", icon: Boxes },
+    { id: 'est_orders', title: "Pedidos e recebimentos", desc: "Valores comprometidos, recebidos e pagos.", icon: Boxes },
+    { id: 'est_validity', title: "Validade dos lotes", desc: "Lotes ativos, vencidos e críticos.", icon: Boxes, noDate:true },
+    { id: 'est_quotes', title: "Fornecedores e cotações", desc: "Ofertas e condições por embalagem.", icon: Boxes },
+    { id: 'est_production', title: "Produção e rendimento", desc: "Lotes, versões e custos de produção.", icon: Boxes },
+    { id: 'est_cmv', title: "Engenharia de preços e CMV", desc: "Fechamento e cobertura do motor de CMV.", icon: Boxes },
+  ] },
+  { category: "Pessoas", items: [
+    { id: 'rh_freela', title: "Freelancers", desc: "Diárias previstas, não pagamento confirmado.", icon: UsersRound },
+    { id: 'rh_escala', title: "Atividade operacional", desc: "Turnos e ações registradas; não é ponto oficial.", icon: UsersRound },
+    { id: 'rh_links', title: "Colaboradores e vínculos", desc: "Contas e vínculos RH/DP.", icon: UsersRound, noDate:true },
+    { id: 'rh_journey', title: "Jornada e banco de horas", desc: "Dados oficiais do Sólides DP (até 31 dias).", icon: UsersRound },
+    { id: 'rh_development', title: "Solicitações e desenvolvimento", desc: "Status de solicitações e programas.", icon: UsersRound },
+  ] },
+  { category: "Clientes e marketing", items: [
+    { id: 'crm_frequency', title: "Frequência e retorno", desc: "Recorrência de clientes identificados.", icon: Megaphone },
+    { id: 'crm_conversion', title: "Cupons e conversão", desc: "Coorte de emissão e uso de convites.", icon: Megaphone },
+    { id: 'mkt_publications', title: "Publicações e contatos", desc: "Atividade registrada, sem conteúdo privado.", icon: Megaphone },
+    { id: 'mkt_careers', title: "Candidaturas", desc: "Estados agregados por área.", icon: Megaphone },
+    { id: 'mkt_traffic', title: "Visualizações e ações do site", desc: "Visualizações anônimas e ações agregadas, sem identificar visitantes.", icon: Megaphone },
+  ] },
+  { category: "DJ e Jukebox", items: [
+    { id: 'dj_playback', title: "Reprodução e pedidos", desc: "Fila, origem e estado.", icon: Disc3 },
+    { id: 'dj_suggestions', title: "Sugestões musicais", desc: "Sugestões por estado.", icon: Disc3 },
+    { id: 'dj_interventions', title: "Intervenções do DJ", desc: "Ações auditadas.", icon: Disc3 },
+    { id: 'dj_refusals', title: "Recusas de pedidos", desc: "Eventos de recusa e cobertura.", icon: Disc3 },
+  ] },
+  { category: "Sistema e auditoria", items: [
+    { id: 'sys_audit', title: "Trilha de auditoria", desc: "Eventos agregados por entidade e ação.", icon: ShieldCheck },
+    { id: 'sys_print', title: "Estações e impressão", desc: "Fila, estados e comunicação.", icon: ShieldCheck },
+    { id: 'sys_support', title: "Chamados e incidentes", desc: "Estados e tempos registrados.", icon: ShieldCheck },
+    { id: 'sys_security', title: "Segurança e acessos", desc: "Eventos de autenticação auditados.", icon: ShieldCheck },
+    { id: 'sys_availability', title: "Disponibilidade histórica", desc: "Amostras internas e lacunas, não uptime externo.", icon: ShieldCheck },
+  ] },
+];

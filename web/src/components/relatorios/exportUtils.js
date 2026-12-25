@@ -6,31 +6,31 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
-function sanitizeCsvCell(rawVal) {
+export function sanitizeCsvCell(rawVal) {
   if (rawVal === null || rawVal === undefined) return '""';
   let str = String(rawVal);
   const trimmed = str.trim();
   const isPureNumber = /^-?\d+([.,]\d+)?$/.test(trimmed);
 
-  if (!isPureNumber && /^[\t\r ]*[=+\-@]/.test(str)) {
+  if (!isPureNumber && /^\s*[=+\-@]/.test(str)) {
     str = `'${str}`;
   }
 
   return `"${str.replace(/"/g, '""')}"`;
 }
 
-export function downloadCSV(data, columns, filename) {
+export function buildReportCSV(data,columns,reportData={}) {
+  const fields=[...columns];
+  const meta=[
+    ['Fonte',reportData.source],['Período',reportData.periodLabel],['Fuso',reportData.timeZone],['Emitido em',reportData.generatedAt],['Cobertura',reportData.status],['Observações',reportData.notes?.join(' | ')]
+  ].filter(([,value])=>value!=null&&value!=='');
+  const headers=[...fields.map(c=>c.label),...meta.map(([label])=>label)].map(sanitizeCsvCell).join(';');
+  return [headers,...(data||[]).map(row=>[...fields.map(c=>row[c.key]),...meta.map(([,v])=>v)].map(sanitizeCsvCell).join(';'))].join('\n');
+}
+
+export function downloadCSV(data, columns, filename, reportData={}) {
   if (!data || !data.length) return;
-
-  const headers = columns.map((c) => sanitizeCsvCell(c.label)).join(';');
-
-  const rows = data.map((row) =>
-    columns
-      .map((c) => sanitizeCsvCell(row[c.key]))
-      .join(';')
-  );
-
-  const csvContent = [headers, ...rows].join('\n');
+  const csvContent=buildReportCSV(data,columns,reportData);
   const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
 
   const link = document.createElement('a');
@@ -77,7 +77,7 @@ export function printReportPDF({ title, desc, reportData }) {
     .join('')}</tr>`;
 
   const tbodyHtml = rows.length === 0
-    ? `<tr><td colspan="${columns.length}" style="text-align:center;padding:24px;color:#64748b;">Nenhum registro encontrado no período.</td></tr>`
+    ? `<tr><td colspan="${columns.length}" style="text-align:center;padding:24px;color:#64748b;">${reportData.status==="unavailable" ? "Dados indisponíveis na fonte." : "Nenhum registro encontrado no período."}</td></tr>`
     : rows
         .map(
           (row) =>
@@ -114,10 +114,10 @@ export function printReportPDF({ title, desc, reportData }) {
     .kpi-val { display: block; font-size: 15px; font-weight: 800; margin-top: 4px; color: #0f172a; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
     th { background: #f1f5f9; border-bottom: 1.5px solid #94a3b8; padding: 8px 10px; font-weight: 800; text-transform: uppercase; font-size: 10px; color: #334155; }
-    td { border-bottom: 1px solid #e2e8f0; padding: 8px 10px; font-variant-numeric: tabular-nums; }
+    td { overflow-wrap:anywhere; border-bottom: 1px solid #e2e8f0; padding: 8px 10px; font-variant-numeric: tabular-nums; }
     tr:nth-child(even) td { background: #fafafa; }
     .signature { margin-top: 36px; display: flex; flex-direction: column; gap: 18px; font-size: 12px; color: #334155; }
-    @media print { body { margin: 12mm; } }
+    @page { size: ${columns.length>6?"landscape":"portrait"}; } @media print { body { margin: 12mm; } }
   </style>
 </head>
 <body>
@@ -134,6 +134,8 @@ export function printReportPDF({ title, desc, reportData }) {
     </div>
   </div>
   ${summaryHtml}
+  <div class="meta"><strong>Fonte:</strong> ${escapeHtml(reportData.source || 'Registros Vórtice')} · ${escapeHtml(reportData.timeZone || 'America/Sao_Paulo')} · ${escapeHtml(reportData.status === 'unavailable' ? 'Dados indisponíveis' : reportData.status === 'partial' ? 'Cobertura parcial' : 'Disponível')}</div>
+  ${(reportData.notes||[]).map(note=>'<p class="meta">'+escapeHtml(note)+'</p>').join('')}
   <table>
     <thead>${theadHtml}</thead>
     <tbody>${tbodyHtml}</tbody>
