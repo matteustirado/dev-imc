@@ -35,6 +35,7 @@ import operationalRoutes from './routes/operational.routes.js';
 import reportsRoutes from './routes/reports.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import supportRoutes from './routes/support.routes.js';
+import { developerTelemetry } from './services/developerTelemetry.service.js';
 import chatRoutes from './routes/chat.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import clientBlockRoutes from './routes/clientBlock.routes.js';
@@ -104,6 +105,7 @@ app.use('/api', rateLimit({
 
 app.use('/api/media', mediaRoutes);
 app.use('/api', noStoreCache);
+app.use('/api', developerTelemetry.middleware);
 
 const defaultJson = express.json({ limit: '512kb' });
 const mediaJson = express.json({ limit: '10mb' });

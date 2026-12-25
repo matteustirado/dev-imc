@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { DEV_MODULES } from './developerSections.js';
+const sections = DEV_MODULES.flatMap(group => group.tabs);
+const parts = sections.flatMap(section => section.parts);
+assert.equal(DEV_MODULES.length, 6);
+assert.equal(sections.length, 17);
+assert.equal(new Set(sections.map(section => section.id)).size, sections.length);
+assert.equal(new Set(parts).size, parts.length, 'each capability has exactly one owner');
+const owner = part => sections.find(section => section.parts.includes(part))?.id;
+assert.equal(owner('operationQA'), 'operationQA');
+assert.equal(owner('printtools'), owner('printers'));
+assert.equal(owner('devterminals'), owner('terminals'));
+assert.equal(owner('connectivity'), owner('resync'));
+assert.equal(owner('checks'), owner('resourcesfix'));
+assert.equal(owner('auditTest'), owner('audit'));
+assert.equal(owner('errors'), owner('frontend'));
+assert.equal(owner('storage'), owner('deploy'));
+console.log('PASS 6 groups / 17 sections, distinct capability ownership.');

@@ -255,7 +255,7 @@ export function getModeMenuItems(user) {
     { id: 'compras', label: 'Compras e Estoque', group: 'main' },
     { id: 'marketing', label: 'Marketing', group: 'main' },
     { id: 'dj', label: 'Modo DJ', group: 'main' },
-    { id: 'dev', label: 'Desenvolvedor', group: 'main', pending: true }
+    { id: 'dev', label: 'Desenvolvedor', group: 'main' }
   ];
   return [
     ...(role === 'DEVELOPER' ? terminalItems : []),

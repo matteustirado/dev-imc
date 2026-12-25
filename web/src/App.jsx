@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Dashboard } from './pages/Dashboard';
+import { Developer } from './pages/Developer';
 import { WorkspaceNavigation } from './components/dashboard/WorkspaceNavigation';
 import { Operational } from './pages/Operational';
 import { Procurement } from './pages/Procurement';
@@ -194,10 +195,10 @@ function AppContent({ chatPreview }) {
 
   const effectiveRole = useMemo(() => resolveEffectiveRole(user), [user]);
   const roleViews = useMemo(() => getAllowedViewsForUser(user), [user]);
-  const allowedViews = useMemo(() => roleViews.filter((view) => view !== 'dev'), [roleViews]);
+  const allowedViews = roleViews;
   const fallbackView = useMemo(() => {
     const defaultView = getDefaultViewForUser(user);
-    return defaultView === 'dev' ? 'admin' : defaultView;
+    return defaultView;
   }, [user]);
   const isSystemTerminal = effectiveRole === 'SYSTEM';
   const isLockedTerminal = isLockedDirectTerminal(user);
@@ -822,6 +823,7 @@ function AppContent({ chatPreview }) {
   };
 
   const getModeLabel = () => {
+    if (activeView === 'dev') return 'Desenvolvedor';
     if (activeView === 'pdv') return 'PDV';
     if (activeView === 'pessoas') return 'Gestão de Pessoas';
     if (activeView === 'compras') return 'Compras e Estoque';
@@ -1149,6 +1151,8 @@ function AppContent({ chatPreview }) {
               <WorkspaceNavigation.Provider value={{
                 onChat: globalModal ? undefined : handleOpenChat,
                 chatLabel: chatAriaLabel, unread: totalUnreadChat, liveClientsCount,
+                terminalModes: effectiveRole==='DEVELOPER' ? terminalModes : [],
+                onSelectTerminal: effectiveRole==='DEVELOPER' ? handleSelectView : undefined,
                 onOpenHistory: showClientPresence && !globalModal ? handleOpenHistory : undefined
               }}>
               {activeView === 'staff_home' ? (
@@ -1170,6 +1174,8 @@ function AppContent({ chatPreview }) {
                 <People unitId={user.unitId} />
               ) : activeView === 'compras' ? (
                 <Procurement unitId={user.unitId} />
+              ) : activeView === 'dev' ? (
+                <Developer key={String(user.id)+':'+String(user.unitId)} unitId={user.unitId}/>
               ) : activeView === 'operacional' ? (
                 <Operational unitId={user.unitId} />
               ) : (

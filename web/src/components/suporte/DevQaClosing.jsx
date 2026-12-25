@@ -81,7 +81,7 @@ export function DevQaClosing() {
               {selected && (
                 <div className="flex flex-col gap-3">
                   <label className="text-sm">Comanda de teste
-                    <select className="pos-input mt-1 w-full" value={selected.id} onChange={(e) => setCheckIn(e.target.value)}>
+                    <select className="pos-input glass-select mt-1 w-full" value={selected.id} onChange={(e) => setCheckIn(e.target.value)}>
                       {data.checkIns.map((item) => <option key={item.id} value={item.id}>{item.comandaCode} · {item.status === 'OPEN' ? 'Aberta' : 'Encerrada'}</option>)}
                     </select>
                   </label>
@@ -100,7 +100,7 @@ export function DevQaClosing() {
 
               <form className="flex flex-wrap items-end gap-3 border-t border-current/15 pt-4" onSubmit={(e) => { e.preventDefault(); operate('movement', { kind, amount: cash }); }}>
                 <label className="text-sm">Movimentação do teste
-                  <select className="pos-input mt-1 w-full" value={kind} onChange={(e) => setKind(e.target.value)}>
+                  <select className="pos-input glass-select mt-1 w-full" value={kind} onChange={(e) => setKind(e.target.value)}>
                     <option value="WITHDRAWAL">Sangria</option>
                     <option value="FISCAL_EXPENSE">NF fictícia</option>
                   </select>
@@ -132,7 +132,7 @@ export function DevQaClosing() {
               {selected ? (
                 <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); operate('cleanup-checkin', { confirmCode }); }}>
                   <label className="text-sm">Comanda de teste
-                    <select className="pos-input mt-1 w-full" value={selected.id} onChange={(e) => { setCheckIn(e.target.value); setConfirmCode(''); }}>
+                    <select className="pos-input glass-select mt-1 w-full" value={selected.id} onChange={(e) => { setCheckIn(e.target.value); setConfirmCode(''); }}>
                       {data.checkIns.map((item) => <option key={item.id} value={item.id}>{item.comandaCode}</option>)}
                     </select>
                   </label>

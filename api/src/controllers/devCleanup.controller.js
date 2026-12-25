@@ -1,4 +1,5 @@
 import prisma from '../config/db.js';
+import {cleanupDigest,cleanupProofs,cleanupProofError} from '../services/developerCleanupProof.service.js';
 import { deleteQaClosing, inspectQaClosing, isQaUnit } from '../services/qaShift.service.js';
 import { invalidatePublicSiteCache } from './publicSite.controller.js';
 
@@ -688,10 +689,12 @@ export const previewCheckInDeletion = async (req, res) => {
       blockers.push('Esta comanda já possui registro financeiro em checkout.');
     }
 
+    if (checkIn._count.incidents > 0) blockers.push('Comanda com ocorrência registrada não pode ser excluída manualmente.');
     return res.json({
       canDelete: blockers.length === 0,
       blockers,
       confirmToken: checkIn.comandaCode,
+      previewToken: blockers.length ? null : cleanupProofs.issue(req.user,'checkin',checkIn.id,cleanupDigest('checkin',checkIn,linkedCouponsCount)),
       checkIn: {
         id: checkIn.id,
         comandaCode: checkIn.comandaCode,
@@ -753,9 +756,12 @@ export const deleteOpenCheckIn = async (req, res) => {
           orders: {
             select: {
               id: true,
+              status: true,
+              totalAmount: true,
               items: {
                 select: {
                   id: true,
+                  quantity: true,
                   stockMovementRecords: {
                     select: {
                       id: true,
@@ -771,7 +777,11 @@ export const deleteOpenCheckIn = async (req, res) => {
           },
           _count: {
             select: {
-              checkoutAccountRecords: true
+              checkoutAccountRecords: true,
+              orders: true,
+              incidents: true,
+              checkInEventRecords: true,
+              couponRedemptionRecords: true
             }
           }
         }
@@ -804,6 +814,9 @@ export const deleteOpenCheckIn = async (req, res) => {
         throw { status: 409, message: 'Comanda vinculada a checkout finalizado não pode ser excluída.' };
       }
 
+      if (checkIn._count.incidents > 0) throw {status:409,message:'Comanda com ocorrência registrada não pode ser excluída manualmente.'};
+      const linkedCouponsCount = await tx.coupon.count({where:{linkedCheckInId:checkIn.id}});
+      if(!cleanupProofs.consume(actor,'checkin',id,req.body?.previewToken,cleanupDigest('checkin',checkIn,linkedCouponsCount)))throw cleanupProofError();
       const orderIds = checkIn.orders.map((o) => o.id);
       const orderItems = checkIn.orders.flatMap((o) => o.items);
       const orderItemIds = orderItems.map((i) => i.id);
@@ -916,6 +929,8 @@ export const deleteOpenCheckIn = async (req, res) => {
             comandaCode: checkIn.comandaCode,
             shiftId: checkIn.shift.id,
             reason,
+            backupReference:req.body.backupReference,
+            backupVerification:'DECLARADO_PELO_DEV',
             deletedOrders: orderIds.length,
             deletedOrderItems: orderItemIds.length,
             releasedReservations: stockStats.releasedReservationsCount,
@@ -937,7 +952,7 @@ export const deleteOpenCheckIn = async (req, res) => {
         releasedLocker,
         releasedWristband
       };
-    });
+    },{isolationLevel:'Serializable'});
 
     invalidatePublicSiteCache();
 
@@ -1002,12 +1017,14 @@ export const previewShiftDeletion = async (req, res) => {
       blockers.push(`Existem ${shift._count.checkInEventRecords} evento(s) de movimentação de comanda vinculados a este caixa.`);
     }
 
+    if(shift._count.cashMovementRecords>0||shift._count.shiftReconciliationRecords>0)blockers.push('O caixa possui movimentação financeira ou conciliação e não pode ser excluído.');
     const shiftCode = shift.id.slice(0, 8).toUpperCase();
 
     return res.json({
       canDelete: blockers.length === 0,
       blockers,
       confirmToken: shiftCode,
+      previewToken: blockers.length ? null : cleanupProofs.issue(req.user,'shift',shift.id,cleanupDigest('shift',shift)),
       shift: {
         id: shift.id,
         code: shiftCode,
@@ -1095,6 +1112,8 @@ export const deleteOpenShift = async (req, res) => {
         };
       }
 
+      if(shift._count.cashMovementRecords>0||shift._count.shiftReconciliationRecords>0)throw {status:409,message:'Caixa com movimentação financeira ou conciliação não pode ser excluído.'};
+      if(!cleanupProofs.consume(actor,'shift',id,req.body?.previewToken,cleanupDigest('shift',shift)))throw cleanupProofError();
       const deletedMovements = await tx.cashMovement.deleteMany({
         where: { shiftId: shift.id }
       });
@@ -1119,6 +1138,8 @@ export const deleteOpenShift = async (req, res) => {
             posTerminal: shift.posTerminal,
             openedAt: shift.openedAt,
             reason,
+            backupReference:req.body.backupReference,
+            backupVerification:'DECLARADO_PELO_DEV',
             deletedCashMovements: deletedMovements.count,
             deletedReconciliations: deletedReconciliations.count
           }
@@ -1129,7 +1150,7 @@ export const deleteOpenShift = async (req, res) => {
         shiftId: shift.id,
         shiftCode: shortCode
       };
-    });
+    },{isolationLevel:'Serializable'});
 
     invalidatePublicSiteCache();
 

@@ -59,7 +59,7 @@ export function DevReleaseNotesPanel({ active = true }) {
   const [version, setVersion] = useState('');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useState('unit');
   const [severity, setSeverity] = useState('RELEASE');
   const [targetRoles, setTargetRoles] = useState(TARGET_ROLE_OPTIONS.map((r) => r.value));
   const [successMsg, setSuccessMsg] = useState('');
@@ -80,6 +80,7 @@ export function DevReleaseNotesPanel({ active = true }) {
     if (!title.trim() || !body.trim() || targetRoles.length === 0 || isPublishing) return;
 
     setSuccessMsg('');
+    if(!window.confirm(scope==='all'?'Enviar comunicado aos cargos selecionados em todas as unidades?':'Enviar comunicado aos cargos selecionados nesta unidade?'))return;
     try {
       await publishNote({
         version: version.trim(),

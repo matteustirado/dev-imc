@@ -116,13 +116,7 @@ const TEST_ACTIONS = [
     desc: 'Detecta armários/pulseiras presos em uso ou pedidos pendentes órfãos.',
     icon: ShieldCheck
   },
-  {
-    id: 'fix_orphan_resources',
-    title: 'Liberar Recursos Órfãos',
-    desc: 'Libera armários e pulseiras marcados como IN_USE sem check-in aberto.',
-    icon: Wrench
-  },
-  {
+{
     id: 'test_audit',
     title: 'Testar Log de Auditoria',
     desc: 'Grava um registro de teste em AuditEvent para validar escrita.',
@@ -236,7 +230,7 @@ export function DevToolsPanel({ active = true }) {
                 key={tool.id}
                 type="button"
                 disabled={isRunningTest}
-                onClick={() => runTest(tool.id)}
+                onClick={() => { if (!['socket_ping','force_resync','test_audit'].includes(tool.id) || window.confirm('Executar esta ação de diagnóstico na unidade atual?')) runTest(tool.id); }}
                 className="surface-solid rounded-2xl p-4 border border-solid-border-strong hover:border-accent/60 text-left flex items-start gap-3.5 transition-all cursor-pointer active:scale-[0.98] disabled:opacity-50 group"
               >
                 <div className="w-10 h-10 rounded-xl bg-solid-panel border border-solid-border-strong text-accent group-hover:bg-accent group-hover:text-white flex items-center justify-center shrink-0 transition-colors">

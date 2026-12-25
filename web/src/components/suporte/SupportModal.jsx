@@ -8,12 +8,12 @@ import { BugChat } from './BugChat';
 import { DevToolsPanel } from './DevToolsPanel';
 import { DevReleaseNotesPanel } from './DevReleaseNotesPanel';
 
-export function SupportModal({ originRect, onClose }) {
+export function SupportModal({ originRect, onClose, initialSection='tickets', scope='unit' }) {
   const { backdropRef, modalRef, contentRef, triggerClose } = useSpatialMorph(originRect, onClose);
-  const { state, actions, mutations } = useSupport({ scope: 'all' });
+  const { state, actions, mutations } = useSupport({ scope });
   const { tickets, isLoading, viewMode, selectedTicket } = state;
 
-  const [activeSection, setActiveSection] = useState('tickets');
+  const [activeSection, setActiveSection] = useState(['tickets','releases','dev'].includes(initialSection)?initialSection:'tickets');
   const [statusFilter, setStatusFilter] = useState('pending');
   const [searchQuery, setSearchQuery] = useState('');
 

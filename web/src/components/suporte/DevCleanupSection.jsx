@@ -33,7 +33,17 @@ function formatDateTime(iso) {
   });
 }
 
-export function DevCleanupSection({ openShiftCode }) {
+function proofValid(p){return p.password.length>0&&/^[A-Za-z0-9_.:-]{8,80}$/.test(p.backupReference)&&p.backupConfirmed===true}
+function CleanupProof({value,onChange,preview}){
+ const update=(key,val)=>onChange(old=>({...old,[key]:val}));
+ return <div className="flex flex-col gap-2 text-xs">
+  <p className="text-ink-muted">A prévia expira em dois minutos. Verifique os vínculos e o backup externo antes de excluir.</p>
+  <label className="flex flex-col gap-1">Referência do backup<input className="pos-input" maxLength={80} value={value.backupReference} onChange={e=>update('backupReference',e.target.value)} placeholder="ID do backup verificado"/></label>
+  <label className="flex flex-col gap-1">{preview?'Senha fictícia de teste':'Senha atual'}<input className="pos-input" type="password" autoComplete={preview?'off':'current-password'} maxLength={256} value={value.password} onChange={e=>update('password',e.target.value)}/></label>
+  <label className="flex items-start gap-2"><input type="checkbox" checked={value.backupConfirmed} onChange={e=>update('backupConfirmed',e.target.checked)}/><span>Confirmo o backup verificado e autorizo somente a exclusão inspecionada.</span></label>
+ </div>
+}
+export function DevCleanupSection({ openShiftCode, section='all',preview=false }) {
   const {
     testCheckIns,
     loadingTestCheckIns,
@@ -54,6 +64,7 @@ export function DevCleanupSection({ openShiftCode }) {
   const [checkInPreview, setCheckInPreview] = useState(null);
   const [checkInConfirm, setCheckInConfirm] = useState('');
   const [checkInReason, setCheckInReason] = useState('');
+  const [checkInProof,setCheckInProof]=useState({password:'',backupReference:'',backupConfirmed:false});
   const [checkInError, setCheckInError] = useState('');
   const [checkInSuccess, setCheckInSuccess] = useState('');
 
@@ -61,6 +72,7 @@ export function DevCleanupSection({ openShiftCode }) {
   const [shiftPreview, setShiftPreview] = useState(null);
   const [shiftConfirm, setShiftConfirm] = useState('');
   const [shiftReason, setShiftReason] = useState('');
+  const [shiftProof,setShiftProof]=useState({password:'',backupReference:'',backupConfirmed:false});
   const [shiftError, setShiftError] = useState('');
   const [shiftSuccess, setShiftSuccess] = useState('');
 
@@ -88,6 +100,7 @@ export function DevCleanupSection({ openShiftCode }) {
     setTestError('');
     setTestSuccess('');
 
+    if(!window.confirm('Excluir esta comanda marcada como teste e seus registros vinculados?'))return;
     deleteTestCheckInMutation.mutate(id, {
       onSuccess: (data) => {
         setTestSuccess(data.summary || 'Comanda de teste removida sem sobras.');
@@ -117,6 +130,7 @@ export function DevCleanupSection({ openShiftCode }) {
     setCheckInSuccess('');
     setCheckInPreview(null);
     setCheckInConfirm('');
+    setCheckInProof({password:'',backupReference:'',backupConfirmed:false});
 
     previewCheckInMutation.mutate(clean, {
       onSuccess: (data) => {
@@ -137,7 +151,7 @@ export function DevCleanupSection({ openShiftCode }) {
       {
         id: checkInPreview.checkIn.id,
         confirmCode: checkInConfirm.trim(),
-        reason: checkInReason.trim()
+        reason: checkInReason.trim(),previewToken:checkInPreview.previewToken,...checkInProof
       },
       {
         onSuccess: (data) => {
@@ -146,8 +160,10 @@ export function DevCleanupSection({ openShiftCode }) {
           setCheckInInput('');
           setCheckInConfirm('');
           setCheckInReason('');
+          setCheckInProof({password:'',backupReference:'',backupConfirmed:false});
         },
         onError: (err) => {
+          setCheckInProof(old=>({...old,password:'',backupConfirmed:false}));
           setCheckInError(err.response?.data?.error || 'Falha ao excluir comanda.');
         }
       }
@@ -163,6 +179,7 @@ export function DevCleanupSection({ openShiftCode }) {
     setShiftSuccess('');
     setShiftPreview(null);
     setShiftConfirm('');
+    setShiftProof({password:'',backupReference:'',backupConfirmed:false});
 
     previewShiftMutation.mutate(clean, {
       onSuccess: (data) => {
@@ -183,7 +200,7 @@ export function DevCleanupSection({ openShiftCode }) {
       {
         id: shiftPreview.shift.id,
         confirmCode: shiftConfirm.trim(),
-        reason: shiftReason.trim()
+        reason: shiftReason.trim(),previewToken:shiftPreview.previewToken,...shiftProof
       },
       {
         onSuccess: (data) => {
@@ -192,8 +209,10 @@ export function DevCleanupSection({ openShiftCode }) {
           setShiftInput('');
           setShiftConfirm('');
           setShiftReason('');
+          setShiftProof({password:'',backupReference:'',backupConfirmed:false});
         },
         onError: (err) => {
+          setShiftProof(old=>({...old,password:'',backupConfirmed:false}));
           setShiftError(err.response?.data?.error || 'Falha ao excluir caixa.');
         }
       }
@@ -201,21 +220,21 @@ export function DevCleanupSection({ openShiftCode }) {
   };
 
   const checkInConfirmValid =
-    Boolean(checkInPreview?.canDelete) &&
+    Boolean(checkInPreview?.canDelete && checkInPreview?.previewToken) && proofValid(checkInProof) &&
     checkInReason.trim().length >= 5 &&
     (checkInConfirm.trim().toUpperCase() === checkInPreview?.confirmToken?.toUpperCase() ||
       checkInConfirm.trim() === checkInPreview?.checkIn?.id);
 
   const shiftConfirmValid =
-    Boolean(shiftPreview?.canDelete) &&
+    Boolean(shiftPreview?.canDelete && shiftPreview?.previewToken) && proofValid(shiftProof) &&
     shiftReason.trim().length >= 5 &&
     (shiftConfirm.trim().toUpperCase() === shiftPreview?.confirmToken?.toUpperCase() ||
       shiftConfirm.trim() === shiftPreview?.shift?.id);
 
   return (
     <div className="flex flex-col gap-5 shrink-0">
-      <DevQaClosing />
-      <div className="surface-solid rounded-3xl p-5 border border-accent/35 flex flex-col gap-4">
+      {section==='all'&&<DevQaClosing />}
+      {['all','testcheckins'].includes(section)&&<div className="surface-solid rounded-3xl p-5 border border-accent/35 flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-accent-soft border border-accent/30 text-accent flex items-center justify-center shrink-0">
@@ -331,9 +350,9 @@ export function DevCleanupSection({ openShiftCode }) {
             })}
           </div>
         )}
-      </div>
+      </div>}
 
-      <div className="flex flex-col gap-3 shrink-0">
+      {['all','cleanupcheckin','cleanupshift'].includes(section)&&<div className="flex flex-col gap-3 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-bold uppercase tracking-wider text-danger flex items-center gap-2">
             <ShieldAlert size={14} /> Zona Crítica DEV · Exclusão Manual de Registros Abertos
@@ -343,8 +362,8 @@ export function DevCleanupSection({ openShiftCode }) {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="surface-solid rounded-3xl p-5 border border-danger/30 flex flex-col gap-4">
+        <div className={'grid grid-cols-1 gap-4 '+(section==='all'?'lg:grid-cols-2':'')}>
+          {['all','cleanupcheckin'].includes(section)&&<div className="surface-solid rounded-3xl p-5 border border-danger/30 flex flex-col gap-4">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-danger-soft border border-danger/30 text-danger flex items-center justify-center shrink-0">
                 <Receipt size={18} />
@@ -440,6 +459,7 @@ export function DevCleanupSection({ openShiftCode }) {
                       placeholder={`Digite ${checkInPreview.confirmToken} para confirmar`}
                       className="w-full h-9 px-3 rounded-xl bg-solid border border-solid-border-strong text-xs font-mono font-bold text-ink placeholder:text-ink-muted/60 outline-none focus:border-danger"
                     />
+                    <CleanupProof value={checkInProof} onChange={setCheckInProof} preview={preview}/>
                     <button
                       type="button"
                       disabled={!checkInConfirmValid || deleteCheckInMutation.isPending}
@@ -457,9 +477,9 @@ export function DevCleanupSection({ openShiftCode }) {
                 )}
               </div>
             )}
-          </div>
+          </div>}
 
-          <div className="surface-solid rounded-3xl p-5 border border-danger/30 flex flex-col gap-4">
+          {['all','cleanupshift'].includes(section)&&<div className="surface-solid rounded-3xl p-5 border border-danger/30 flex flex-col gap-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-danger-soft border border-danger/30 text-danger flex items-center justify-center shrink-0">
@@ -567,6 +587,7 @@ export function DevCleanupSection({ openShiftCode }) {
                       placeholder={`Digite ${shiftPreview.confirmToken} para confirmar`}
                       className="w-full h-9 px-3 rounded-xl bg-solid border border-solid-border-strong text-xs font-mono font-bold text-ink placeholder:text-ink-muted/60 outline-none focus:border-danger"
                     />
+                    <CleanupProof value={shiftProof} onChange={setShiftProof} preview={preview}/>
                     <button
                       type="button"
                       disabled={!shiftConfirmValid || deleteShiftMutation.isPending}
@@ -584,9 +605,9 @@ export function DevCleanupSection({ openShiftCode }) {
                 )}
               </div>
             )}
-          </div>
+          </div>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

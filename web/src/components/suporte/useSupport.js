@@ -122,7 +122,7 @@ export function useDevConsole(enabled = true) {
 
   const runTestMutation = useMutation({
     mutationFn: async (action) => {
-      const response = await api.post('/support/dev/test', { action });
+      const response = await api.post('/support/dev/test', { action, confirmed: ['socket_ping','force_resync','test_audit'].includes(action) });
       return response.data;
     },
     onSuccess: (data) => {
@@ -217,9 +217,9 @@ export function useDevCleanup() {
   });
 
   const deleteCheckInMutation = useMutation({
-    mutationFn: async ({ id, confirmCode, reason }) => {
+    mutationFn: async ({ id, confirmCode, reason, previewToken, password, backupReference, backupConfirmed }) => {
       const response = await api.delete(`/support/dev/cleanup/checkin/${encodeURIComponent(id)}`, {
-        data: { confirmCode, reason }
+        data: { confirmCode, reason, previewToken, password, backupReference, backupConfirmed }
       });
       return response.data;
     },
@@ -236,9 +236,9 @@ export function useDevCleanup() {
   });
 
   const deleteShiftMutation = useMutation({
-    mutationFn: async ({ id, confirmCode, reason }) => {
+    mutationFn: async ({ id, confirmCode, reason, previewToken, password, backupReference, backupConfirmed }) => {
       const response = await api.delete(`/support/dev/cleanup/shift/${encodeURIComponent(id)}`, {
-        data: { confirmCode, reason }
+        data: { confirmCode, reason, previewToken, password, backupReference, backupConfirmed }
       });
       return response.data;
     },

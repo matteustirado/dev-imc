@@ -1,4 +1,6 @@
 import prisma from '../config/db.js';
+import { isHumanDeveloper } from '../services/developerPanel.service.js';
+import { resolveEffectiveRole } from '../utils/rbac.js';
 import { dispatchNotification } from '../services/notification.service.js';
 import { syncImageField, deleteMediaKey } from '../services/storage.service.js';
 
@@ -33,11 +35,11 @@ function formatTicket(ticket) {
 
 export const getTickets = async (req, res) => {
   try {
-    const isDev = req.user.role === 'DEVELOPER';
+    const isDev = isHumanDeveloper(req.user);
     const unitId = req.user.unitId;
     const scope = String(req.query.scope || '').toLowerCase();
 
-    const where = isDev && scope === 'all' ? {} : { unitId };
+    const where = { unitId };
 
     const tickets = await prisma.supportTicket.findMany({
       where,
@@ -154,7 +156,7 @@ export const createTicket = async (req, res) => {
 
 export const replyTicket = async (req, res) => {
   try {
-    const isDev = req.user.role === 'DEVELOPER';
+    const isDev = isHumanDeveloper(req.user);
     const unitId = req.user.unitId;
     const authorId = req.user.id;
     const { id } = req.params;
@@ -165,7 +167,7 @@ export const replyTicket = async (req, res) => {
     }
 
     const ticket = await prisma.supportTicket.findFirst({
-      where: isDev ? { id } : { id, unitId }
+      where: { id, unitId }
     });
 
     if (!ticket) {
@@ -240,7 +242,7 @@ export const replyTicket = async (req, res) => {
 
 export const updateTicketStatus = async (req, res) => {
   try {
-    const isDev = req.user.role === 'DEVELOPER';
+    const isDev = isHumanDeveloper(req.user);
     const unitId = req.user.unitId;
     const actorId = req.user.id;
     const { id } = req.params;
@@ -255,7 +257,7 @@ export const updateTicketStatus = async (req, res) => {
     }
 
     const ticket = await prisma.supportTicket.findFirst({
-      where: isDev ? { id } : { id, unitId }
+      where: { id, unitId }
     });
 
     if (!ticket) {
@@ -353,7 +355,7 @@ export const getDevOverview = async (req, res) => {
         where: { unitId, status: 'IN_USE' }
       }),
       prisma.supportTicket.count({
-        where: { status: 'PENDING' }
+        where: { unitId, status: 'PENDING' }
       }),
       prisma.orderItem.count({
         where: {
@@ -364,9 +366,7 @@ export const getDevOverview = async (req, res) => {
       }),
       prisma.auditEvent.findMany({
         where: { unitId },
-        include: {
-          actor: { select: { name: true, role: true } }
-        },
+        select: { action: true, entityType: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: 40
       })
@@ -376,15 +376,8 @@ export const getDevOverview = async (req, res) => {
     const connectedTerminals = [];
     if (rawIo?.sockets?.sockets) {
       for (const [socketId, sock] of rawIo.sockets.sockets.entries()) {
-        if (sock.user) {
-          connectedTerminals.push({
-            socketId,
-            userId: sock.user.id,
-            name: sock.user.name,
-            role: sock.user.role,
-            unitId: sock.user.unitId,
-            sameUnit: sock.user.unitId === unitId
-          });
+        if (sock.user?.unitId === unitId) {
+          connectedTerminals.push({socketId:'Conexão '+(connectedTerminals.length+1),name:'Terminal conectado',role:resolveEffectiveRole(sock.user.role,sock.user.position),sameUnit:true});
         }
       }
     }
@@ -414,16 +407,7 @@ export const getDevOverview = async (req, res) => {
         pendingBarItems
       },
       connectedTerminals,
-      auditLogs: auditLogs.map((ev) => ({
-        id: ev.id,
-        action: ev.action,
-        entityType: ev.entityType,
-        entityId: ev.entityId || '',
-        actorName: ev.actor?.name || 'Sistema',
-        actorRole: ev.actor?.role || '',
-        details: ev.details || null,
-        createdAt: ev.createdAt.toISOString()
-      }))
+      auditLogs: auditLogs.map((ev,index) => ({id:index,action:/^[A-Z][A-Z_]{0,63}$/.test(ev.action)?ev.action:'OCULTO',entityType:/^[A-Za-z][A-Za-z_]{0,63}$/.test(ev.entityType)?ev.entityType:'OCULTO',actorName:'Registro da unidade',createdAt:ev.createdAt.toISOString()}))
     });
   } catch (error) {
     console.error('Erro ao carregar overview DEV:', error);
@@ -437,6 +421,8 @@ export const runDevTest = async (req, res) => {
     const actorId = req.user.id;
     const action = String(req.body?.action || '').trim();
     const io = req.app.get('io');
+    if (['socket_ping','force_resync','test_audit'].includes(action) && req.body?.confirmed !== true) return res.status(409).json({error:'Confirme explicitamente esta ação na unidade.'});
+    if (action === 'fix_orphan_resources') return res.status(409).json({error:'Correção bloqueada até implantação de prévia, reautenticação e confirmação.'});
 
     if (action === 'socket_ping') {
       const sentAt = Date.now();
@@ -536,58 +522,6 @@ export const runDevTest = async (req, res) => {
           orphanWristbands: orphanWristbands.map((w) => w.number),
           staleBarItems
         }
-      });
-    }
-
-    if (action === 'fix_orphan_resources') {
-      const outcome = await prisma.$transaction(async (tx) => {
-        const releasedLockers = await tx.locker.updateMany({
-          where: {
-            unitId,
-            status: 'IN_USE',
-            checkIns: { none: { status: 'OPEN' } }
-          },
-          data: { status: 'AVAILABLE' }
-        });
-
-        const releasedWristbands = await tx.wristband.updateMany({
-          where: {
-            unitId,
-            status: 'IN_USE',
-            checkIns: { none: { status: 'OPEN' } }
-          },
-          data: { status: 'AVAILABLE' }
-        });
-
-        await tx.auditEvent.create({
-          data: {
-            unitId,
-            actorId,
-            action: 'DEV_FIX_ORPHAN_RESOURCES',
-            entityType: 'Unit',
-            entityId: unitId,
-            details: {
-              releasedLockers: releasedLockers.count,
-              releasedWristbands: releasedWristbands.count
-            }
-          }
-        });
-
-        return {
-          releasedLockers: releasedLockers.count,
-          releasedWristbands: releasedWristbands.count
-        };
-      });
-
-      if (io) {
-        io.toUnit(unitId, 'lockers_updated', { source: 'dev_fix' });
-      }
-
-      return res.json({
-        success: true,
-        action,
-        summary: `Saneamento concluído: ${outcome.releasedLockers} armário(s) e ${outcome.releasedWristbands} pulseira(s) liberados.`,
-        details: outcome
       });
     }
 
