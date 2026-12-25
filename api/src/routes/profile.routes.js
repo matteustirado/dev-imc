@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import moduleTutorialRoutes from './moduleTutorial.routes.js';
 import {
   getMyProfile,
   updateMyProfile,
@@ -12,6 +13,7 @@ const router = Router();
 
 router.use(noStoreCache, requireAuth);
 
+router.use('/tutorials', moduleTutorialRoutes);
 router.get('/me', getMyProfile);
 router.patch('/me', staffUploadLimiter, updateMyProfile);
 router.patch('/preferences', staffUploadLimiter, updateMyPreferences);

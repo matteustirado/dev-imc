@@ -60,6 +60,8 @@ import { socket, useConnectionStore } from './store/connectionStore';
 import { useChatStore } from './store/chatStore';
 import { useNotificationStore } from './store/notificationStore';
 import { api } from './services/api';
+import { useModuleTutorials } from './components/tutorials/useModuleTutorials';
+import { TutorialDialog } from './components/tutorials/TutorialDialog';
 import {
   resolveEffectiveRole,
   getDefaultViewForUser,
@@ -231,6 +233,21 @@ function AppContent({ chatPreview }) {
   const canOpenMyRh = canAccessEmployeePortal(user) && !CUSTOMER_FACING_VIEWS.includes(activeView);
   const isCustomerDisplay = activeView === 'pdv';
   const isSilentCustomerScreen = CUSTOMER_FACING_VIEWS.includes(activeView);
+  const tutorialMode = globalModal?.id === 'my-rh' ? 'staff_home' : activeView;
+  const tutorialReady = Boolean(user) && workspaceEntered && !loading && authTransition === 'idle' && !isSystemTerminal && !isSilentCustomerScreen && !chatPreview;
+  const tutorials = useModuleTutorials({
+    user, mode: tutorialMode, ready: tutorialReady,
+    autoReady: tutorialReady && (!globalModal || globalModal.id === 'my-rh') && !isModeOpen && !isNotifOpen
+  });
+  const replayTutorial = key => tutorials.replay(key, selected => {
+    setPreviewWallpapers(null);
+    if (selected === 'staff_home' && activeView !== 'staff_home') {
+      setGlobalModal({ id: 'my-rh', rect: null });
+    } else {
+      setGlobalModal(null);
+      if (selected !== activeView && selected !== 'staff_home') handleSelectView(selected);
+    }
+  });
 
   useEffect(() => {
     activeViewRef.current = activeView;
@@ -996,6 +1013,8 @@ function AppContent({ chatPreview }) {
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              tutorials={tutorials}
+              onReplayTutorial={replayTutorial}
               initialTab={globalModal.initialTab}
               allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
@@ -1049,7 +1068,7 @@ function AppContent({ chatPreview }) {
                   onClick={handleOpenSettings}
                   className="relative z-30 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
                   title="Configurações Pessoais"
-                  aria-label="Configurações Pessoais"
+                  data-tutorial-zone="shell-profile" aria-label="Configurações Pessoais"
                 >
                   <Settings size={18} strokeWidth={2.2} aria-hidden="true" />
                 </button>
@@ -1065,7 +1084,7 @@ function AppContent({ chatPreview }) {
                     <button
                       type="button"
                       onClick={() => setIsModeOpen(!isModeOpen)}
-                      aria-label={`Modo: ${getModeLabel()}`}
+                      data-tutorial-zone="shell-mode" aria-label={`Modo: ${getModeLabel()}`}
                       aria-expanded={isModeOpen}
                       title={getModeLabel()}
                       className="workspace-control-pill surface-glass rounded-full flex items-center font-bold text-sm transition-all cursor-pointer active:scale-95"
@@ -1133,7 +1152,7 @@ function AppContent({ chatPreview }) {
                   onClick={() => setIsNotifOpen((prev) => !prev)}
                   className="relative z-110 pointer-events-auto w-10 h-10 md:w-11 md:h-11 rounded-full flex items-center justify-center surface-glass transition-transform active:scale-95 cursor-pointer hover:bg-white/10"
                   title="Notificações"
-                  aria-label={notifAriaLabel}
+                  data-tutorial-zone="shell-notifications" aria-label={notifAriaLabel}
                   aria-expanded={isNotifOpen} aria-controls={isNotifOpen ? "workspace-notifications" : undefined}
                 >
                   <Bell size={18} strokeWidth={2.2} aria-hidden="true" />
@@ -1161,7 +1180,7 @@ function AppContent({ chatPreview }) {
                     <MessageCircle size={31} aria-hidden="true" />
                     <strong>Conversas</strong><span className="text-xs opacity-75 text-center">Chat e grupos</span>
                   </button>
-                  <button type="button" className="surface-glass-card rounded-3xl min-h-36 cursor-pointer flex flex-col items-center justify-center gap-3 p-4" onClick={handleOpenMyRh}>
+                  <button type="button" data-tutorial-zone="staff-rh" className="surface-glass-card rounded-3xl min-h-36 cursor-pointer flex flex-col items-center justify-center gap-3 p-4" onClick={handleOpenMyRh}>
                     <BriefcaseBusiness size={31} aria-hidden="true"/>
                     <strong>Meu RH</strong><span className="text-xs opacity-75 text-center">Ponto, escala e solicitações</span>
                   </button>
@@ -1184,7 +1203,7 @@ function AppContent({ chatPreview }) {
               </WorkspaceNavigation.Provider>
             </main>
 
-            <footer className="workspace-footer relative flex min-h-11 items-center justify-between pointer-events-none shrink-0 px-2">
+            <footer data-tutorial-zone="shell-communication" className="workspace-footer relative flex min-h-11 items-center justify-between pointer-events-none shrink-0 px-2">
               <div className="relative z-110 pointer-events-auto flex items-center gap-3 shrink-0">
                 <button
                   type="button"
@@ -1311,6 +1330,8 @@ function AppContent({ chatPreview }) {
           )}
           {globalModal?.id === 'settings' && (
             <SettingsModal
+              tutorials={tutorials}
+              onReplayTutorial={replayTutorial}
               initialTab={globalModal.initialTab}
               allowPrinter={activeView !== 'staff_home'}
               originRect={globalModal.rect}
@@ -1334,6 +1355,8 @@ function AppContent({ chatPreview }) {
           )}
         </>
       )}
+      {tutorials.dialog && <TutorialDialog key={tutorials.dialog.account + ':' + tutorials.dialog.mode + ':' + tutorials.dialog.manual}
+        mode={tutorials.dialog.mode} role={effectiveRole} manual={tutorials.dialog.manual} onFinish={tutorials.finish} />}
     </div>
   );
 }

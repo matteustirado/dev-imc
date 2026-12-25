@@ -95,6 +95,7 @@ model User {
   cashMovementRecords       CashMovement[]
   staffProfile              StaffProfile?
   preference                UserPreference?
+  moduleTutorials           UserModuleTutorial[]
   stockMovementRecords      StockMovement[]
   createdInventoryPendings  InventoryItemPending[]  @relation("PendingCreator")
   resolvedInventoryPendings InventoryItemPending[]  @relation("PendingResolver")
@@ -143,6 +144,23 @@ model UserPreference {
 
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
+
+model UserModuleTutorial {
+  userId      String
+  moduleKey   String              @db.VarChar(48)
+  startedAt   DateTime            @default(now())
+  finishedAt  DateTime?
+  disposition TutorialDisposition?
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, moduleKey])
+}
+
+enum TutorialDisposition {
+  COMPLETED
+  SKIPPED
+}
+
 
 enum Role {
   NONE

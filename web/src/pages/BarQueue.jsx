@@ -45,7 +45,7 @@ export function BarQueue({
   return (
     <div className="terminal-root w-full h-dvh overflow-hidden relative flex flex-col bg-transparent text-ink">
       <div className="relative z-10 flex-1 flex flex-col max-w-[1600px] w-full mx-auto px-3 pt-3 pb-2 sm:px-5 sm:pt-5 md:px-7 md:pt-6 gap-4 md:gap-5 min-h-0">
-        <header className="relative z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-3 shrink-0">
+        <header data-tutorial-zone="bar-controls" className="relative z-20 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-3 shrink-0">
           <div className="flex items-center gap-1.5 sm:gap-2">
             {onOpenSettings && (
               <button
@@ -110,7 +110,7 @@ export function BarQueue({
           </div>
         )}
 
-        <main className="terminal-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
+        <main data-tutorial-zone="bar-queue" className="terminal-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
           {state.isLoading ? (
             <div className="w-full h-full flex items-center justify-center px-3" role="status">
               <div className="terminal-surface rounded-3xl px-7 py-6 flex flex-col items-center gap-3 text-accent">
@@ -120,7 +120,7 @@ export function BarQueue({
             </div>
           ) : state.queue.length === 0 ? (
             <div className="w-full h-full flex items-center justify-center px-3">
-              <div className="terminal-surface rounded-[1.8rem] px-6 py-8 sm:px-9 sm:py-9 flex flex-col items-center gap-4 text-center max-w-sm w-full">
+              <div data-tutorial-zone="bar-queue" className="terminal-surface rounded-[1.8rem] px-6 py-8 sm:px-9 sm:py-9 flex flex-col items-center gap-4 text-center max-w-sm w-full">
                 <div className="w-16 h-16 rounded-2xl bg-success-soft text-success flex items-center justify-center">
                   <CheckCircle2 size={32} />
                 </div>

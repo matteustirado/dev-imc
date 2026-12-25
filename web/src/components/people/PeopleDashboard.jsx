@@ -90,7 +90,7 @@ function OverviewCards({ open, expanded, modules }) {
       {expanded ? (
         <div className="workspace-desktop-operations grid grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-6 shrink-0">
           {upper.map(({id,title,desc,icon:Icon,tabs,status},i) => (
-            <article key={id} className="workspace-operation-card people-dashboard-card surface-glass-card rounded-3xl md:rounded-4xl transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group relative">
+            <article key={id} data-tutorial-zone={"people-"+id} className="workspace-operation-card people-dashboard-card surface-glass-card rounded-3xl md:rounded-4xl transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-[1.03] group relative">
               <button className="people-dashboard-heading" type="button" onClick={event=>open(id,event)}>
                 <div className="flex items-start justify-between gap-2 w-full">
                   <div className="min-w-0"><h2 className="text-lg md:text-xl font-semibold tracking-tight leading-snug">{title}<PendingDot status={status}/></h2><p className="text-xs opacity-75 mt-1 leading-snug">{desc}</p></div>
@@ -105,14 +105,14 @@ function OverviewCards({ open, expanded, modules }) {
         </div>
       ) : (
         <section className="workspace-operations" aria-label="Atalhos de gestão de pessoas">
-          {upper.map(({id,title,desc,icon:Icon,tone,status})=><article key={id} className="workspace-operation-card surface-glass-card"><button type="button" className="workspace-operation-main" onClick={event=>open(id,event)}>
+          {upper.map(({id,title,desc,icon:Icon,tone,status})=><article key={id} data-tutorial-zone={"people-"+id} className="workspace-operation-card surface-glass-card"><button type="button" className="workspace-operation-main" onClick={event=>open(id,event)}>
             <span className="workspace-card-line"><span className="workspace-icon" data-tone={tone}><Icon size={21}/></span><ArrowUpRight className="workspace-card-arrow" size={15}/></span>
             <strong>{title}<PendingDot status={status}/></strong><span className="workspace-card-stat"><span>{desc}</span></span>
           </button></article>)}
         </section>
       )}
       {expanded?<div className="workspace-desktop-carousel"><SpatialCarousel modules={lower.map(m=>({...m,title:<span>{m.title}<PendingDot status={m.status}/></span>,active:true}))} onOpenModal={open}/></div>:
-        <section className="workspace-tools" aria-label="Módulos do sistema">{lower.map(({id,title,icon:Icon,status})=><button type="button" className="workspace-tool surface-glass" key={id} onClick={event=>open(id,event)}><Icon size={21}/><strong>{title}<PendingDot status={status}/></strong></button>)}</section>}
+        <section className="workspace-tools" aria-label="Módulos do sistema">{lower.map(({id,title,icon:Icon,status})=><button type="button" data-tutorial-zone={"module-"+id} className="workspace-tool surface-glass" key={id} onClick={event=>open(id,event)}><Icon size={21}/><strong>{title}<PendingDot status={status}/></strong></button>)}</section>}
     </StageReveal>
   );
 }

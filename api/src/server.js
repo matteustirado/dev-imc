@@ -76,7 +76,7 @@ const corsOptions = {
     return callback(new Error('Origem bloqueada pela política CORS.'));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language'],
+  allowedHeaders: ['Authorization', 'Content-Type', 'Accept-Language', 'X-Vortice-Tutorial-Account'],
   credentials: true
 };
 

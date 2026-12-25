@@ -72,7 +72,7 @@ export function QuickNavBar({ activeGroup, activeModule, onSwitch, modules = WOR
         return (
           <Fragment key={id}>
             {showPresence && index === Math.floor(items.length / 2) && <QuickNavPresence key={activeGroup} />}
-            <button type="button" aria-label={badge > 0 ? `${label}: ${badge} ${badgeDescription || 'novas'}` : label} title={status==='yellow'?label+' - Integração parcial':status==='green'?label+' - Disponível':pending?label+' - Em implantação':label} aria-description={status==='yellow'?'Integração parcial':status==='green'?'Disponível':pending?'Funcionalidade incompleta':undefined}
+            <button type="button" data-tutorial-zone={"nav-"+id} aria-label={badge > 0 ? `${label}: ${badge} ${badgeDescription || 'novas'}` : label} title={status==='yellow'?label+' - Integração parcial':status==='green'?label+' - Disponível':pending?label+' - Em implantação':label} aria-description={status==='yellow'?'Integração parcial':status==='green'?'Disponível':pending?'Funcionalidade incompleta':undefined}
               aria-current={isCurrent ? 'page' : undefined} data-section={isSection || undefined}
               onClick={() => { if (!isCurrent) onSwitch(id); }}>
               {isSection && (

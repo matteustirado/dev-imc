@@ -43,6 +43,8 @@ const SEGMENT = '[a-zA-Z0-9_-]{1,128}';
 const ROUTES = [
   ['GET', /^\/api\/auth\/me$/],
   ['GET', /^\/api\/profile\/me$/],
+  ['GET', /^\/api\/profile\/tutorials$/],
+  ['POST', /^\/api\/profile\/tutorials\/staff_home\/(?:start|finish|replay)$/],
   ['PATCH', /^\/api\/profile\/(?:me|preferences|password)$/],
   ['GET', /^\/api\/solides\/me$/],
   ['GET', /^\/api\/solides\/me\/profiler$/],

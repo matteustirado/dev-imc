@@ -120,7 +120,7 @@ export function Operational({ unitId }) {
             currentCount={metrics.activeCheckInsCount ?? 0}
           />
 
-          <section className="operational-panel operational-actions-panel surface-glass-card">
+          <section data-tutorial-zone="op-overview" className="operational-panel operational-actions-panel surface-glass-card">
             <header className="operational-panel-header">
               <div>
                 <h2>Painel Operacional</h2>
@@ -145,13 +145,13 @@ export function Operational({ unitId }) {
                 ['retorno', 'Retorno', RotateCcw, 'return'],
                 ['fechamento', isShiftOpen ? 'Fechar Caixa' : 'Abrir Caixa', Archive, 'cash']
               ].map(([id, label, Icon, tone]) => (
-                <div key={id} className="operational-action-tile" data-tone={tone}>
+                <div key={id} data-tutorial-zone={"op-"+id} className="operational-action-tile" data-tone={tone}>
                   <button type="button" className="operational-action-main" onClick={(event) => handleOpenModal(id, event)}>
                     <Icon size={21} aria-hidden="true" /><span>{label}</span>
                   </button>
                 </div>
               ))}
-              <div className="operational-action-tile" data-tone="neutral">
+              <div data-tutorial-zone="op-pdv" className="operational-action-tile" data-tone="neutral">
                 <button type="button" className="operational-action-main" onClick={handleOpenPdvWindow} title="Abrir tela do cliente (PDV)">
                   <Monitor size={21} aria-hidden="true" /><span>Abrir PDV</span>
                 </button>
@@ -162,7 +162,7 @@ export function Operational({ unitId }) {
         </div>
 
         <div className="operational-bottom">
-          <section className="operational-panel operational-history surface-glass">
+          <section data-tutorial-zone="op-history" className="operational-panel operational-history surface-glass">
             <header className="operational-panel-header">
               <div><h2>Histórico de Movimentação</h2><p>Entradas e saídas recentes</p></div>
               <button type="button" onClick={onOpenHistory} disabled={!onOpenHistory} aria-label="Ver histórico completo" className="operational-history-open">

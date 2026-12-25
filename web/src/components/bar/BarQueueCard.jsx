@@ -56,7 +56,7 @@ export function BarQueueCard({
 
   return (
     <article
-      role="button"
+      data-tutorial-zone="bar-item" role="button"
       tabIndex={0}
       aria-label={isPrep ? 'Abrir receita de ' + item.productName + '; Shift e Enter para entregar' : 'Entregar ' + item.productName}
       title={isPrep ? '1 clique: receita · 2 cliques: entrega' : '2 cliques: entrega'}

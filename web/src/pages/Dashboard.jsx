@@ -44,7 +44,7 @@ const expandedDashboard = viewportStore('(min-width: 48rem)');
 
 function OperationCard({ id, title, icon: Icon, tone, caption, value, shortcuts, onOpen }) {
   return (
-    <article className="workspace-operation-card surface-glass-card">
+    <article data-tutorial-zone={"admin-"+id} className="workspace-operation-card surface-glass-card">
       <button type="button" className="workspace-operation-main" onClick={(event) => onOpen(id, event)}>
         <span className="workspace-card-line">
           <span className="workspace-icon" data-tone={tone}><Icon size={19} aria-hidden="true" /></span>
@@ -145,7 +145,7 @@ export function Dashboard({ unitId, currentView }) {
         : 'workspace-dashboard no-scrollbar pointer-events-auto'}>
         {showDesktopCards ? (
           <div className="workspace-desktop-operations w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 md:gap-6 shrink-0">
-            <div onClick={(e) => handleOpenModal('checkin', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+            <div data-tutorial-zone="admin-checkin" onClick={(e) => handleOpenModal('checkin', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
               <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
                 <div className="flex items-start justify-between gap-3 w-full shrink-0">
                   <div className="min-w-0">
@@ -170,7 +170,7 @@ export function Dashboard({ unitId, currentView }) {
               </div>
             </div>
 
-            <div onClick={(e) => handleOpenModal('checkout', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+            <div data-tutorial-zone="admin-checkout" onClick={(e) => handleOpenModal('checkout', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
               <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
                 <div className="flex items-start justify-between gap-3 w-full shrink-0">
                   <div className="min-w-0">
@@ -197,7 +197,7 @@ export function Dashboard({ unitId, currentView }) {
               )}
             </div>
 
-            <div onClick={(e) => handleOpenModal('retorno', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+            <div data-tutorial-zone="admin-retorno" onClick={(e) => handleOpenModal('retorno', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
               <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
                 <div className="flex items-start justify-between gap-3 w-full shrink-0">
                   <div className="min-w-0">
@@ -224,7 +224,7 @@ export function Dashboard({ unitId, currentView }) {
               )}
             </div>
 
-            <div onClick={(e) => handleOpenModal('fechamento', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
+            <div data-tutorial-zone="admin-fechamento" onClick={(e) => handleOpenModal('fechamento', e)} className="min-h-40 lg:aspect-5/4 surface-glass-card rounded-3xl md:rounded-4xl flex flex-col overflow-hidden transition-all duration-300 lg:hover:-translate-y-1 lg:hover:scale-105 group cursor-pointer relative">
               <div className="flex-1 p-5 md:p-6 flex flex-col focus:outline-none relative z-10">
                 <div className="flex items-start justify-between gap-3 w-full shrink-0">
                   <div className="min-w-0">
@@ -272,7 +272,7 @@ export function Dashboard({ unitId, currentView }) {
         ) : (
           <section className="workspace-tools" aria-label="Módulos do sistema">
             {modules.map(({ id, label, icon: Icon }) => (
-              <button key={id} type="button" className="workspace-tool surface-glass" onClick={(event) => open(id, event)}>
+              <button key={id} type="button" data-tutorial-zone={"module-"+id} className="workspace-tool surface-glass" onClick={(event) => open(id, event)}>
                 <Icon size={21} aria-hidden="true" /><strong>{label}</strong>
               </button>
             ))}

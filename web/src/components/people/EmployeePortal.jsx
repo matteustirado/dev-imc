@@ -186,7 +186,7 @@ function PortalHome({ onSelect, status, onRetry, isFetching, entries }) {
       <ConnectionNotice status={status} onRetry={onRetry} isFetching={isFetching} />
       <div className="employee-portal-grid">
         {entries.map(({ id, label, icon: Icon, pending, status }) => (
-          <button key={id} type="button" className="workspace-tool voucher-work" aria-description={pending?(status==='yellow'?'Integração parcial':'Funcionalidade incompleta'):undefined} onClick={() => onSelect(id)}>
+          <button key={id} type="button" data-tutorial-zone={"rh-"+id} className="workspace-tool voucher-work" aria-description={pending?(status==='yellow'?'Integração parcial':'Funcionalidade incompleta'):undefined} onClick={() => onSelect(id)}>
             {pending&&<span className="workspace-pending-dot" data-tone={status} aria-hidden="true"/>}
             <Icon size={22} aria-hidden="true" />
             <strong>{label}</strong>

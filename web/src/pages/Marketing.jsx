@@ -236,7 +236,7 @@ export function Marketing() {
               value: `${metrics.publishedCouponsCount} ${metrics.publishedCouponsCount === 1 ? 'ativo' : 'ativos'} · ${metrics.totalClaims} ${metrics.totalClaims === 1 ? 'emitido' : 'emitidos'}`, caption: 'No portal',
               options: {}, actions: [{ label: 'Campanhas', Icon: ArrowUpRight, options: {} }] }
           ].map(({ id, title, subtitle, Icon, tone, value, caption, options, actions }) => (
-            <article key={id} className="workspace-operation-card surface-glass-card marketing-overview-card">
+            <article key={id} data-tutorial-zone={"marketing-"+id} className="workspace-operation-card surface-glass-card marketing-overview-card">
               <button type="button" className="workspace-operation-main marketing-overview-main" onClick={(event) => handleOpenSection(id, event, options)}>
                 <span className="marketing-card-heading">
                   <span className="workspace-icon" data-tone={tone}><Icon size={20} aria-hidden="true" /></span>
@@ -255,7 +255,7 @@ export function Marketing() {
           ))}
         </div>
         <div className="marketing-overview-bottom">
-          <section className="surface-glass marketing-overview-panel marketing-inbox-overview">
+          <section data-tutorial-zone="marketing-contacts" className="surface-glass marketing-overview-panel marketing-inbox-overview">
             <header className="marketing-overview-header">
               <div><h2>Contato Geral</h2><p>{metrics.unreadContactsCount === 1 ? '1 mensagem nova' : `${metrics.unreadContactsCount} mensagens novas`}</p></div>
               <button type="button" className="marketing-open-inbox" onClick={(event) => handleOpenSection('contacts', event)} aria-label="Abrir caixa de entrada">

@@ -257,7 +257,7 @@ export function Procurement() {
         <div {...hubDrag} className="procurement-hub-scroll no-scrollbar">
           <div className="workspace-operations procurement-card-grid">
             {cards.map(({ id, title, subtitle, Icon, tone, subTab, metrics, actions }) => (
-              <article key={id} className="workspace-operation-card surface-glass-card procurement-card">
+              <article key={id} data-tutorial-zone={"compras-"+id} className="workspace-operation-card surface-glass-card procurement-card">
                 <button type="button" className="workspace-operation-main procurement-card-main" onClick={(e) => handleOpenSection(id, e, { subTab })}>
                   <span className="procurement-card-heading">
                     <span className="workspace-icon" data-tone={tone}><Icon size={21} aria-hidden="true" /></span>
@@ -273,7 +273,7 @@ export function Procurement() {
             ))}
           </div>
           <div className="procurement-overview-bottom">
-            <section className="surface-glass procurement-overview-panel">
+            <section data-tutorial-zone="compras-finance" className="surface-glass procurement-overview-panel">
               <header className="procurement-overview-header"><h2>Resumo do setor</h2><PieChart size={19} aria-hidden="true" /></header>
               <div className="procurement-financial-grid">{financialGroups.map((group) => <dl key={group[0][0]} className="procurement-financial-group">{group.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>)}</div>
               <div className="procurement-report-links">

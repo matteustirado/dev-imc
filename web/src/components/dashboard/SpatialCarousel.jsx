@@ -253,6 +253,7 @@ export function SpatialCarousel({ modules, onOpenModal }) {
           return (
             <button
               key={`${mod.id}-${index}`}
+              data-tutorial-zone={"module-"+mod.id}
               type="button"
               aria-hidden={isClone ? 'true' : undefined}
               tabIndex={isClone ? -1 : undefined}

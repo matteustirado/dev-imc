@@ -24,10 +24,11 @@ import {
   Briefcase,
   Clock,
   Layers,
-  Printer
+  Printer, BookOpen
 } from 'lucide-react';
 import { useSpatialMorph } from '../../hooks/useSpatialMorph';
 import { PrinterContent } from '../common/PrinterContent';
+import { TutorialSettings } from '../tutorials/TutorialSettings';
 import { ProfileContactFields, ProfileChatFields, ProfileRegistrationCard, SiteRegistrationCard } from './ProfilePersonalFields';
 import {
   useProfile,
@@ -119,6 +120,8 @@ export function SettingsModal({
   activeWorkspaceMode,
   onSelectWorkspaceMode,
   allowPrinter = true,
+  tutorials,
+  onReplayTutorial,
   profileState,
   initialTab = 'appearance'
 }) {
@@ -386,13 +389,14 @@ export function SettingsModal({
     { id: 'appearance', label: 'Aparência', icon: Palette },
     { id: 'profile', label: 'Perfil', icon: User },
     { id: 'security', label: 'Segurança', icon: Shield },
+    ...(tutorials && onReplayTutorial ? [{ id: 'tutorials', label: 'Tutoriais', icon: BookOpen }] : []),
     { id: 'printer', label: 'Impressão', icon: Printer, mobileOnly: true }
   ];
 
   const renderNavigation = (desktop) => (
     <nav className={desktop
         ? "workspace-settings-navigation workspace-settings-desktop-nav workspace-quicknav surface-glass-card"
-        : "workspace-settings-tabs workspace-settings-navigation workspace-settings-inline-nav"} aria-label="Configurações da conta">
+        : "workspace-settings-tabs workspace-settings-navigation workspace-settings-inline-nav"} aria-label="Configurações da conta" data-tutorials={Boolean(tutorials)}>
       <LayoutGroup id={formId + (desktop ? "-desktop" : "-inline")}>
         {tabs.filter((tab) => (allowPrinter || tab.id !== 'printer') && (!desktop || !tab.mobileOnly)).map(({ id, label, icon: Icon, mobileOnly }) => (
           <button key={id} type="button" className={mobileOnly ? "workspace-settings-print" : undefined} title={label} aria-label={label} aria-pressed={activeTab === id} onClick={() => selectTab(id)}>
@@ -403,7 +407,7 @@ export function SettingsModal({
                 <span />
               </motion.span>
             )}
-            <Icon size={desktop ? 19 : 16} aria-hidden="true" /> {!desktop && label}
+            <Icon size={desktop ? 19 : 16} aria-hidden="true" /> {!desktop && <span className="settings-nav-label">{label}</span>}
           </button>
         ))}
       </LayoutGroup>
@@ -501,7 +505,7 @@ export function SettingsModal({
               </div>
             )}
 
-            {activeTab === 'printer' && allowPrinter ? <PrinterContent /> : isLoading && !data ? (
+            {activeTab === 'tutorials' && tutorials && onReplayTutorial ? <TutorialSettings tutorials={tutorials} onReplay={onReplayTutorial} /> : activeTab === 'printer' && allowPrinter ? <PrinterContent /> : isLoading && !data ? (
               <div className="flex-1 flex flex-col items-center justify-center gap-3 text-accent">
                 <Loader2 size={28} className="animate-spin" />
                 <span className="text-xs font-bold opacity-60">Carregando suas preferências...</span>
