@@ -1,0 +1,78 @@
+.reports-window{--reports-gutter:clamp(.85rem,3vw,1.5rem);max-width:72rem}
+.reports-shell,.reports-body{min-width:0;min-height:0}
+.reports-heading{flex:1;min-width:0}
+.reports-header{padding-inline:var(--reports-gutter)}
+.reports-body{display:flex;flex-direction:column;padding:.85rem var(--reports-gutter) .5rem;gap:.85rem;overflow:hidden}
+.reports-toolbar{display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex:none;min-width:0}
+.reports-section-title h2{font-size:1.2rem;font-weight:740;line-height:1.2;letter-spacing:-.025em}
+.reports-section-title span{font-size:.78rem;color:var(--close-muted)}
+.reports-search{width:min(100%,19rem);flex:none}
+.reports-scroll{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;padding:.1rem .15rem .65rem}
+.reports-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;align-items:start}
+.reports-card{min-width:0;transition:background-color .18s}
+.reports-card[data-expanded=true]{grid-column:1/-1}
+.reports-card-toggle{display:grid;grid-template-columns:auto minmax(0,1fr) auto;width:100%;gap:.7rem;align-items:center;text-align:left;padding:.85rem;min-height:5rem;cursor:pointer;border-radius:inherit}
+.reports-card-toggle:focus-visible{outline-offset:-3px!important}
+.reports-card-toggle:hover{background:var(--close-control)}
+.reports-card-copy{display:grid;gap:.22rem;min-width:0}
+.reports-card-copy strong{font-weight:710;font-size:.95rem;line-height:1.2;overflow-wrap:anywhere}
+.reports-card-copy small,.reports-muted{color:var(--close-muted);font-size:.8rem;line-height:1.3;overflow-wrap:anywhere}
+.reports-chevron{color:var(--close-muted);transition:transform .18s}
+.reports-card[data-expanded=true] .reports-chevron{transform:rotate(180deg)}
+.reports-details:not([hidden]),.reports-preview{display:flex;flex-direction:column;gap:.8rem;min-width:0}
+.reports-details:not([hidden]){border-top:1px solid var(--close-line);padding:.85rem}
+.reports-error{display:flex;align-items:center;gap:.45rem;padding:.65rem;border-radius:.75rem;background:var(--color-danger-soft);color:var(--color-danger);font-size:.82rem}
+.reports-error svg,.reports-no-date svg{flex:none}
+.reports-info,.reports-kpi{background:var(--close-control);border:1px solid var(--close-line);border-radius:.85rem;padding:.75rem;min-width:0;font-size:.82rem;line-height:1.4}
+.reports-info p{font-size:.78rem;color:var(--close-muted);margin-top:.25rem;overflow-wrap:anywhere}
+.reports-no-date{display:flex;align-items:center;gap:.65rem}
+.reports-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}
+.reports-periods .history-filter{white-space:normal;min-width:0;padding:.3rem;font-size:.8rem;line-height:1.15;min-height:2.75rem}
+.reports-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.reports-generate,.reports-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem}
+.reports-generate{border-top:1px solid var(--close-line);padding-top:.7rem}
+.reports-generate button,.reports-actions button{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:2.75rem;padding:.5rem .85rem;font-size:.82rem}
+.reports-preview-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem}
+.reports-preview-head strong,.reports-preview-head small{display:block}
+.reports-preview-head strong{font-size:.9rem}
+.reports-preview-head small{color:var(--close-muted);font-size:.76rem}
+.reports-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.reports-kpi{display:flex;flex-direction:column;gap:.25rem;overflow-wrap:anywhere}
+.reports-kpi span{font-size:.75rem;color:var(--close-muted)}
+.reports-kpi strong{font-size:1rem;font-weight:750;font-variant-numeric:tabular-nums}
+.reports-table{min-width:0;max-width:100%;max-height:24rem;overflow:auto;overscroll-behavior:contain;background:var(--close-card);border:1px solid var(--close-line);border-radius:.85rem}
+.reports-table table{width:100%;border-collapse:separate;border-spacing:0;text-align:left;font-size:.8rem}
+.reports-table :is(th,td){padding:.65rem .75rem;border-bottom:1px solid var(--close-line);vertical-align:top;overflow-wrap:anywhere}
+.reports-table th{position:sticky;top:0;z-index:1;background:var(--close-control);backdrop-filter:blur(16px);font-weight:720;color:var(--close-muted)}
+.reports-table :is(th,td)[data-align=right]{text-align:right;font-variant-numeric:tabular-nums}
+.reports-table tr:last-child td{border-bottom:0}
+.reports-table tbody tr:hover{background:var(--close-control)}
+.reports-empty-table{text-align:center!important;color:var(--close-muted);padding:1.65rem!important}
+@media(min-width:85rem){
+ .reports-window{width:min(72rem,calc(100vw - 15rem));margin-left:3.4rem}
+ .reports-subnav .workspace-quicknav{--workspace-desktop-rail-inset:5.65rem}
+ .reports-subnav button[aria-label="Voltar aos módulos"],.reports-return-nav{display:none}
+}
+@media(max-width:84.999rem){
+ .workspace-module[data-module="relatorios"]:has(.reports-subnav[data-visible=true])+.workspace-quicknav{display:none}
+ .reports-subnav[data-visible=false]{display:none}
+ .reports-subnav .workspace-quicknav{justify-content:safe center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+ .reports-subnav .workspace-quicknav button{flex:1 0 2.75rem;min-width:2.75rem}
+}
+@media(max-width:47.999rem){
+ .reports-body{padding:.65rem var(--reports-gutter) .4rem;gap:.6rem}
+ .reports-toolbar{align-items:stretch;flex-direction:column;gap:.45rem}
+ .reports-section-title{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem}
+ .reports-section-title h2{font-size:1.05rem}
+ .reports-search{width:100%}
+ .reports-grid{grid-template-columns:minmax(0,1fr);gap:.5rem}
+ .reports-card-toggle{padding:.65rem;min-height:4rem;gap:.55rem}
+ .reports-card-copy strong{font-size:.9rem}
+ .reports-card-copy small{font-size:.76rem}
+ .reports-periods,.reports-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .reports-generate button{width:100%}
+ .reports-actions{justify-content:flex-start}
+ .reports-actions button{flex:1 1 auto}
+ .reports-details:not([hidden]){padding:.65rem}
+}
+@media(max-width:25rem){.reports-dates{grid-template-columns:minmax(0,1fr)}}
