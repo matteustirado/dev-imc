@@ -89,7 +89,7 @@ export function ConsumptionCommand({ consumo, dock }) {
         ))}
       </div>
 
-      <div className="shrink-0 pt-3 flex flex-col gap-3">
+      <div data-tutorial-zone="consumo-confirm" className="shrink-0 pt-3 flex flex-col gap-3">
         <button
           type="button"
           aria-pressed={state.markDelivered}

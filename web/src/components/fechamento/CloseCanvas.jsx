@@ -129,7 +129,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
   );
 
   return (
-    <div ref={canvasRef} data-close-subpanel={activeTab !== null} className="min-w-0">
+    <div ref={canvasRef} data-tutorial-card={activeTab || "fechamento"} data-close-subpanel={activeTab !== null} className="min-w-0">
 
       <div className="w-full min-w-0">
 
@@ -201,7 +201,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
         </div>
 
         <div
-          className={activeTab === 'sangria' ? 'flex min-w-0 flex-col' : 'hidden'}
+          data-tutorial-zone="cash-sangria" className={activeTab === 'sangria' ? 'flex min-w-0 flex-col' : 'hidden'}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center gap-4 mb-6 pb-5 border-b border-current/10">
@@ -302,7 +302,7 @@ export function CloseCanvas({ closeLogic, initialTab }) {
         </div>
 
         <div
-          className={activeTab === 'nf' ? 'flex min-w-0 flex-col' : 'hidden'}
+          data-tutorial-zone="cash-nf" className={activeTab === 'nf' ? 'flex min-w-0 flex-col' : 'hidden'}
           onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center gap-4 mb-6 pb-5 border-b border-current/10">

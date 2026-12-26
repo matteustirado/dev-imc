@@ -109,3 +109,57 @@ test('unapproved or arbitrary modes and invalid outcomes rejected; no implicit c
   await assert.rejects(()=>service.finish(manager,'admin','COMPLETED'),{status:409});
   assert.equal(db.rows.size,0);
 });
+
+import { CARD_TUTORIAL_MODES, allowedCardTutorials } from './cardTutorialPolicy.js';
+import { CARD_TUTORIALS, cardKeyForTarget } from '../../../web/src/components/tutorials/cardCatalog.js';
+
+test('all card tutorial keys have valid stable identifiers and content',()=>{
+  assert.equal(Object.keys(CARD_TUTORIALS).length,62);
+  assert.deepEqual(Object.keys(CARD_TUTORIALS).sort(),Object.keys(CARD_TUTORIAL_MODES).sort());
+  const targets=new Set();
+  for(const [key,card] of Object.entries(CARD_TUTORIALS)){
+    assert.match(key,/^card_[a-z_]+$/);assert.ok(key.length<=48);
+    assert.equal(card.mode,CARD_TUTORIAL_MODES[key]);assert.ok(card.steps.length>=2);
+    assert.ok(!targets.has(card.target));targets.add(card.target);
+    assert.equal(cardKeyForTarget(card.target),key);
+    for(const step of card.steps) assert.ok(step.title&&step.text&&step.selector&&step.location);
+  }
+});
+test('card permissions are role-specific and limited staff routes cannot escape',async()=>{
+  const service=createTutorialService(fakeDb());
+  const sup=actor('sup','SUPERVISOR'), reception=actor('r','RECEPTION');
+  const portal=actor('p','NONE',null,{limitedPortalAccess:true});
+  const cards=(await service.list(sup)).cards;
+  assert.ok(cards.includes('card_op_checkin'));assert.ok(cards.includes('card_admin_block'));
+  assert.ok(!cards.includes('card_admin_system'));assert.ok(!cards.includes('card_admin_reports'));
+  assert.ok((await service.list(manager)).cards.includes('card_admin_system'));
+  assert.ok((await service.list(reception)).cards.includes('card_op_checkout'));
+  assert.deepEqual((await service.list(portal)).cards.sort(),Object.keys(CARD_TUTORIAL_MODES).filter(k=>CARD_TUTORIAL_MODES[k]==='staff_home'||CARD_TUTORIAL_MODES[k]==='common').sort());
+  assert.deepEqual((await service.list(actor('terminal','DEVELOPER','Sistema'))).cards,[]);
+  await assert.rejects(()=>service.claim(portal,'card_op_checkin'),{status:403});
+  await assert.rejects(()=>service.claim(sup,'card_admin_reports'),{status:403});
+  await assert.rejects(()=>service.claim(manager,'card_unknown'),{status:404});
+  assert.equal(limitedStaffRouteAllowed('POST','/api/profile/tutorials/card_me_point/start'),true);
+  assert.equal(limitedStaffRouteAllowed('POST','/api/profile/tutorials/card_common_chat/finish'),true);
+  assert.equal(limitedStaffRouteAllowed('POST','/api/profile/tutorials/card_admin_system/start'),false);
+});
+test('mode progress and card progress are independent, and card keys share progress across modes and devices',async()=>{
+  const db=fakeDb(),service=createTutorialService(db);
+  await service.claim(manager,'operacional');await service.finish(manager,'operacional','COMPLETED');
+  const results=await Promise.all(Array.from({length:12},()=>service.claim(manager,'card_op_checkin')));
+  assert.equal(results.filter(r=>r.claimed).length,1);
+  await service.finish(manager,'card_op_checkin','SKIPPED');
+  assert.equal((await service.claim(manager,'card_op_checkin')).claimed,false);
+  assert.equal((await service.claim(manager,'card_op_checkout')).claimed,true);
+  assert.equal((await service.claim(manager,'admin')).claimed,true);
+  assert.equal((await service.claim(dev,'card_op_checkin')).claimed,true);
+  assert.equal((await service.list(manager)).records.find(r=>r.moduleKey==='card_op_checkin').disposition,'SKIPPED');
+});
+test('read-only card reviews never create or overwrite progress',async()=>{
+  const db=fakeDb(),service=createTutorialService(db);
+  assert.deepEqual(await service.replay(dev,'card_hr_team'),{replay:true,claimed:false,record:null});
+  assert.equal(db.rows.size,0);
+  await service.claim(dev,'card_hr_team');await service.finish(dev,'card_hr_team','SKIPPED');
+  assert.equal((await service.replay(dev,'card_hr_team')).record.disposition,'SKIPPED');
+  assert.equal(db.rows.size,1);
+});

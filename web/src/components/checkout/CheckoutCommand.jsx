@@ -63,7 +63,7 @@ export function CheckoutCommand({ checkout, actionDock }) {
     <div className="operation-command">
       <div className="flex items-start justify-between mb-3 shrink-0 gap-2">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold tracking-tight">Extrato da Conta</h2>
+          <h2 data-tutorial-zone="checkout-extrato" className="text-lg font-bold tracking-tight">Extrato da Conta</h2>
           <p className="text-xs opacity-60 leading-snug">{subtitleText}</p>
         </div>
         <span className="text-xs font-semibold text-accent bg-accent-soft px-3 py-1 rounded-full tabular shrink-0">
@@ -72,7 +72,7 @@ export function CheckoutCommand({ checkout, actionDock }) {
       </div>
 
       {state.linkedWristbands.length > 0 && (
-        <div className="flex flex-col gap-1.5 mb-2 shrink-0">
+        <div data-tutorial-zone="checkout-voucher" className="flex flex-col gap-1.5 mb-2 shrink-0">
           {state.appliedVoucher ? (
             <button
               type="button"
@@ -374,7 +374,7 @@ export function CheckoutCommand({ checkout, actionDock }) {
           <span className="text-base font-bold tabular">{formatCurrency(state.grandTotal + state.discountAmt)}</span>
         </div>
         <div className="operation-total">
-          <h3>Total a pagar</h3>
+          <h3 data-tutorial-zone="checkout-total">Total a pagar</h3>
           <span className="text-xl font-black tabular">{formatCurrency(state.grandTotal)}</span>
         </div>
 
@@ -396,7 +396,7 @@ export function CheckoutCommand({ checkout, actionDock }) {
         )}
 
         <OperationAction dock={actionDock}>
-          <button type="button" onClick={actions.handleCheckout} disabled={!state.isFullyPaid || mutations.checkoutMutation.isPending} className="btn-primary operation-primary w-full h-14! text-sm! mt-1.5 disabled:opacity-50">
+          <button data-tutorial-zone="checkout-confirm" type="button" onClick={actions.handleCheckout} disabled={!state.isFullyPaid || mutations.checkoutMutation.isPending} className="btn-primary operation-primary w-full h-14! text-sm! mt-1.5 disabled:opacity-50">
             {mutations.checkoutMutation.isPending ? <Loader2 size={18} className="animate-spin" /> : <Printer size={18} />}
             {mutations.checkoutMutation.isPending ? 'Finalizando...' : state.linkedWristbands.length === 0 ? 'Aguardando Comandas' : !state.isFullyPaid ? `Falta ${formatCurrency(state.remaining)}` : 'Finalizar & Imprimir'}
           </button>

@@ -63,7 +63,7 @@ export function OpenShiftModal({ onSuccess }) {
   return (
     <StageReveal
       isExiting={isExiting}
-      data-tutorial-zone="op-fechamento" className="surface-glass w-full max-w-md rounded-3xl p-6 relative flex flex-col gap-6"
+      data-tutorial-card="open" data-tutorial-zone="op-fechamento" className="surface-glass w-full max-w-md rounded-3xl p-6 relative flex flex-col gap-6"
     >
       <div className="flex flex-col items-center text-center">
         <div className="w-12 h-12 rounded-full icon-sky flex items-center justify-center mb-3">

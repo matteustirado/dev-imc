@@ -60,12 +60,12 @@ export function DjMode({ guestDjs, guestDj, onAddDj, onStartDj, muted, onToggleM
         </div>
         <div className="dj-live-grid dj-desk-grid">
           {controller.isLoading&&!state?<div className="surface-glass dj-loading"><Loader2 size={25} className="animate-spin"/>Conectando à mesa...</div>:<>
-            <section className="dj-deck-column">
+            <section data-tutorial-trigger="dj-live" className="dj-deck-column">
               <DjNowPlayingDeck state={state} guestDj={guestDj} muted={muted??state?.muted} onToggleMute={onToggleMute} liveElapsedSec={controller.liveElapsedSec} isConnected={controller.isConnected} isMutating={controller.isMutating} skipMutation={controller.skipMutation} onError={setLiveError}/>
 
             </section>
             <button type="button" className="dj-mobile-queue-toggle surface-glass" onClick={e=>handleOpenSection("queue",e)}><History size={16}/><span>Fila e histórico</span><ChevronRight size={17}/></button>
-            <section className="dj-queue-column"><DjQueuePanel queue={state?.queue||[]} recentHistory={state?.recentHistory||[]} isConnected={controller.isConnected} vetoMutation={controller.vetoMutation} onError={setLiveError}/></section>
+            <section data-tutorial-trigger="dj-queue" className="dj-queue-column"><DjQueuePanel queue={state?.queue||[]} recentHistory={state?.recentHistory||[]} isConnected={controller.isConnected} vetoMutation={controller.vetoMutation} onError={setLiveError}/></section>
           </>}
         </div>
       </div>

@@ -1,6 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, Check, MapPin } from 'lucide-react';
 import { getTutorialContent } from './catalog';
+import { getCardTutorial } from './cardCatalog';
+import { cardRoot } from './useCardTutorialTarget';
 import './tutorials.css';
 
 const alternatives = {
@@ -17,6 +19,7 @@ const alternatives = {
   'people-lower': '.workspace-desktop-carousel, .workspace-tools',
   'bar-item': '.terminal-scroll',
   'bar-controls': '.terminal-root header',
+  'bar-footer': '.terminal-root footer',
     'rh-ponto': '.employee-portal-host [data-tutorial-zone="nav-ponto"], .employee-portal-window, [data-tutorial-zone="staff-rh"]',
   'rh-escala': '.employee-portal-host [data-tutorial-zone="nav-escala"], .employee-portal-window, [data-tutorial-zone="staff-rh"]',
   'rh-solicitacoes': '.employee-portal-host [data-tutorial-zone="nav-solicitacoes"], .employee-portal-window, [data-tutorial-zone="staff-rh"]',
@@ -30,9 +33,14 @@ const alternatives = {
   'dev-monitoring': '[data-tutorial-zone="dev-monitor"]'
 };
 
-export function visibleAnchor(zone, root = document) {
+export function visibleAnchor(zone, root = document, selector = null) {
   const candidates = [...root.querySelectorAll('[data-tutorial-zone="' + zone + '"]')];
-  const fallback = alternatives[zone];
+  if (selector) {
+    if(root instanceof Element && root.matches(selector)) candidates.push(root);
+    candidates.push(...root.querySelectorAll(selector));
+    if (!candidates.length && selector.startsWith('.workspace-quicknav')) candidates.push(...document.querySelectorAll('.workspace-quicknav'));
+  }
+  const fallback = selector ? null : alternatives[zone];
   if (fallback) candidates.push(...root.querySelectorAll(fallback));
   for (const element of candidates) {
     if (element.closest('[aria-hidden="true"]')) continue;
@@ -55,8 +63,9 @@ export function visibleAnchor(zone, root = document) {
   return null;
 }
 
-export function TutorialDialog({ mode, role, manual, onFinish }) {
-  const content = getTutorialContent(mode, role);
+export function TutorialDialog({ mode, role, manual, preview, onFinish }) {
+  const card = getCardTutorial(mode);
+  const content = card || getTutorialContent(mode, role);
   const [index, setIndex] = useState(0);
   const [rect, setRect] = useState(null);
   const root = useRef(null);
@@ -84,7 +93,8 @@ export function TutorialDialog({ mode, role, manual, onFinish }) {
   useEffect(() => {
     if (!step) return;
     const measure = () => {
-      const target = visibleAnchor(step.zone);
+      const scope = card ? cardRoot(card.target) : document;
+      const target = preview || !scope ? null : visibleAnchor(step.zone, scope, card ? step.selector : null);
       setRect(old => JSON.stringify(old) === JSON.stringify(target) ? old : target);
     };
     measure();
@@ -104,6 +114,7 @@ export function TutorialDialog({ mode, role, manual, onFinish }) {
       } else if (event.key === 'ArrowLeft' && index > 0) {
         event.preventDefault(); event.stopImmediatePropagation(); setIndex(i => i - 1);
       } else if (event.key === 'Tab') {
+        event.stopImmediatePropagation();
         const buttons = [...panel.current.querySelectorAll('button:not(:disabled)')];
         const current = document.activeElement;
         if (!buttons.includes(current) || (event.shiftKey ? current === buttons[0] : current === buttons.at(-1))) {
@@ -125,7 +136,7 @@ export function TutorialDialog({ mode, role, manual, onFinish }) {
     <section ref={panel} className="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descId}>
       <header className="tutorial-head"><span className="tutorial-icon"><BookOpen size={20} aria-hidden="true" /></span><div><strong>{content.label}</strong><small>{manual ? 'Revisão do tutorial' : 'Primeiro acesso'}</small></div><span className="tutorial-step">{index + 1}/{content.steps.length}</span></header>
       <div className="tutorial-progress" role="progressbar" aria-label="Progresso do tutorial" aria-valuemin={0} aria-valuemax={content.steps.length} aria-valuenow={index + 1}><span style={{width: ((index + 1) / content.steps.length * 100) + '%'}} /></div>
-      <div className="tutorial-copy" aria-live="polite"><h2 id={titleId}>{step.title}</h2><p id={descId}>{step.text}</p><div className="tutorial-location"><MapPin size={15} aria-hidden="true" /><span>{step.location}</span></div>{!rect && <small className="tutorial-location">Esta área pode aparecer depois de abrir o módulo ou quando estiver disponível.</small>}</div>
+      <div className="tutorial-copy" aria-live="polite"><h2 id={titleId}>{step.title}</h2><p id={descId}>{step.text}</p><div className="tutorial-location"><MapPin size={15} aria-hidden="true" /><span>{step.location}</span></div>{!rect && <small className="tutorial-location">{preview?'Prévia de leitura: nenhum progresso será alterado.':'Esta área aparece conforme os dados e a etapa da operação. Não é necessário abrir um registro real para concluir o tutorial.'}</small>}</div>
       <footer className="tutorial-actions">
         <button type="button" className="tutorial-skip" onClick={() => onFinish('SKIPPED')}>Pular</button>
         <div>

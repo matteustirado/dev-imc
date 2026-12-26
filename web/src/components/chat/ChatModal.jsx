@@ -151,7 +151,7 @@ export function ChatModal({ originRect, onClose, previewGroups, inviteId, onOpen
 
   return (
     <div ref={hostRef} className="workspace-module workspace-chat-host" data-open data-module="chat" onKeyDown={handleKeyDown}>
-      <div ref={backdropRef} className="operation-viewport fixed inset-0 z-120"
+      <div data-tutorial-card="chat" ref={backdropRef} className="operation-viewport fixed inset-0 z-120"
         onClick={(event) => { if (event.target === backdropRef.current) triggerClose(); }}>
         <section ref={modalRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
           className="operation-window workspace-chat-window relative w-full min-w-0"

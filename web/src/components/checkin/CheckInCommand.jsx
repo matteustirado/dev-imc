@@ -106,7 +106,7 @@ export function CheckInCommand({ checkIn, actionDock }) {
       </div>
 
       {state.isGuestActive && (
-        <div className="flex flex-col gap-2 mb-2 shrink-0">
+        <div data-tutorial-zone="checkin-voucher" className="flex flex-col gap-2 mb-2 shrink-0">
           {state.appliedVoucher ? (
             <div className="flex flex-col gap-2 p-3 rounded-2xl bg-success-soft/40 border border-success/30">
               <div className="flex items-center justify-between gap-2">
@@ -314,7 +314,7 @@ export function CheckInCommand({ checkIn, actionDock }) {
           </span>
         </div>
         <OperationAction dock={actionDock}>
-          <button
+          <button data-tutorial-zone="checkin-confirm"
             type="button"
             onClick={actions.handleLaunch}
             disabled={!state.canLaunch}

@@ -56,7 +56,7 @@ export function HistoryModal({ onClose, isOverlay = false }) {
 
   return (
     <div
-      ref={backdropRef}
+      data-tutorial-card="history" ref={backdropRef}
       className={`operation-viewport fixed inset-0 pointer-events-auto ${isOverlay ? 'z-120' : 'z-50'}`}
       onClick={(event) => { if (event.target === backdropRef.current) triggerClose(); }}
     >

@@ -59,7 +59,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
     <div className="flex flex-col gap-4 min-h-0 min-w-0">
 
       {!state.selectedComanda ? (
-        <div className="flex flex-col gap-4 max-w-full w-full mt-2">
+        <div data-tutorial-zone="retorno-selection" className="flex flex-col gap-4 max-w-full w-full mt-2">
 
           <div className="grid min-w-0 gap-2">
             <label htmlFor={clientNameId} className="flex items-center gap-2 text-xs font-semibold opacity-60">
@@ -120,7 +120,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
             <WristbandFeedback state={state} />
           </div>
 
-          <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
+          <div data-tutorial-zone="retorno-locker" className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
             <div onClick={() => toggleAccordion('lockers')} className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-current/5">
               <div className="flex items-center gap-2 min-w-0">
                 <Lock size={16} className="text-accent shrink-0" />
@@ -202,7 +202,7 @@ export function ReturnCanvas({ retorno, onOpenLockerMap }) {
             )}
           </div>
 
-          <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
+          <div data-tutorial-zone="retorno-additional" className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
             <div onClick={() => toggleAccordion('extras')} className="flex items-center justify-between px-4 py-2.5 min-h-11 cursor-pointer hover:bg-current/5">
               <div className="flex items-center gap-2">
                 <PackagePlus size={15} className="text-accent" />

@@ -138,7 +138,7 @@ export function ConsumptionModal({ unitId, onClose }) {
                     const headingId = titleId + '-' + id;
                     const panelId = headingId + '-panel';
                     return (
-                      <section key={id} className="surface-solid consumption-section rounded-2xl border">
+                      <section key={id} data-tutorial-zone={id==="lockers"?"consumo-lockers":undefined} className="surface-solid consumption-section rounded-2xl border">
                         <h2>
                           <button id={headingId} type="button" className="consumption-section-toggle" disabled={pending}
                             aria-expanded={expanded} aria-controls={panelId}

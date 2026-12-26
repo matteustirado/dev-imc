@@ -332,7 +332,7 @@ export function EmployeePortalModal({ originRect, onClose, onChat, onOpenChat, o
   if (!canAccessEmployeePortal(user)) return null;
 
   return (
-    <div ref={hostRef} className="workspace-module employee-portal-host" data-open="" data-module="meu-rh"
+    <div ref={hostRef} className="workspace-module employee-portal-host" data-open="" data-module="meu-rh" data-tutorial-card={isHome ? undefined : "rh-"+section}
       data-dual-nav={dual && hasSubNav ? 'true' : undefined} onKeyDown={handleKeyDown}>
       <div ref={backdropRef} className="operation-viewport employee-portal-viewport fixed inset-0"
         onClick={event => { if (event.target === backdropRef.current) triggerClose(); }}>

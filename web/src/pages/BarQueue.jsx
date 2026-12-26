@@ -110,7 +110,7 @@ export function BarQueue({
           </div>
         )}
 
-        <main data-tutorial-zone="bar-queue" className="terminal-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
+        <main data-tutorial-card={!state.isLoading && state.queue.length ? (isPrep ? "bar-prep-order" : "bar-soft-order") : undefined} data-tutorial-zone="bar-queue" className="terminal-scroll flex-1 min-h-0 overflow-y-auto no-scrollbar pb-3">
           {state.isLoading ? (
             <div className="w-full h-full flex items-center justify-center px-3" role="status">
               <div className="terminal-surface rounded-3xl px-7 py-6 flex flex-col items-center gap-3 text-accent">
@@ -147,7 +147,7 @@ export function BarQueue({
           )}
         </main>
 
-        <footer className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 shrink-0">
+        <footer data-tutorial-zone="bar-footer" className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 shrink-0">
           <div className="justify-self-start flex items-center gap-2">
             {onOpenChat && (
               <button

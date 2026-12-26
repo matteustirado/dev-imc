@@ -32,7 +32,7 @@ export function DjIntervention({ tracks, playlists, controller, guestDjs = [], o
     catch(e){onError(e.response?.data?.error || e.message || 'Não foi possível iniciar o DJ.');}
     finally{setBusy(false);}
   };
-  return <article ref={cardRef} className="workspace-operation-card surface-glass-card dj-overview-card dj-intervention-card" data-searching={Boolean(focused&&q)} data-mode={mode||'home'}>
+  return <article data-tutorial-trigger="dj-intervention" ref={cardRef} className="workspace-operation-card surface-glass-card dj-overview-card dj-intervention-card" data-searching={Boolean(focused&&q)} data-mode={mode||'home'}>
     <div className="dj-intervention-inner">
       <header className="dj-card-heading">
         {mode ? <button type="button" aria-label="Voltar à intervenção" className="workspace-icon dj-intervention-back" onClick={()=>open(null)}><ArrowLeft size={19}/></button> : <span className="workspace-icon" data-tone="entrada"><Zap size={21}/></span>}

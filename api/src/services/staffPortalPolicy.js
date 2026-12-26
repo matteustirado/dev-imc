@@ -44,7 +44,7 @@ const ROUTES = [
   ['GET', /^\/api\/auth\/me$/],
   ['GET', /^\/api\/profile\/me$/],
   ['GET', /^\/api\/profile\/tutorials$/],
-  ['POST', /^\/api\/profile\/tutorials\/staff_home\/(?:start|finish|replay)$/],
+  ['POST', /^\/api\/profile\/tutorials\/(?:staff_home|card_me_(?:point|schedule|requests|docs|develop|participate)|card_common_(?:chat|settings|notifications))\/(?:start|finish|replay)$/],
   ['PATCH', /^\/api\/profile\/(?:me|preferences|password)$/],
   ['GET', /^\/api\/solides\/me$/],
   ['GET', /^\/api\/solides\/me\/profiler$/],

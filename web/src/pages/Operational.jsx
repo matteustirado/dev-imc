@@ -152,7 +152,7 @@ export function Operational({ unitId }) {
                 </div>
               ))}
               <div data-tutorial-zone="op-pdv" className="operational-action-tile" data-tone="neutral">
-                <button type="button" className="operational-action-main" onClick={handleOpenPdvWindow} title="Abrir tela do cliente (PDV)">
+                <button type="button" className="operational-action-main" data-tutorial-trigger="pdv" onClick={handleOpenPdvWindow} title="Abrir tela do cliente (PDV)">
                   <Monitor size={21} aria-hidden="true" /><span>Abrir PDV</span>
                 </button>
               </div>

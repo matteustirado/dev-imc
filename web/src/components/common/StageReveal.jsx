@@ -4,7 +4,8 @@ export function StageReveal({
   children,
   isExiting = false,
   className = '',
-  exitScale = 'scale-[1.03]'
+  exitScale = 'scale-[1.03]',
+  ...attributes
 }) {
   const [entered, setEntered] = useState(false);
 
@@ -29,7 +30,7 @@ export function StageReveal({
       : 'opacity-0 scale-[0.975] blur-[6px] duration-500';
 
   return (
-    <div
+    <div {...attributes}
       className={`transition-all ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${motionClass} ${className}`}
     >
       {children}

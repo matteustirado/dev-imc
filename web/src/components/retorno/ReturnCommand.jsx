@@ -204,7 +204,7 @@ export function ReturnCommand({ retorno, actionDock }) {
           </span>
         </div>
         <OperationAction dock={actionDock}>
-          <button
+          <button data-tutorial-zone="retorno-confirm"
             type="button"
             onClick={actions.handleLaunchReturn}
             disabled={!state.canLaunch}

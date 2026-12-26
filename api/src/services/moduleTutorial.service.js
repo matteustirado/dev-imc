@@ -1,3 +1,4 @@
+import { CARD_TUTORIAL_MODES, allowedCardTutorials } from './cardTutorialPolicy.js';
 import { resolveEffectiveRole, resolveConsumptionProfile } from '../utils/rbac.js';
 
 export const TUTORIAL_MODULE_KEYS = Object.freeze(['operacional','admin','marketing','compras','pessoas','bar_soft','bar_prep','staff_home','dj','dev']);
@@ -28,8 +29,8 @@ export function allowedTutorialModes(user) {
 }
 
 function assertMode(user, key) {
-  if (!TUTORIAL_MODULE_KEYS.includes(key)) throw fail(404, 'Tutorial desconhecido.');
-  if (!allowedTutorialModes(user).includes(key)) throw fail(403, 'Tutorial não disponível para seu perfil.');
+  if (!TUTORIAL_MODULE_KEYS.includes(key) && !Object.hasOwn(CARD_TUTORIAL_MODES,key)) throw fail(404, 'Tutorial desconhecido.');
+  if (![...allowedTutorialModes(user), ...allowedCardTutorials(allowedTutorialModes(user), resolveEffectiveRole(user?.role,user?.position))].includes(key)) throw fail(403, 'Tutorial não disponível para seu perfil.');
 }
 
 export function createTutorialService(db) {
@@ -50,12 +51,17 @@ export function createTutorialService(db) {
   return {
     async list(user) {
       const modes = allowedTutorialModes(user);
-      if (!modes.length) return { modes: [], records: [] };
-      const records = await table.findMany({ where: { userId: user.id, moduleKey: { in: modes } }, select });
-      return { modes, records };
+      if (!modes.length) return { modes: [], cards: [], records: [] };
+      const cards = allowedCardTutorials(modes, resolveEffectiveRole(user?.role,user?.position));
+      const records = await table.findMany({ where: { userId: user.id, moduleKey: { in: [...modes,...cards] } }, select });
+      return { modes, cards, records };
     },
     claim,
     async replay(user, moduleKey) {
+      if (Object.hasOwn(CARD_TUTORIAL_MODES,moduleKey)) {
+        assertMode(user,moduleKey);
+        return { replay:true, claimed:false, record:await table.findUnique({where:where(user,moduleKey),select}) };
+      }
       const result = await claim(user, moduleKey);
       return { ...result, replay: true };
     },

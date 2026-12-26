@@ -63,14 +63,16 @@ const tutorials = {
     step('Confira cada pedido', 'Verifique o produto, quantidade, cliente e armário no cartão antes de sair para a entrega.', 'bar-item', 'Cartão do pedido'),
     step('Tempo e prioridade', 'Acompanhe o tempo de espera apresentado em cada cartão e siga a ordem e os alertas da fila.', 'bar-item', 'Cartão do pedido › Tempo'),
     step('Confirme após entregar', 'Dê dois toques no cartão somente depois da entrega real. A ação registra a baixa na fila; nunca confirme por antecipação.', 'bar-item', 'Cartão do pedido'),
-    step('Atualizar e pedir ajuda', 'Use Atualizar fila se precisar conferir pedidos, o chat para alinhar com a equipe, Meu RH para assuntos pessoais e suporte para falhas.', 'bar-controls', 'Controles do tablet')
+    step('Atualizar e pedir ajuda', 'Use Atualizar fila no topo se precisar conferir os pedidos.', 'bar-controls', 'Topo > Atualizar fila'),
+    step('Comunicação no rodapé', 'Use Chat, Meu RH e suporte nos controles inferiores do tablet.', 'bar-footer', 'Rodapé do tablet')
   ] },
   bar_prep: { label: 'Barman', steps: [
     step('Fila de preparo', 'Esta área apresenta os pedidos que precisam ser preparados. A fila vazia indica que não há pedidos disponíveis.', 'bar-queue', 'Fila de pedidos'),
     step('Confira quantidade e observações', 'Leia o nome, a quantidade e as observações do pedido; consulte a receita e os alergênicos quando disponíveis.', 'bar-item', 'Cartão do pedido'),
     step('Um toque: receita', 'Um toque no cartão abre a receita do produto, quando cadastrada. Siga a ficha técnica e confira o preparo.', 'bar-item', 'Cartão do pedido › Receita'),
     step('Dois toques: entrega', 'Dê dois toques apenas quando o pedido for efetivamente entregue conforme o fluxo da unidade. Isso altera o estado da fila.', 'bar-item', 'Cartão do pedido'),
-    step('Atualização, chat e suporte', 'Atualize a fila se necessário e use o chat para alinhar os pedidos. Meu RH e suporte ficam nos controles do tablet.', 'bar-controls', 'Controles do tablet')
+    step('Atualização, chat e suporte', 'Atualize a fila pelo botão do topo se precisar conferir os pedidos.', 'bar-controls', 'Topo > Atualizar fila'),
+    step('Comunicação no rodapé', 'Use Chat, Meu RH e suporte nos controles inferiores do tablet.', 'bar-footer', 'Rodapé do tablet')
   ] },
   staff_home: { label: 'Meu RH', steps: [
     step('Seu perfil', 'Em Configurações, confira o cadastro e atualize os dados permitidos. O cadastro oficial do DP permanece separado dos dados de perfil.', 'shell-profile', 'Configurações › Perfil'),

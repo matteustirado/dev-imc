@@ -61,6 +61,7 @@ import { useChatStore } from './store/chatStore';
 import { useNotificationStore } from './store/notificationStore';
 import { api } from './services/api';
 import { useModuleTutorials } from './components/tutorials/useModuleTutorials';
+import { useCardTutorialTarget } from './components/tutorials/useCardTutorialTarget';
 import { TutorialDialog } from './components/tutorials/TutorialDialog';
 import {
   resolveEffectiveRole,
@@ -235,11 +236,12 @@ function AppContent({ chatPreview }) {
   const isSilentCustomerScreen = CUSTOMER_FACING_VIEWS.includes(activeView);
   const tutorialMode = globalModal?.id === 'my-rh' ? 'staff_home' : activeView;
   const tutorialReady = Boolean(user) && workspaceEntered && !loading && authTransition === 'idle' && !isSystemTerminal && !isSilentCustomerScreen && !chatPreview;
+  const activeTutorialCard = useCardTutorialTarget({ ready: tutorialReady, view: activeView, globalModal: globalModal?.id, notifications: isNotifOpen });
   const tutorials = useModuleTutorials({
-    user, mode: tutorialMode, ready: tutorialReady,
+    user, mode: tutorialMode, card: activeTutorialCard, ready: tutorialReady, cardReady: tutorialReady && !isModeOpen,
     autoReady: tutorialReady && (!globalModal || globalModal.id === 'my-rh') && !isModeOpen && !isNotifOpen
   });
-  const replayTutorial = key => tutorials.replay(key, selected => {
+  const replayTutorial = (key, previewRole) => tutorials.replay(key, selected => {
     setPreviewWallpapers(null);
     if (selected === 'staff_home' && activeView !== 'staff_home') {
       setGlobalModal({ id: 'my-rh', rect: null });
@@ -247,7 +249,7 @@ function AppContent({ chatPreview }) {
       setGlobalModal(null);
       if (selected !== activeView && selected !== 'staff_home') handleSelectView(selected);
     }
-  });
+  }, previewRole);
 
   useEffect(() => {
     activeViewRef.current = activeView;
@@ -1356,7 +1358,7 @@ function AppContent({ chatPreview }) {
         </>
       )}
       {tutorials.dialog && <TutorialDialog key={tutorials.dialog.account + ':' + tutorials.dialog.mode + ':' + tutorials.dialog.manual}
-        mode={tutorials.dialog.mode} role={effectiveRole} manual={tutorials.dialog.manual} onFinish={tutorials.finish} />}
+        mode={tutorials.dialog.mode} role={tutorials.dialog.previewRole || effectiveRole} preview={tutorials.dialog.preview} manual={tutorials.dialog.manual} onFinish={tutorials.finish} />}
     </div>
   );
 }

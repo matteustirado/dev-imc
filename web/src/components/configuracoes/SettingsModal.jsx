@@ -428,7 +428,7 @@ export function SettingsModal({
 
   return (
     <div
-      ref={backdropRef}
+      data-tutorial-card="settings" ref={backdropRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={`${formId}-title`}

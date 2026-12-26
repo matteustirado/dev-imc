@@ -213,7 +213,7 @@ export function CheckoutCanvas({ checkout }) {
         </div>
       </div>
 
-      <div className={`flex flex-col surface-solid rounded-2xl p-5 shrink-0 transition-opacity duration-300 ${state.linkedWristbands.length === 0 ? 'opacity-30 pointer-events-none' : ''}`}>
+      <div data-tutorial-zone="checkout-payment" className={`flex flex-col surface-solid rounded-2xl p-5 shrink-0 transition-opacity duration-300 ${state.linkedWristbands.length === 0 ? 'opacity-30 pointer-events-none' : ''}`}>
         <h3 className="text-sm font-semibold mb-4 flex items-center gap-2"><CreditCard size={16} className="text-accent" /> Pagamento</h3>
 
         {showMixed ? (

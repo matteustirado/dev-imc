@@ -34,3 +34,6 @@
 @media(prefers-reduced-motion:reduce){.tutorial-spotlight,.tutorial-progress span{transition:none}}
 
 @media(max-width:35rem){.workspace-settings-inline-nav[data-tutorials=true] .settings-nav-label{display:none}.workspace-settings-inline-nav[data-tutorials=true] button{min-width:2.75rem;justify-content:center}}
+.tutorial-settings-group{margin-block:.65rem;border:1px solid var(--close-line);border-radius:.9rem;padding:.65rem}
+.tutorial-settings-group summary{cursor:pointer;font-weight:700;padding:.25rem .15rem;min-height:2rem;line-height:1.5}
+.tutorial-settings-group[open]>.tutorial-settings-list{margin-top:.55rem}

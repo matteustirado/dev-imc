@@ -55,7 +55,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
   return (
     <div className="flex flex-col gap-3.5 min-h-0 min-w-0">
 
-      <div className="flex flex-col gap-2 shrink-0">
+      <div data-tutorial-zone="checkin-client" className="flex flex-col gap-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <label htmlFor={clientNameId} className="text-xs font-semibold opacity-60 flex items-center gap-2">
             {state.accessMode === 'username' ? (
@@ -92,7 +92,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
 
         {state.accessMode === 'name' ? (
           <>
-          <div className="checkin-identity-row flex items-center gap-2.5">
+          <div data-tutorial-zone="checkin-nfc" className="checkin-identity-row flex items-center gap-2.5">
             <WristbandButton state={state} onToggle={handleNfcCardClick} />
             <input
               id={clientNameId}
@@ -110,7 +110,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
           </>
         ) : (
           <div className="flex flex-col gap-2">
-            <div className="checkin-identity-row flex items-center gap-2.5">
+            <div data-tutorial-zone="checkin-nfc" className="checkin-identity-row flex items-center gap-2.5">
               <WristbandButton state={state} onToggle={handleNfcCardClick} />
               <form onSubmit={handleUsernameSubmit} className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="relative flex-1 min-w-0">
@@ -227,7 +227,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
 
       <WristbandFeedback state={state} />
 
-      <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
+      <div data-tutorial-zone="checkin-locker" className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
         <div onClick={() => toggleAccordion('lockers')} className="flex items-center justify-between px-4 py-2.5 min-h-11 cursor-pointer hover:bg-current/5">
           <div className="flex items-center gap-2 min-w-0">
             <Lock size={15} className="text-accent shrink-0" />
@@ -314,7 +314,7 @@ export function CheckInCanvas({ checkIn, onOpenLockerMap, unitId }) {
         )}
       </div>
 
-      <div className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
+      <div data-tutorial-zone="checkin-additional" className="flex flex-col surface-solid rounded-2xl overflow-hidden shrink-0">
         <div onClick={() => toggleAccordion('extras')} className="flex items-center justify-between px-4 py-2.5 min-h-11 cursor-pointer hover:bg-current/5">
           <div className="flex items-center gap-2">
             <PackagePlus size={15} className="text-accent" />
