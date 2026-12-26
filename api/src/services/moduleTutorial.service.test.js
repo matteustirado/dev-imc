@@ -64,6 +64,7 @@ test('all actual modes have content and server roles match real workspace RBAC',
 test('public terminal and legacy NONE have no tutorial grants',()=>{
   for (const a of [actor('terminal','DEVELOPER','Sistema'),actor('legacy','NONE'),actor('client','CLIENT'),actor('inactive','ADMIN',null,{isActive:false})]) assert.deepEqual(allowedTutorialModes(a),[]);
   assert.ok(!allowedTutorialModes(dev).some(m=>['pdv','autoatendimento','jukebox','telao_clipes'].includes(m)));
+  assert.equal(cardKeyForTarget('pdv'),null);
   assert.equal(limitedStaffRouteAllowed('GET','/api/profile/tutorials'),true);
   for(const action of ['start','finish','replay']) {
     assert.equal(limitedStaffRouteAllowed('POST','/api/profile/tutorials/staff_home/'+action),true);
@@ -114,7 +115,7 @@ import { CARD_TUTORIAL_MODES, allowedCardTutorials } from './cardTutorialPolicy.
 import { CARD_TUTORIALS, cardKeyForTarget } from '../../../web/src/components/tutorials/cardCatalog.js';
 
 test('all card tutorial keys have valid stable identifiers and content',()=>{
-  assert.equal(Object.keys(CARD_TUTORIALS).length,62);
+  assert.equal(Object.keys(CARD_TUTORIALS).length,61);
   assert.deepEqual(Object.keys(CARD_TUTORIALS).sort(),Object.keys(CARD_TUTORIAL_MODES).sort());
   const targets=new Set();
   for(const [key,card] of Object.entries(CARD_TUTORIALS)){

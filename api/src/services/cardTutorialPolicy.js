@@ -8,7 +8,6 @@ export const CARD_TUTORIAL_MODES = Object.freeze({
   "card_op_close": "operacional",
   "card_op_sangria": "operacional",
   "card_op_nf": "operacional",
-  "card_op_pdv": "operacional",
   "card_op_history": "operacional",
   "card_admin_block": "admin",
   "card_admin_returns": "admin",

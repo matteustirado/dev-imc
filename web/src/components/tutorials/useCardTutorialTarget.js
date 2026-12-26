@@ -8,7 +8,6 @@ export function cardRoot(target) {
   if (marked) return marked.closest(".close-viewport, .terminal-root, .employee-portal-host") || marked;
   const module = Array.from(document.querySelectorAll('[data-module]')).find(el => el.dataset.module === target && el.hasAttribute('data-open'));
   if (module) return module;
-  if (target === 'pdv') return document.querySelector('[data-tutorial-zone="op-pdv"]');
   if (target === 'dj-live') return document.querySelector('.dj-deck-column');
   if (target === 'dj-intervention') return document.querySelector('.dj-intervention-card');
   if (target === 'dj-queue') return document.querySelector('.dj-queue-column');
